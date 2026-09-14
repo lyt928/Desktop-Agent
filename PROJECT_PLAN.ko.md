@@ -2,6 +2,8 @@
 
 > 화면 속에서 함께 지내다가, 필요할 때 일을 맡길 수 있는 귀엽고 유능한 동반자.
 
+개발 시작·재개는 [START_HERE.md](START_HERE.md)를 참고한다. 실제 구현 현황은 [docs/STATUS.md](docs/STATUS.md), 작업별 프롬프트는 [TASKS.md](TASKS.md), 이후 사용자 피드백과 시안의 확정 여부는 [docs/DECISIONS.md](docs/DECISIONS.md)에서 관리한다. 이 기획서의 기능 설명은 구현 완료를 의미하지 않는다.
+
 | 문서 정보 | 내용 |
 |---|---|
 | 버전 | 1.1 · 현재 기획에 맞춘 레퍼런스 재선정 |
