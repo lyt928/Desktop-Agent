@@ -7,8 +7,19 @@
 지속 상태는 로컬 앱 데이터에 저장한다. 작업 디렉터리가 OneDrive 안에 있어도 런타임 DB·녹음·비밀키를 저장소에 쓰지 않는다.
 
 ## 빌드·실행 명령
-현재 미생성. T01 담당자가 실제 프로젝트 경로를 확인하고 SDK 버전, 복원·빌드·실행·테스트 명령을 여기에 추가한다.
-없는 명령이나 성공을 만들어내지 않는다. 의존성 다운로드와 실제 앱의 네트워크 의존성을 구분한다.
+T01(2026-09-14): `DesktopAgent.slnx`, 앱 `src/DesktopAgent`, 실행 검사 `tests/DesktopAgent.SmokeTests`. .NET SDK **10.0.401** x64를 `global.json`으로 고정. 시스템에는 SDK가 없었고 .NET 8.0.28 런타임만 있었다. 공식 설치 스크립트로 저장소의 `.tools/dotnet`에 SDK를 설치했다(시스템 PATH 변경 없음).
+
+- 재현: 루트에서 `./scripts/dev.ps1 build`, `./scripts/dev.ps1 run`, `./scripts/dev.ps1 test`. 설치와 수동 검토는 [README](../README.md).
+- 실제 명령: `dotnet restore DesktopAgent.slnx --configfile NuGet.Config` → `dotnet build DesktopAgent.slnx -c Release --no-restore` → 검사 EXE. 로컬 SDK의 dotnet 경로를 사용했다. EXE 실행에는 해당 SDK 경로의 DOTNET_ROOT가 필요하며 스크립트가 설정한다.
+- 외부 NuGet 패키지 없음. SDK 다운로드만 네트워크 필요, 현재 restore는 원본 없는 NuGet.Config로 성공. 실행 코드에는 네트워크 의존성 없음.
+- Release 빌드: 오류 0, 경고 0. WPF가 DPI 매니페스트를 소유하고 WinForms는 트레이에만 사용하므로 WFO0003만 사유를 명시하여 제외했다.
+- 실제 실행 검사: Windows 10.0.26200 x64, 단일 화면 1920×1080 / 작업 영역 1920×1032, DPI 96, WPF scale=1. 창 가시성·layered/noactivate/toolwindow 속성·전역 입력 비활성화 없음·시작 시 foreground 미탈취·캐릭터 입력 도형·투명 여백 alpha=0/캐릭터 alpha=255·숨김/복원·Shutdown 반환 통과.
+- UI 도구 `sky.list_windows()`에서 해당 도구 창이 조회되지 않았다. 실제 클릭 통과·트레이 클릭 종료·Esc/바깥 클릭·사용자 시각 검토는 미검증. 자동 검사는 OS의 실제 마우스 전달을 증명하지 않는다.
+- DPI 150/200%, 혼합 DPI, 음수 좌표 다중 모니터, 화면 분리·절전 복귀는 미검증. T01은 주 화면 위치 복구만 제공하며 드래그·자동 복구는 미구현이다.
+- 환경 장애: 기본 샌드박스에서 SDK 다운로드 소켓 및 사용자 NuGet 설정 경로 접근이 거부됐다. 승인된 확장 실행으로 공식 SDK 다운로드와 로컬 빌드·실행을 완료했다. 일반 PowerShell에서는 README 명령으로 재현한다.
+- 초기 검사에서 WPF의 투명 배경도 managed hit test에 잡히므로 `HitTest == null` 검사가 실패했다. native layered-window의 기준에 맞게 실제 렌더링 alpha 검증으로 수정하고 통과했다.
+
+공식 근거(2026-09-14 확인): [.NET 지원 정책](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), [WPF 창](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/windows/), [layered window의 alpha=0 hit testing](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features), [DPI 매니페스트](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process), [WFO0003](https://learn.microsoft.com/en-us/dotnet/desktop/winforms/compiler-messages/wfo0003).
 
 ## Windows UI
 - DPI 논리 좌표와 물리 좌표를 구분한다. 음수 모니터 좌표·작업 표시줄·화면 해제·절전 복귀를 고려한다.

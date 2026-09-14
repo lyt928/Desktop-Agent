@@ -1,0 +1,50 @@
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace DesktopAgent.Platform;
+
+internal static class NativeWindow
+{
+    private const int ExtendedStyle = -20;
+    private const long ToolWindow = 0x80;
+    private const long NoActivate = 0x08000000;
+
+    public static void Configure(IntPtr handle)
+    {
+        var style = GetWindowLongPtr(handle, ExtendedStyle).ToInt64();
+        Marshal.SetLastPInvokeError(0);
+        var previous = SetWindowLongPtr(handle, ExtendedStyle, new IntPtr(style | ToolWindow | NoActivate));
+        if (previous == IntPtr.Zero && Marshal.GetLastPInvokeError() != 0)
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        // Do not set WS_EX_TRANSPARENT: that would also disable character input.
+        // WPF AllowsTransparency supplies WS_EX_LAYERED and zero-alpha pixels pass through.
+    }
+
+    public static void PlaceOnPrimaryScreen(IntPtr handle)
+    {
+        var work = Screen.PrimaryScreen!.WorkingArea;
+        if (!GetWindowRect(handle, out var rect))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        // Both values are physical screen pixels in the PerMonitorV2 process.
+        int x = Math.Max(work.Left, work.Right - (rect.Right - rect.Left) - 24);
+        int y = Math.Max(work.Top, work.Bottom - (rect.Bottom - rect.Top) - 24);
+        if (!SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rect { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr(IntPtr handle, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr(IntPtr handle, int index, IntPtr value);
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr handle, out Rect rect);
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr handle, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+}
