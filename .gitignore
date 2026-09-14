@@ -2,3 +2,9 @@
 /TASKS.md
 /docs/STATUS.md
 /docs/tasks/
+
+# Local SDK and build output
+/.tools/
+**/bin/
+**/obj/
+/.vs/
