@@ -1,0 +1,108 @@
+{
+  "notice": "Synthetic input only; actual SQLite execution, no clinical interpretation",
+  "run": {
+    "run_id": "2c4503d5d2a14014b775386d566c7cc2",
+    "status": "COMPLETED",
+    "started_at": "2026-09-15T05:11:08.665513+00:00",
+    "finished_at": "2026-09-15T05:11:08.683699+00:00",
+    "parser_version": "genome-vcf-0.2",
+    "input_sha256": "241ba112a3b9a712dbbc64b27178a6ca3d4d676ca32f38e4905b8d4700a2f5eb",
+    "input_bytes": 462,
+    "same_input_as": null,
+    "error_code": null,
+    "error_message": null,
+    "header": {
+      "version": "VCFv4.3",
+      "references": [
+        "GRCh38"
+      ],
+      "genome_build": "GRCh38",
+      "samples": [
+        "SYNTHETIC_A",
+        "SYNTHETIC_B"
+      ]
+    },
+    "summary": {
+      "statistics": {
+        "total_records": 4,
+        "variant_records": 4,
+        "alternate_alleles": 5,
+        "pass_records": 2,
+        "unfiltered_records": 1,
+        "failed_filter_records": 1
+      },
+      "chromosomes": {
+        "1": 3,
+        "X": 1
+      },
+      "allele_types": {
+        "SNV": 4,
+        "indel": 1
+      },
+      "sample_zygosity_counts": {
+        "SYNTHETIC_A": {
+          "heterozygous": 2,
+          "homozygous_alternate": 1,
+          "haploid_alternate": 1
+        },
+        "SYNTHETIC_B": {
+          "homozygous_reference": 1,
+          "missing": 1,
+          "partial_missing": 1,
+          "haploid_reference": 1
+        }
+      },
+      "warnings": []
+    }
+  },
+  "variant_page": [
+    {
+      "run_id": "2c4503d5d2a14014b775386d566c7cc2",
+      "record_index": 1,
+      "chrom": "1",
+      "position": 101,
+      "ref": "A",
+      "filter": "PASS",
+      "alts": [
+        "G"
+      ],
+      "ids": [],
+      "rsids": [],
+      "variant_types": [
+        "SNV"
+      ],
+      "genotypes": {
+        "SYNTHETIC_A": "0/1",
+        "SYNTHETIC_B": "0/0"
+      },
+      "zygosity": {
+        "SYNTHETIC_A": "heterozygous",
+        "SYNTHETIC_B": "homozygous_reference"
+      }
+    },
+    {
+      "run_id": "2c4503d5d2a14014b775386d566c7cc2",
+      "record_index": 2,
+      "chrom": "1",
+      "position": 202,
+      "ref": "AT",
+      "filter": "PASS",
+      "alts": [
+        "A"
+      ],
+      "ids": [],
+      "rsids": [],
+      "variant_types": [
+        "indel"
+      ],
+      "genotypes": {
+        "SYNTHETIC_A": "1/1",
+        "SYNTHETIC_B": "./."
+      },
+      "zygosity": {
+        "SYNTHETIC_A": "homozygous_alternate",
+        "SYNTHETIC_B": "missing"
+      }
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "snapshot_at_utc": "2026-09-15T05:21:11.338715+00:00",
+  "local_date": "2026-09-15",
+  "timezone": "Asia/Seoul",
+  "repository_url": "https://github.com/lyt928/Desktop-Agent",
+  "local_repository_path": "C:\\Users\\leej1\\Documents\\GitHub\\Desktop-Agent",
+  "branch": "wan",
+  "head": "e0af8cd8b9b543040e483cb2b8e1054619124c6b",
+  "origin_main_local_ref": "e0af8cd8b9b543040e483cb2b8e1054619124c6b",
+  "remote_fetched_this_report": false,
+  "genome_changes_committed": false,
+  "pushed": false,
+  "merged": false,
+  "python_validation_version": "3.11.0",
+  "platform": "Windows-10-10.0.26200-SP0",
+  "wpf_sdk_from_global_json": "10.0.401",
+  "tests": {
+    "count": 48,
+    "passed": 48,
+    "failed": 0,
+    "command": "py -3.11 -m unittest discover -s tests -v",
+    "cwd": "modules/genome_agent",
+    "observed_this_report": true
+  },
+  "public_data_validation": {
+    "files": 13,
+    "bytes": 532309505,
+    "local_verify": "passed during GH01; not repeated in G02 (data unchanged)",
+    "gzip_eof_crc": "passed_during_GD01; not repeated for this documentation task"
+  },
+  "done": [
+    "G01 VCF inspection",
+    "GD01 public data",
+    "GH01 handoff",
+    "G01-FIX corrupt gzip boundary",
+    "G02 SQLite import/query/run audit",
+    "G03 limited reference-checked preprocessing"
+  ],
+  "not_implemented": [
+    "ClinVar annotation",
+    "clinical importance rules",
+    "interpretation conflict",
+    "classification history",
+    "disease-focused report",
+    "WPF Genome integration",
+    "automatic data update"
+  ],
+  "next_task": "G04 official reference acquisition and ClinVar annotation",
+  "known_issue": "Human reference FASTA not acquired; no real ClinVar annotation or external normalization-tool comparison. Existing G02 abrupt termination limitations remain.",
+  "git_status_at_snapshot": "## wan...origin/wan\n M .gitignore\n M README.md\n?? modules/\n?? report/",
+  "git_stage_attempt": "G02: failed, .git/index.lock Permission denied; no commit or push"
+}

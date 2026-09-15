@@ -1,0 +1,141 @@
+{
+  "snapshot_at_utc": "2026-09-15T05:21:11.338715+00:00",
+  "path_base": "repository root",
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 606,
+      "sha256": "241c8c24e98b113c69f8e01568ee8bb53fac98f49e0c6f77882634320903a2fe"
+    },
+    {
+      "path": "modules/genome_agent/data/download_inventory.json",
+      "bytes": 11145,
+      "sha256": "d60e204612b4255b7b091073774c569462d83070589b90b6c2cd51db19f88d87"
+    },
+    {
+      "path": "modules/genome_agent/data/README.md",
+      "bytes": 4369,
+      "sha256": "fe296717e1f31e2084db30380a6d0d6a9ad56532a4cdc5256d51cdb498e34525"
+    },
+    {
+      "path": "modules/genome_agent/data/sources.json",
+      "bytes": 5206,
+      "sha256": "ae893387c24c84cd13f2895e3db4fe6747c753582f88d5b3522585568aac4ef7"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/__init__.py",
+      "bytes": 131,
+      "sha256": "563bb4e3d0f09753b6d7a5f4c71297d1361416065b45b396ed6900f00290a244"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/__main__.py",
+      "bytes": 1004,
+      "sha256": "98eecab8c8614a71fbdcd4cbbbe0ca36a8655819cf99db6648ae1b80df8c0e15"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/database/__init__.py",
+      "bytes": 202,
+      "sha256": "8f320e20d0a89656a7e09d24d7ed8f7123c278cfdecae3290c143af076214a86"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/database/__main__.py",
+      "bytes": 2118,
+      "sha256": "386c8f5e4f173b6f057eaec1fdae9dee6e9d4c836fa130711afba41fc2c45fc6"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/database/schema.py",
+      "bytes": 1900,
+      "sha256": "7c4cdfabc4e1d53077f8a10cc0d2736553adbbe9ca8712d54449a6a0d5ad607f"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/database/store.py",
+      "bytes": 12520,
+      "sha256": "adb580c6822445fb8715f5e2f88de9627ac9a41c5ed215b090e3ceff2d16e5a2"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/models.py",
+      "bytes": 463,
+      "sha256": "94fd4fe55bff2a85f9dd2d7b4876afc99fa4f2b02ae48a64b6c9db3de8477fad"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/preprocessing/__init__.py",
+      "bytes": 282,
+      "sha256": "b53995d66a471a1022d9c0c44c2504939db8d87a495a58e5b476f7279f7e5c9c"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/preprocessing/__main__.py",
+      "bytes": 2216,
+      "sha256": "03600f174310ad930b7f487127c2bb528e41b0dbc50b1a7bf6886ab6a0a18434"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/preprocessing/normalize.py",
+      "bytes": 5695,
+      "sha256": "d07890095daf3d19a78c641afcdc5c3a125cc9e371ae98cfc3c2344c0f3c3d0e"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/preprocessing/reference.py",
+      "bytes": 6417,
+      "sha256": "b8b2d5d3ab8f3eba5cd78e10fe41f9f31a4128499dc06ea2404a657fca8c0561"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/service.py",
+      "bytes": 2026,
+      "sha256": "092e4c28233083b21a1311fe4bc33cfc7ac91f7d1ec2f590cfc3a6bcf81c0061"
+    },
+    {
+      "path": "modules/genome_agent/genome_agent/vcf_parser.py",
+      "bytes": 8560,
+      "sha256": "212ead6c841bc958acff235f7af1fcd2ad87174c7a87861c40bc620ccc2b8a2c"
+    },
+    {
+      "path": "modules/genome_agent/README.md",
+      "bytes": 5776,
+      "sha256": "29417eb6f9203bfe99d2809fae50fa3ba96051a3abfafcb6caa3f4c56faa2098"
+    },
+    {
+      "path": "modules/genome_agent/requirements.txt",
+      "bytes": 79,
+      "sha256": "df36d121d81e836a9a21e91ad7915688a23d104d00e8922bbaccd35799fcbf26"
+    },
+    {
+      "path": "modules/genome_agent/sample_data/invalid.vcf",
+      "bytes": 92,
+      "sha256": "58431959edf89ba0ed310b57df4d92464627ea28213c4a2d5cc1262f684aafb7"
+    },
+    {
+      "path": "modules/genome_agent/sample_data/synthetic.vcf",
+      "bytes": 462,
+      "sha256": "241ba112a3b9a712dbbc64b27178a6ca3d4d676ca32f38e4905b8d4700a2f5eb"
+    },
+    {
+      "path": "modules/genome_agent/scripts/manage_public_data.py",
+      "bytes": 6163,
+      "sha256": "4e2e0b3fc5937e8ae3ae965bfefc154995d5124ca563a78d850bc47643d25fb9"
+    },
+    {
+      "path": "modules/genome_agent/tests/test_database.py",
+      "bytes": 10320,
+      "sha256": "45414c50e7967346993aefbb0e751f231c90975feaafc58d3f57ee253d484556"
+    },
+    {
+      "path": "modules/genome_agent/tests/test_preprocessing.py",
+      "bytes": 10000,
+      "sha256": "685dd95346a46f51e215e95bad418f7c93d3a9445b18824a544a7a42157993a9"
+    },
+    {
+      "path": "modules/genome_agent/tests/test_public_data.py",
+      "bytes": 2875,
+      "sha256": "b4db9529bad7941fd115a521a051ec1d8ece0872a835cd4ced668a15a3b8a841"
+    },
+    {
+      "path": "modules/genome_agent/tests/test_vcf.py",
+      "bytes": 7173,
+      "sha256": "654de1dbf0e81c628fbb56a24d1c8422cf82562c659f2902b7c3b035b562e52c"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3873,
+      "sha256": "0c58e4364031492155407f2e53df25794d937b9875c0c4356de8b739a3e8302d"
+    }
+  ]
+}

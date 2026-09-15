@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "operation": "inspect_vcf",
+  "header": {
+    "version": "VCFv4.3",
+    "references": [
+      "GRCh38"
+    ],
+    "genome_build": "GRCh38",
+    "samples": [
+      "SYNTHETIC_A",
+      "SYNTHETIC_B"
+    ]
+  },
+  "statistics": {
+    "total_records": 4,
+    "variant_records": 4,
+    "alternate_alleles": 5,
+    "pass_records": 2,
+    "unfiltered_records": 1,
+    "failed_filter_records": 1
+  },
+  "chromosomes": {
+    "1": 3,
+    "X": 1
+  },
+  "allele_types": {
+    "SNV": 4,
+    "indel": 1
+  },
+  "preview": [
+    {
+      "chrom": "1",
+      "position": 101,
+      "ids": [],
+      "rsids": [],
+      "ref": "A",
+      "alts": [
+        "G"
+      ],
+      "filter": "PASS",
+      "genotypes": {
+        "SYNTHETIC_A": "0/1",
+        "SYNTHETIC_B": "0/0"
+      },
+      "zygosity": {
+        "SYNTHETIC_A": "heterozygous",
+        "SYNTHETIC_B": "homozygous_reference"
+      },
+      "variant_types": [
+        "SNV"
+      ]
+    }
+  ],
+  "preview_truncated": true,
+  "warnings": [],
+  "notice": "Structural data inspection only; no clinical annotation or medical diagnosis performed."
+}

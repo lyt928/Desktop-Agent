@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "datasets": [
+    {
+      "id": "clinvar-20260913-vcf",
+      "path": "clinvar/GRCh38/20260913/clinvar_20260913.vcf.gz",
+      "url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/clinvar_20260913.vcf.gz",
+      "release": "20260913",
+      "build": "GRCh38",
+      "format": "vcf.gz",
+      "md5_url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/clinvar_20260913.vcf.gz.md5"
+    },
+    {
+      "id": "clinvar-20260913.tbi",
+      "path": "clinvar/GRCh38/20260913/clinvar_20260913.vcf.gz.tbi",
+      "url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/clinvar_20260913.vcf.gz.tbi",
+      "release": "20260913",
+      "build": "GRCh38",
+      "format": "binary"
+    },
+    {
+      "id": "clinvar-20260913.md5",
+      "path": "clinvar/GRCh38/20260913/clinvar_20260913.vcf.gz.md5",
+      "url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/clinvar_20260913.vcf.gz.md5",
+      "release": "20260913",
+      "build": "GRCh38",
+      "format": "text"
+    },
+    {
+      "id": "clinvar-20260804-vcf",
+      "path": "clinvar/GRCh38/20260804/clinvar_20260804.vcf.gz",
+      "url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260804.vcf.gz",
+      "release": "20260804",
+      "build": "GRCh38",
+      "format": "vcf.gz",
+      "md5_url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260804.vcf.gz.md5"
+    },
+    {
+      "id": "clinvar-20260804.tbi",
+      "path": "clinvar/GRCh38/20260804/clinvar_20260804.vcf.gz.tbi",
+      "url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260804.vcf.gz.tbi",
+      "release": "20260804",
+      "build": "GRCh38",
+      "format": "binary"
+    },
+    {
+      "id": "clinvar-20260804.md5",
+      "path": "clinvar/GRCh38/20260804/clinvar_20260804.vcf.gz.md5",
+      "url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260804.vcf.gz.md5",
+      "release": "20260804",
+      "build": "GRCh38",
+      "format": "text"
+    },
+    {
+      "id": "giab-vcf.gz",
+      "path": "giab/HG001/v4.2.1/GRCh38/HG001_GRCh38_1_22_v4.2.1_benchmark.vcf.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/NA12878_HG001/NISTv4.2.1/GRCh38/HG001_GRCh38_1_22_v4.2.1_benchmark.vcf.gz",
+      "release": "v4.2.1",
+      "build": "GRCh38",
+      "format": "vcf.gz",
+      "md5_url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/NA12878_HG001/NISTv4.2.1/md5.in"
+    },
+    {
+      "id": "giab-binary",
+      "path": "giab/HG001/v4.2.1/GRCh38/HG001_GRCh38_1_22_v4.2.1_benchmark.vcf.gz.tbi",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/NA12878_HG001/NISTv4.2.1/GRCh38/HG001_GRCh38_1_22_v4.2.1_benchmark.vcf.gz.tbi",
+      "release": "v4.2.1",
+      "build": "GRCh38",
+      "format": "binary",
+      "md5_url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/NA12878_HG001/NISTv4.2.1/md5.in"
+    },
+    {
+      "id": "giab-text",
+      "path": "giab/HG001/v4.2.1/GRCh38/HG001_GRCh38_1_22_v4.2.1_benchmark.bed",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/NA12878_HG001/NISTv4.2.1/GRCh38/HG001_GRCh38_1_22_v4.2.1_benchmark.bed",
+      "release": "v4.2.1",
+      "build": "GRCh38",
+      "format": "text",
+      "md5_url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/NA12878_HG001/NISTv4.2.1/md5.in"
+    },
+    {
+      "id": "giab-README_v4.2.1.txt",
+      "path": "giab/HG001/v4.2.1/README_v4.2.1.txt",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/NA12878_HG001/NISTv4.2.1/README_v4.2.1.txt",
+      "release": "v4.2.1",
+      "format": "text"
+    },
+    {
+      "id": "giab-md5.in",
+      "path": "giab/HG001/v4.2.1/md5.in",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/NA12878_HG001/NISTv4.2.1/md5.in",
+      "release": "v4.2.1",
+      "format": "text"
+    },
+    {
+      "id": "clingen-gene_validity",
+      "path": "clingen/retrieved-20260915/gene_validity.csv",
+      "url": "https://search.clinicalgenome.org/kb/gene-validity/download",
+      "release": "retrieval-snapshot-20260915 (live endpoint; see receipt)",
+      "format": "csv",
+      "max_bytes": 20000000
+    },
+    {
+      "id": "clingen-actionability_adult",
+      "path": "clingen/retrieved-20260915/actionability_adult.json",
+      "url": "https://actionability.clinicalgenome.org/ac/Adult/api/summ?flavor=flat",
+      "release": "retrieval-snapshot-20260915 (live endpoint; see receipt)",
+      "format": "json",
+      "max_bytes": 20000000
+    }
+  ],
+  "deferred": [
+    {
+      "source": "1000 Genomes / IGSR",
+      "url": "https://www.internationalgenome.org/data/",
+      "reason": "GIAB supplies the first public input; multi-person datasets deferred."
+    },
+    {
+      "source": "ClinVar XML",
+      "url": "https://ftp.ncbi.nlm.nih.gov/pub/clinvar/xml/",
+      "reason": "Submitter-level conflict evidence: select matching snapshots when implementing annotation."
+    }
+  ]
+}

@@ -8,3 +8,27 @@
 **/bin/
 **/obj/
 /.vs/
+
+# Genome module: keep personal inputs and runtime state out of Git
+**/__pycache__/
+**/.venv/
+*.py[cod]
+data/private/
+*.vcf
+*.vcf.gz
+*.bcf
+*.tbi
+*.csi
+personal_genome*
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-*
+*.sqlite3-*
+*.db-*
+genome-import-*/
+!/modules/genome_agent/sample_data/synthetic.vcf
+!/modules/genome_agent/sample_data/invalid.vcf
+
+# Downloaded public datasets are local, versioned through their catalog/receipts.
+/modules/genome_agent/data/public/

@@ -1,0 +1,50 @@
+{
+  "notice": "Synthetic sequence; GRCh38 is a test label only, not a human assembly validation",
+  "reference": {
+    "build": "GRCh38",
+    "build_provenance": "caller_declared",
+    "sha256": "2dfc4cb2496f280542e192046539af219e1b918dde88ae2b94a19be5fb1572fa",
+    "checksum_verified": true,
+    "format": "uncompressed_fasta",
+    "scope": "nuclear_primary_chromosomes"
+  },
+  "result": {
+    "record_index": null,
+    "original_chrom": "chr1",
+    "original_position": 4,
+    "original_ref": "AA",
+    "filter": "PASS",
+    "alleles": [
+      {
+        "original_alt_index": 1,
+        "original_alt": "A",
+        "calls": {
+          "SYNTHETIC": {
+            "original_gt": "0/1",
+            "observed_copies": 1,
+            "call_complete": true
+          }
+        },
+        "status": "NORMALIZED",
+        "reason": null,
+        "normalized": {
+          "build": "GRCh38",
+          "chrom": "1",
+          "position": 1,
+          "ref": "CA",
+          "alt": "C",
+          "key": [
+            "GRCh38",
+            "1",
+            1,
+            "CA",
+            "C"
+          ],
+          "reference_sha256": "2dfc4cb2496f280542e192046539af219e1b918dde88ae2b94a19be5fb1572fa",
+          "normalization_version": "biallelic-left-v1"
+        }
+      }
+    ],
+    "record_status": "PROCESSED"
+  }
+}
