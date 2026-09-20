@@ -25,6 +25,8 @@ internal static class Program
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;
                 await CharacterAssetTests.RunAsync();
+                BehaviorTests.Run();
+                window.ReturnToPrimaryScreen();
                 window.UpdateLayout();
                 var handle = new WindowInteropHelper(window).Handle;
                 Check(handle != IntPtr.Zero && IsWindowVisible(handle), "native window visible");
@@ -54,9 +56,30 @@ internal static class Program
                     Console.WriteLine($"Screen primary={screen.Primary}; bounds={screen.Bounds}; work={screen.WorkingArea}");
                 window.Hide();
                 Check(!IsWindowVisible(handle), "hide keeps process alive");
+                Check(!window.IsBehaviorTimerRunning, "hidden window stops behavior timer");
                 window.Show();
                 window.ReturnToPrimaryScreen();
                 Check(IsWindowVisible(handle), "show restores native window");
+                Check(window.IsBehaviorTimerRunning, "show restarts behavior timer");
+                window.SetMenuOpen(true);
+                Check(!window.IsBehaviorTimerRunning && window.Behavior.Suspended, "menu pauses behavior timer");
+                window.SetMenuOpen(false);
+                Check(window.IsBehaviorTimerRunning && !window.Behavior.Suspended, "menu close resumes behavior");
+                window.Left = -5000;
+                window.Top = -5000;
+                await System.Threading.Tasks.Task.Delay(250);
+                Check(window.Left >= 0 && window.Top >= 0, "real window recovers from offscreen on this primary display");
+                // A second, deterministic window exercises the real dispatcher/native movement.
+                var moving = new CharacterWindow(() => 0.25);
+                moving.Show();
+                await moving.AssetLoad;
+                moving.ReturnToPrimaryScreen();
+                var initialLeft = moving.Left;
+                await System.Threading.Tasks.Task.Delay(2800);
+                Check(moving.Left < initialLeft, "dispatcher roaming moves native window");
+                Check(GetForegroundWindow() != new WindowInteropHelper(moving).Handle, "moving character does not take foreground");
+                moving.Close();
+                Check(GetForegroundWindow() != handle, "roaming and recovery do not take foreground");
                 // Regression: WPF must route messages through WinForms filters,
                 // which ContextMenuStrip uses to handle Esc and outside clicks.
                 var filter = new MenuMessageFilter();

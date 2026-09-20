@@ -18,7 +18,8 @@ internal sealed class TrayController : IDisposable
         menu.Opened += (_, _) => SetForegroundWindow(menu.Handle);
         var assetStatus = menu.Items.Add(character.AssetStatus);
         assetStatus.Enabled = false;
-        menu.Opening += (_, _) => assetStatus.Text = character.AssetStatus;
+        menu.Opening += (_, _) => { assetStatus.Text = character.AssetStatus; character.SetMenuOpen(true); };
+        menu.Closed += (_, _) => character.SetMenuOpen(false);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("캐릭터 표시(&S)", null, (_, _) => character.Show());
         menu.Items.Add("캐릭터 숨김(&H)", null, (_, _) => character.Hide());
