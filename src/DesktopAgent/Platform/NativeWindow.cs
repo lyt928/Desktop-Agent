@@ -34,6 +34,24 @@ internal static class NativeWindow
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
+    public static System.Drawing.Rectangle Bounds(IntPtr handle)
+    {
+        if (!GetWindowRect(handle, out var rect)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        return System.Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+    }
+
+    public static bool MoveWithinWorkArea(IntPtr handle, int x, int y, bool followPointer = false)
+    {
+        var bounds = Bounds(handle);
+        var work = followPointer ? Screen.FromPoint(Cursor.Position).WorkingArea
+            : Screen.FromRectangle(bounds).WorkingArea;
+        var position = Character.WorkArea.Clamp(x, y, bounds.Width, bounds.Height, work);
+        if (bounds.X != position.X || bounds.Y != position.Y)
+            if (!SetWindowPos(handle, IntPtr.Zero, position.X, position.Y, 0, 0, 0x0001 | 0x0004 | 0x0010))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+        return position.X != x || position.Y != y;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { public int Left, Top, Right, Bottom; }
 

@@ -3,6 +3,10 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Input;
+using System.Windows.Threading;
+using System.Diagnostics;
+using Forms = System.Windows.Forms;
 using DesktopAgent.Character;
 using DesktopAgent.Platform;
 
@@ -13,13 +17,35 @@ public partial class CharacterWindow : Window
     public Task AssetLoad { get; private set; } = Task.CompletedTask;
     public string AssetStatus { get; private set; } = "임시 도형";
     public bool IsPlaceholder => Sprite.Source is null;
+    public Behavior Behavior { get; }
+    private readonly DispatcherTimer timer = new();
+    private readonly Stopwatch clock = new();
+    private System.Drawing.Point pressPoint;
+    private System.Drawing.Rectangle pressBounds;
+    private double fractionalMove;
+    private bool menuOpen;
+    public bool IsBehaviorTimerRunning => timer.IsEnabled;
 
-    public CharacterWindow()
+    public CharacterWindow() : this(Random.Shared.NextDouble) { }
+
+    public CharacterWindow(Func<double> random)
     {
+        Behavior = new Behavior(random);
         InitializeComponent();
         SourceInitialized += (_, _) =>
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
         ContentRendered += (_, _) => ReturnToPrimaryScreen();
+        timer.Tick += (_, _) => Tick();
+        IsVisibleChanged += (_, _) => UpdateActivity();
+        Closed += (_, _) => timer.Stop();
+        MouseLeftButtonDown += OnPress;
+        MouseMove += OnMove;
+        MouseLeftButtonUp += OnRelease;
+        LostMouseCapture += (_, _) =>
+        {
+            if (Behavior.State is BehaviorState.Pressed or BehaviorState.Dragging) Behavior.Cancel();
+            UpdatePose();
+        };
         AssetLoad = LoadCharacterAsync();
     }
 
@@ -31,15 +57,112 @@ public partial class CharacterWindow : Window
         Sprite.Source = result.Idle;
         Placeholder.Visibility = result.Idle is null ? Visibility.Visible : Visibility.Collapsed;
         Sprite.Visibility = result.Idle is null ? Visibility.Collapsed : Visibility.Visible;
-        AssetStatus = result.Status;
+        AssetStatus = result.Status + " · 동작별 표정/자세는 임시 변형";
         Title = $"Desktop Agent · {AssetStatus}";
         ReturnToPrimaryScreen();
     }
 
     public void ReturnToPrimaryScreen()
     {
+        CancelInteraction();
         var handle = new WindowInteropHelper(this).Handle;
         if (handle != IntPtr.Zero)
             NativeWindow.PlaceOnPrimaryScreen(handle);
+    }
+
+    public void SetMenuOpen(bool open)
+    {
+        menuOpen = open;
+        if (open) CancelInteraction();
+        UpdateActivity();
+    }
+
+    private void CancelInteraction()
+    {
+        Behavior.Cancel();
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        fractionalMove = 0;
+        UpdatePose();
+    }
+
+    private void UpdateActivity()
+    {
+        Behavior.Suspended = !IsVisible || menuOpen;
+        if (Behavior.Suspended) { CancelInteraction(); timer.Stop(); clock.Reset(); }
+        else { clock.Restart(); timer.Interval = TimeSpan.FromMilliseconds(100); timer.Start(); }
+    }
+
+    private void Tick()
+    {
+        double elapsed = clock.Elapsed.TotalSeconds;
+        clock.Restart();
+        fractionalMove += Behavior.Tick(elapsed) * VisualTreeHelperDpi();
+        var handle = new WindowInteropHelper(this).Handle;
+        var bounds = NativeWindow.Bounds(handle);
+        int movement = (int)fractionalMove;
+        fractionalMove -= movement;
+        // Also repairs disconnected-monitor / work-area changes while stationary.
+        if (Behavior.State is not (BehaviorState.Pressed or BehaviorState.Dragging) &&
+            NativeWindow.MoveWithinWorkArea(handle, bounds.X + movement, bounds.Y))
+        { Behavior.Boundary(); fractionalMove = 0; }
+        UpdatePose();
+        timer.Interval = TimeSpan.FromMilliseconds(Behavior.State == BehaviorState.Walking ? 33 : 100);
+    }
+
+    private double VisualTreeHelperDpi() => System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+    private void OnPress(object sender, MouseButtonEventArgs e)
+    {
+        if (menuOpen) return;
+        pressPoint = Forms.Cursor.Position;
+        pressBounds = NativeWindow.Bounds(new WindowInteropHelper(this).Handle);
+        Behavior.Press();
+        fractionalMove = 0;
+        if (!CaptureMouse()) Behavior.Cancel();
+        UpdatePose();
+        e.Handled = true;
+    }
+
+    private void OnMove(object sender, MouseEventArgs e)
+    {
+        if (!IsMouseCaptured) return;
+        if (e.LeftButton != MouseButtonState.Pressed) { CancelInteraction(); return; }
+        MovePointer();
+    }
+
+    private void MovePointer()
+    {
+        var point = Forms.Cursor.Position;
+        int dx = point.X - pressPoint.X, dy = point.Y - pressPoint.Y;
+        if (Math.Abs(dx) >= SystemParameters.MinimumHorizontalDragDistance * VisualTreeHelperDpi() ||
+            Math.Abs(dy) >= SystemParameters.MinimumVerticalDragDistance * VisualTreeHelperDpi()) Behavior.Drag();
+        if (Behavior.State == BehaviorState.Dragging)
+            NativeWindow.MoveWithinWorkArea(new WindowInteropHelper(this).Handle,
+                pressBounds.X + dx, pressBounds.Y + dy, followPointer: true);
+        UpdatePose();
+    }
+
+    private void OnRelease(object sender, MouseButtonEventArgs e)
+    {
+        if (!IsMouseCaptured) return;
+        MovePointer();
+        Behavior.Release();
+        ReleaseMouseCapture();
+        UpdatePose();
+        e.Handled = true;
+    }
+
+    private void UpdatePose()
+    {
+        // Temporary squash/stretch cues, not final expression or pose assets.
+        (Pose.ScaleX, Pose.ScaleY) = Behavior.State switch
+        {
+            BehaviorState.Resting => (1.05, 0.85),
+            BehaviorState.Dragging => (0.9, 1.1),
+            BehaviorState.Reacting => (1.08, 1.08),
+            BehaviorState.Landing => (1.1, 0.9),
+            BehaviorState.Walking => (1.0, 0.97),
+            _ => (1.0, 1.0)
+        };
     }
 }
