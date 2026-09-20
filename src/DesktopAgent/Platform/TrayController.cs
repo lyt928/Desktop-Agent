@@ -16,6 +16,10 @@ internal sealed class TrayController : IDisposable
         // Without foreground ownership, clicking another app may not dismiss a popup
         // opened from the WS_EX_NOACTIVATE character window.
         menu.Opened += (_, _) => SetForegroundWindow(menu.Handle);
+        var assetStatus = menu.Items.Add(character.AssetStatus);
+        assetStatus.Enabled = false;
+        menu.Opening += (_, _) => assetStatus.Text = character.AssetStatus;
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("캐릭터 표시(&S)", null, (_, _) => character.Show());
         menu.Items.Add("캐릭터 숨김(&H)", null, (_, _) => character.Hide());
         menu.Items.Add("주 화면으로 가져오기(&R)", null, (_, _) =>
@@ -28,7 +32,7 @@ internal sealed class TrayController : IDisposable
         icon = new NotifyIcon
         {
             Icon = SystemIcons.Application,
-            Text = "Desktop Agent · T01 임시 캐릭터",
+            Text = "Desktop Agent",
             ContextMenuStrip = menu,
             Visible = true
         };

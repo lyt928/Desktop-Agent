@@ -17,12 +17,15 @@ internal static class Program
         application.InitializeComponent();
         int result = 1;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        timer.Tick += (_, _) =>
+        timer.Tick += async (_, _) =>
         {
             timer.Stop();
             try
             {
                 var window = (CharacterWindow)application.MainWindow;
+                await window.AssetLoad;
+                await CharacterAssetTests.RunAsync();
+                window.UpdateLayout();
                 var handle = new WindowInteropHelper(window).Handle;
                 Check(handle != IntPtr.Zero && IsWindowVisible(handle), "native window visible");
                 long style = GetWindowLongPtr(handle, -20).ToInt64();
@@ -31,15 +34,19 @@ internal static class Program
                 Check((style & 0x80) != 0 && !window.ShowInTaskbar, "tool window; no taskbar entry");
                 Check((style & 0x20) == 0, "character input not globally disabled");
                 Check(GetForegroundWindow() != handle, "startup did not take foreground");
-                Check(window.InputHitTest(new Point(36, 30)) != null, "character has input geometry");
+                Check(Math.Abs(window.Width - 96) < 0.01 && Math.Abs(window.Height - 96) < 0.01,
+                    "default size restored to 96 DIP");
+                Check(window.IsPlaceholder, "missing independent asset uses explicit placeholder");
+                Check(window.InputHitTest(new Point(36, 30)) != null, "original-size character has input geometry");
                 // Transparent WPF backgrounds can participate in managed hit testing.
                 // Native layered-window pass-through instead depends on rendered alpha.
-                var bitmap = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
+                int size = (int)Math.Ceiling(window.Width);
+                var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
                 bitmap.Render(window);
-                var pixels = new byte[96 * 96 * 4];
-                bitmap.CopyPixels(pixels, 96 * 4, 0);
-                Check(pixels[(4 * 96 + 4) * 4 + 3] == 0, "padding renders zero alpha");
-                Check(pixels[(30 * 96 + 36) * 4 + 3] == 255, "character renders opaque");
+                var pixels = new byte[size * size * 4];
+                bitmap.CopyPixels(pixels, size * 4, 0);
+                Check(pixels[(4 * size + 4) * 4 + 3] == 0, "padding renders zero alpha");
+                Check(pixels[(30 * size + 36) * 4 + 3] == 255, "original-size character renders opaque");
                 uint dpi = GetDpiForWindow(handle);
                 Check(dpi > 0, "window DPI available");
                 Console.WriteLine($"DPI={dpi}; WPF scale={VisualTreeHelper.GetDpi(window).DpiScaleX}; monitors={Forms.Screen.AllScreens.Length}");
