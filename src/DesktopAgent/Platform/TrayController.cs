@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace DesktopAgent.Platform;
@@ -11,6 +12,10 @@ internal sealed class TrayController : IDisposable
 
     public TrayController(CharacterWindow character, Action exit)
     {
+        // Only an explicitly opened menu takes foreground. The character stays non-activating.
+        // Without foreground ownership, clicking another app may not dismiss a popup
+        // opened from the WS_EX_NOACTIVATE character window.
+        menu.Opened += (_, _) => SetForegroundWindow(menu.Handle);
         menu.Items.Add("캐릭터 표시(&S)", null, (_, _) => character.Show());
         menu.Items.Add("캐릭터 숨김(&H)", null, (_, _) => character.Hide());
         menu.Items.Add("주 화면으로 가져오기(&R)", null, (_, _) =>
@@ -31,6 +36,10 @@ internal sealed class TrayController : IDisposable
     }
 
     public void ShowMenu() => menu.Show(Cursor.Position);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr handle);
 
     public void Dispose()
     {

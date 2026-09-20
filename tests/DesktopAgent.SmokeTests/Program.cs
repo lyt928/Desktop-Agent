@@ -50,6 +50,20 @@ internal static class Program
                 window.Show();
                 window.ReturnToPrimaryScreen();
                 Check(IsWindowVisible(handle), "show restores native window");
+                // Regression: WPF must route messages through WinForms filters,
+                // which ContextMenuStrip uses to handle Esc and outside clicks.
+                var filter = new MenuMessageFilter();
+                Forms.Application.AddMessageFilter(filter);
+                try
+                {
+                    var message = new MSG { hwnd = handle, message = MenuMessageFilter.ProbeMessage };
+                    ComponentDispatcher.RaiseThreadMessage(ref message);
+                    Check(filter.Received, "WPF dispatcher forwards to WinForms menu filters");
+                }
+                finally
+                {
+                    Forms.Application.RemoveMessageFilter(filter);
+                }
                 result = 0;
             }
             catch (Exception ex)
@@ -71,6 +85,19 @@ internal static class Program
     {
         if (!condition) throw new InvalidOperationException(name);
         Console.WriteLine($"PASS: {name}");
+    }
+
+    private sealed class MenuMessageFilter : Forms.IMessageFilter
+    {
+        public const int ProbeMessage = 0x8000 + 71;
+        public bool Received { get; private set; }
+
+        public bool PreFilterMessage(ref Forms.Message message)
+        {
+            if (message.Msg != ProbeMessage) return false;
+            Received = true;
+            return true;
+        }
     }
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Forms.Integration;
 using DesktopAgent.Platform;
 
 namespace DesktopAgent;
@@ -10,6 +11,9 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // ContextMenuStrip relies on WinForms message filters for Esc and dismissal.
+        // WPF owns the dispatcher, so explicitly bridge it before creating the tray.
+        WindowsFormsHost.EnableWindowsFormsInterop();
         var character = new CharacterWindow();
         MainWindow = character;
         tray = new TrayController(character, Shutdown);
