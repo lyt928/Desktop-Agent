@@ -10,4 +10,7 @@
     <!-- WPF owns startup and DPI awareness via manifest; WinForms is tray-only. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Assets\Character\character.json;Assets\Character\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
