@@ -52,6 +52,14 @@ internal static class NativeWindow
         return position.X != x || position.Y != y;
     }
 
+    public static void PlaceMenu(IntPtr handle, int x, int y, System.Drawing.Rectangle work)
+    {
+        var bounds = Bounds(handle);
+        var position = Character.WorkArea.Clamp(x, y, bounds.Width, bounds.Height, work);
+        if (!SetWindowPos(handle, IntPtr.Zero, position.X, position.Y, 0, 0, 0x0001 | 0x0004 | 0x0010))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { public int Left, Top, Right, Bottom; }
 

@@ -22,6 +22,7 @@ T01(2026-09-14): `DesktopAgent.slnx`, 앱 `src/DesktopAgent`, 실행 검사 `tes
 공식 근거(2026-09-14 확인): [.NET 지원 정책](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), [WPF 창](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/windows/), [layered window의 alpha=0 hit testing](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features), [DPI 매니페스트](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process), [WFO0003](https://learn.microsoft.com/en-us/dotnet/desktop/winforms/compiler-messages/wfo0003).
 
 ## Windows UI
+- T04 버튼 충돌 수정(2026-09-20): 활성 메뉴 창의 Close 중 Deactivated가 동기 발생할 수 있다. OnClosing 상태로 Deactivated의 중복 Close를 차단한다. 사용자 오류 로그의 InvalidOperationException과 같은 이벤트 순서를 회귀 검사로 재현하여 수정 전 실패/수정 후 통과 확인. 단순 Click 이벤트 검사만으로 실제 창 종료 이벤트 순서를 보장하지 않는다.
 - T01 수정(2026-09-20): WPF 시작 시 `WindowsFormsHost.EnableWindowsFormsInterop()`로 WinForms 메뉴 필터를 연결한다. 비활성 캐릭터에서 여는 ContextMenuStrip는 Opened 시 메뉴 HWND를 foreground로 설정한다. 사용자가 메뉴를 열 때에만 적용하며 캐릭터 상시 포커스를 바꾸지 않는다. [공식 입력 연동 설명](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/windows-forms-and-wpf-interoperability-input-architecture).
 - 수정 검증: `./scripts/dev.ps1 test` 오류/경고 0 및 실행 검사 통과. WPF Dispatcher 메시지가 WinForms IMessageFilter에 전달되는 회귀 검사 추가. 2026-09-20 사용자가 나머지 수동 리뷰에 이어 수정본 Esc/바깥 클릭도 정상 확인하여 T01 DONE. 위 초기 자동 검증 범위와 사용자 검토 증거를 구분하며, 사용자 배율/모니터 세부 구성은 미제공.
 - DPI 논리 좌표와 물리 좌표를 구분한다. 음수 모니터 좌표·작업 표시줄·화면 해제·절전 복귀를 고려한다.

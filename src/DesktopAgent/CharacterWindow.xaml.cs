@@ -25,6 +25,13 @@ public partial class CharacterWindow : Window
     private double fractionalMove;
     private bool menuOpen;
     public bool IsBehaviorTimerRunning => timer.IsEnabled;
+    public bool DoNotDisturb { get; private set; }
+
+    public void ToggleDoNotDisturb()
+    {
+        DoNotDisturb = !DoNotDisturb;
+        UpdateActivity();
+    }
 
     public CharacterWindow() : this(Random.Shared.NextDouble) { }
 
@@ -87,7 +94,7 @@ public partial class CharacterWindow : Window
 
     private void UpdateActivity()
     {
-        Behavior.Suspended = !IsVisible || menuOpen;
+        Behavior.Suspended = !IsVisible || menuOpen || DoNotDisturb;
         if (Behavior.Suspended) { CancelInteraction(); timer.Stop(); clock.Reset(); }
         else { clock.Restart(); timer.Interval = TimeSpan.FromMilliseconds(100); timer.Start(); }
     }
@@ -146,7 +153,8 @@ public partial class CharacterWindow : Window
     {
         if (!IsMouseCaptured) return;
         MovePointer();
-        Behavior.Release();
+        if (DoNotDisturb) Behavior.Cancel();
+        else Behavior.Release();
         ReleaseMouseCapture();
         UpdatePose();
         e.Handled = true;

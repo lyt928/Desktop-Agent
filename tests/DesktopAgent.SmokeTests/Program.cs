@@ -94,6 +94,7 @@ internal static class Program
                 {
                     Forms.Application.RemoveMessageFilter(filter);
                 }
+                await MenuTests.RunAsync(window);
                 result = 0;
             }
             catch (Exception ex)
