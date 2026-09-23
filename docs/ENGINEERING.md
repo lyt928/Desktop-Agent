@@ -22,6 +22,7 @@ T01(2026-09-14): `DesktopAgent.slnx`, 앱 `src/DesktopAgent`, 실행 검사 `tes
 공식 근거(2026-09-14 확인): [.NET 지원 정책](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), [WPF 창](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/windows/), [layered window의 alpha=0 hit testing](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features), [DPI 매니페스트](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process), [WFO0003](https://learn.microsoft.com/en-us/dotnet/desktop/winforms/compiler-messages/wfo0003).
 
 ## Windows UI
+- T04 버튼 충돌 수정(2026-09-20): 활성 메뉴 창의 Close 중 Deactivated가 동기 발생할 수 있다. OnClosing 상태로 Deactivated의 중복 Close를 차단한다. 사용자 오류 로그의 InvalidOperationException과 같은 이벤트 순서를 회귀 검사로 재현하여 수정 전 실패/수정 후 통과 확인. 단순 Click 이벤트 검사만으로 실제 창 종료 이벤트 순서를 보장하지 않는다.
 - T01 수정(2026-09-20): WPF 시작 시 `WindowsFormsHost.EnableWindowsFormsInterop()`로 WinForms 메뉴 필터를 연결한다. 비활성 캐릭터에서 여는 ContextMenuStrip는 Opened 시 메뉴 HWND를 foreground로 설정한다. 사용자가 메뉴를 열 때에만 적용하며 캐릭터 상시 포커스를 바꾸지 않는다. [공식 입력 연동 설명](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/windows-forms-and-wpf-interoperability-input-architecture).
 - 수정 검증: `./scripts/dev.ps1 test` 오류/경고 0 및 실행 검사 통과. WPF Dispatcher 메시지가 WinForms IMessageFilter에 전달되는 회귀 검사 추가. 2026-09-20 사용자가 나머지 수동 리뷰에 이어 수정본 Esc/바깥 클릭도 정상 확인하여 T01 DONE. 위 초기 자동 검증 범위와 사용자 검토 증거를 구분하며, 사용자 배율/모니터 세부 구성은 미제공.
 - DPI 논리 좌표와 물리 좌표를 구분한다. 음수 모니터 좌표·작업 표시줄·화면 해제·절전 복귀를 고려한다.
@@ -43,7 +44,10 @@ T01(2026-09-14): `DesktopAgent.slnx`, 앱 `src/DesktopAgent`, 실행 검사 `tes
 - 행동 로직: 시간·상태 전이, 드래그 중 배회 중단, 숨김 시 렌더링 중지.
 - 파일 실행: 충돌·잠금·부분 실패·다른 볼륨·중간 종료·재개·되돌리기를 실제 격리 파일로 검증.
 - 일정: 재시작·절전 복귀·시간대·중복 전달.
+- 예약 절전·종료: 자동 검사에서는 주입한 OS 경계로 카운트다운·취소·진행 작업 차단·결과 기록을 검증한다. 실제 개발 PC 종료를 자동 테스트에 넣지 않는다.
 - AI: 공급자 모형으로 오류·한도·중복 요청 검증. 실제 과금 호출은 사용자 승인된 범위만.
+- 근거형 질의응답: 선택 자료 범위·원본 버전·삭제 후 색인 제거·근거 없음 응답을 검증한다.
+- 실시간 음성: 부분/확정 결과·장치 변경·재연결·중단 후 수집 종료·사용량 한도를 공급자 모형으로 먼저 검증한다.
 기획서 9절의 성능 수치는 목표다. 측정 PC·조건·시간·결과가 없으면 충족이라고 적지 않는다.
 
 ## AI·서비스 도입

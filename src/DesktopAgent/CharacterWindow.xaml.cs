@@ -19,12 +19,31 @@ public partial class CharacterWindow : Window
     public bool IsPlaceholder => Sprite.Source is null;
     public Behavior Behavior { get; }
     private readonly DispatcherTimer timer = new();
+    private readonly DispatcherTimer bubbleTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly Stopwatch clock = new();
     private System.Drawing.Point pressPoint;
     private System.Drawing.Rectangle pressBounds;
     private double fractionalMove;
     private bool menuOpen;
     public bool IsBehaviorTimerRunning => timer.IsEnabled;
+    public bool DoNotDisturb { get; private set; }
+    public CompanionMode Mode { get; private set; }
+    public bool IsDotBubbleVisible => DotBubble.Visibility == Visibility.Visible;
+    private bool bubblePending;
+
+    public void SetMode(CompanionMode mode)
+    {
+        if (Mode == mode) return;
+        Mode = mode;
+        bubblePending = mode == CompanionMode.WatchTogether;
+        UpdateActivity();
+    }
+
+    public void ToggleDoNotDisturb()
+    {
+        DoNotDisturb = !DoNotDisturb;
+        UpdateActivity();
+    }
 
     public CharacterWindow() : this(Random.Shared.NextDouble) { }
 
@@ -36,8 +55,9 @@ public partial class CharacterWindow : Window
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
         ContentRendered += (_, _) => ReturnToPrimaryScreen();
         timer.Tick += (_, _) => Tick();
+        bubbleTimer.Tick += (_, _) => HideBubble();
         IsVisibleChanged += (_, _) => UpdateActivity();
-        Closed += (_, _) => timer.Stop();
+        Closed += (_, _) => { timer.Stop(); HideBubble(); };
         MouseLeftButtonDown += OnPress;
         MouseMove += OnMove;
         MouseLeftButtonUp += OnRelease;
@@ -87,9 +107,27 @@ public partial class CharacterWindow : Window
 
     private void UpdateActivity()
     {
-        Behavior.Suspended = !IsVisible || menuOpen;
+        Behavior.Suspended = !IsVisible || menuOpen || DoNotDisturb || Mode != CompanionMode.Normal;
         if (Behavior.Suspended) { CancelInteraction(); timer.Stop(); clock.Reset(); }
         else { clock.Restart(); timer.Interval = TimeSpan.FromMilliseconds(100); timer.Start(); }
+        if (!IsVisible || menuOpen || DoNotDisturb || Mode != CompanionMode.WatchTogether)
+        {
+            HideBubble();
+            if (DoNotDisturb || Mode != CompanionMode.WatchTogether) bubblePending = false;
+        }
+        else if (bubblePending)
+        {
+            bubblePending = false;
+            DotBubble.Visibility = Visibility.Visible;
+            bubbleTimer.Start();
+        }
+        UpdatePose();
+    }
+
+    private void HideBubble()
+    {
+        bubbleTimer.Stop();
+        DotBubble.Visibility = Visibility.Collapsed;
     }
 
     private void Tick()
@@ -146,7 +184,8 @@ public partial class CharacterWindow : Window
     {
         if (!IsMouseCaptured) return;
         MovePointer();
-        Behavior.Release();
+        if (DoNotDisturb) Behavior.Cancel();
+        else Behavior.Release();
         ReleaseMouseCapture();
         UpdatePose();
         e.Handled = true;
@@ -154,6 +193,14 @@ public partial class CharacterWindow : Window
 
     private void UpdatePose()
     {
+        if (Mode == CompanionMode.WatchTogether &&
+            Behavior.State is not (BehaviorState.Pressed or BehaviorState.Dragging or BehaviorState.Landing))
+        {
+            (Pose.ScaleX, Pose.ScaleY) = (1.05, 0.85);
+            CharacterVisual.Opacity = 1;
+            return;
+        }
+        CharacterVisual.Opacity = Mode == CompanionMode.Focus ? 0.75 : 1;
         // Temporary squash/stretch cues, not final expression or pose assets.
         (Pose.ScaleX, Pose.ScaleY) = Behavior.State switch
         {
