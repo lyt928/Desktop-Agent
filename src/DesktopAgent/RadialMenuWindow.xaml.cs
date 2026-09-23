@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using DesktopAgent.Platform;
+using DesktopAgent.Character;
 using Forms = System.Windows.Forms;
 
 namespace DesktopAgent;
@@ -27,6 +28,9 @@ public partial class RadialMenuWindow : Window
         AssetLabel.Text = character.IsPlaceholder ? "임시 캐릭터" : "캐릭터";
         AssetLabel.ToolTip = character.AssetStatus;
         Quiet.Content = character.DoNotDisturb ? "방해 금지 켜짐 · 해제" : "방해 금지 · 배회/반응 멈춤";
+        NormalMode.Content = character.Mode == CompanionMode.Normal ? "✓ 기본" : "기본";
+        WatchMode.Content = character.Mode == CompanionMode.WatchTogether ? "✓ 같이 보기" : "같이 보기";
+        FocusMode.Content = character.Mode == CompanionMode.Focus ? "✓ 집중" : "집중";
         SourceInitialized += (_, _) =>
         {
             // Place the HWND on the target monitor before WPF measures at its DPI.
@@ -63,6 +67,9 @@ public partial class RadialMenuWindow : Window
     public void Open() { character.SetMenuOpen(true); Show(); }
     private void DismissClick(object sender, RoutedEventArgs e) => Close();
     private void QuietClick(object sender, RoutedEventArgs e) { character.ToggleDoNotDisturb(); Close(); }
+    private void NormalModeClick(object sender, RoutedEventArgs e) { character.SetMode(CompanionMode.Normal); Close(); }
+    private void WatchModeClick(object sender, RoutedEventArgs e) { character.SetMode(CompanionMode.WatchTogether); Close(); }
+    private void FocusModeClick(object sender, RoutedEventArgs e) { character.SetMode(CompanionMode.Focus); Close(); }
     private void HideClick(object sender, RoutedEventArgs e) { character.Hide(); Close(); }
     private void LinearClick(object sender, RoutedEventArgs e) { Close(); linear(); }
     private void ExitClick(object sender, RoutedEventArgs e) { Close(); exit(); }

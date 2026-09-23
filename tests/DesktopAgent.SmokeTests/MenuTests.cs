@@ -10,6 +10,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DesktopAgent;
+using DesktopAgent.Character;
 using Forms = System.Windows.Forms;
 
 internal static class MenuTests
@@ -45,6 +46,28 @@ internal static class MenuTests
             character.Show();
             Check(character.IsBehaviorTimerRunning, command + " leaves application usable");
         }
+        var watch = new RadialMenuWindow(character, () => { }, () => { }, center);
+        watch.Open(); await Task.Delay(100); Click(watch, "WatchMode");
+        Check(character.Mode == CompanionMode.WatchTogether && !character.IsBehaviorTimerRunning &&
+            character.IsDotBubbleVisible, "watch mode pauses roaming and shows one quiet dot bubble");
+        await Task.Delay(2200);
+        Check(!character.IsDotBubbleVisible, "watch bubble disappears after two seconds");
+        character.SetMode(CompanionMode.WatchTogether);
+        await Task.Delay(200);
+        Check(!character.IsDotBubbleVisible, "watch mode does not repeat the bubble");
+        var focus = new RadialMenuWindow(character, () => { }, () => { }, center);
+        focus.Open(); await Task.Delay(100); Click(focus, "FocusMode");
+        Check(character.Mode == CompanionMode.Focus && !character.IsBehaviorTimerRunning &&
+            !character.IsDotBubbleVisible, "focus mode pauses roaming without a bubble");
+        character.ToggleDoNotDisturb();
+        character.SetMode(CompanionMode.WatchTogether);
+        Check(!character.IsDotBubbleVisible, "do not disturb suppresses watch bubble");
+        character.ToggleDoNotDisturb();
+        Check(!character.IsDotBubbleVisible, "leaving do not disturb does not replay bubble");
+        var normal = new RadialMenuWindow(character, () => { }, () => { }, center);
+        normal.Open(); await Task.Delay(100); Click(normal, "NormalMode");
+        Check(character.Mode == CompanionMode.Normal && character.IsBehaviorTimerRunning,
+            "normal mode resumes roaming");
         foreach (var point in new[] { new System.Drawing.Point(work.Left, work.Top),
             new System.Drawing.Point(work.Right - 1, work.Top),
             new System.Drawing.Point(work.Left, work.Bottom - 1),
@@ -67,7 +90,7 @@ internal static class MenuTests
         var output = Environment.GetEnvironmentVariable("DESKTOP_AGENT_MENU_PREVIEW");
         if (!string.IsNullOrEmpty(output))
         {
-            var bitmap = new RenderTargetBitmap(368, 416, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap(368, 460, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(quiet);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));

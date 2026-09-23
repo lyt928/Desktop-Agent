@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using DesktopAgent.Character;
 
 namespace DesktopAgent.Platform;
 
@@ -38,11 +39,27 @@ internal sealed class TrayController : IDisposable
         menu.Items.Add(new ToolStripSeparator());
         var quiet = new ToolStripMenuItem("방해 금지 · 배회/반응 멈춤(&D)", null, (_, _) => character.ToggleDoNotDisturb());
         menu.Items.Add(quiet);
+        var modes = new ToolStripMenuItem("동반 모드(&M)");
+        foreach (var (label, mode) in new[] {
+            ("기본", CompanionMode.Normal),
+            ("같이 보기", CompanionMode.WatchTogether),
+            ("집중", CompanionMode.Focus) })
+        {
+            var item = new ToolStripMenuItem(label, null, (_, _) => character.SetMode(mode));
+            modes.DropDownItems.Add(item);
+        }
+        menu.Items.Add(modes);
         var layout = new ToolStripMenuItem("우클릭에 선형 메뉴 사용(&L)", null, (_, _) => preferLinear = !preferLinear);
         menu.Items.Add(layout);
-        menu.Opening += (_, _) => { quiet.Checked = character.DoNotDisturb; layout.Checked = preferLinear; };
+        menu.Opening += (_, _) =>
+        {
+            quiet.Checked = character.DoNotDisturb;
+            layout.Checked = preferLinear;
+            for (int i = 0; i < modes.DropDownItems.Count; i++)
+                ((ToolStripMenuItem)modes.DropDownItems[i]).Checked = (int)character.Mode == i;
+        };
         var future = new ToolStripMenuItem("기능 · 준비 중");
-        foreach (var label in new[] { "작업", "일정", "같이 보기", "채팅", "녹음", "소식", "설정" })
+        foreach (var label in new[] { "작업", "일정", "채팅", "녹음", "소식", "설정" })
             future.DropDownItems.Add(new ToolStripMenuItem(label + " · 준비 중") { Enabled = false });
         menu.Items.Add(future);
         menu.Items.Add(new ToolStripSeparator());
@@ -64,7 +81,7 @@ internal sealed class TrayController : IDisposable
         // A readable linear fallback is safer than shrinking text on a small work area.
         var work = Screen.FromPoint(point).WorkingArea;
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(character);
-        if (preferLinear || work.Width < 368 * dpi.DpiScaleX || work.Height < 416 * dpi.DpiScaleY)
+        if (preferLinear || work.Width < 368 * dpi.DpiScaleX || work.Height < 460 * dpi.DpiScaleY)
         { menu.Show(point); return; }
         radial = new RadialMenuWindow(character, () =>
         {
