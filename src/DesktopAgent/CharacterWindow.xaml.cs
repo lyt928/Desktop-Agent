@@ -39,6 +39,9 @@ public partial class CharacterWindow : Window
         UpdateActivity();
     }
 
+    public void ToggleMode(CompanionMode mode) =>
+        SetMode(mode != CompanionMode.Normal && Mode == mode ? CompanionMode.Normal : mode);
+
     public void ToggleDoNotDisturb()
     {
         DoNotDisturb = !DoNotDisturb;

@@ -46,11 +46,10 @@ internal sealed class TrayController : IDisposable
         menu.Items.Add(quiet);
         var modes = new ToolStripMenuItem("동반 모드(&M)");
         foreach (var (label, mode) in new[] {
-            ("기본", CompanionMode.Normal),
             ("같이 보기", CompanionMode.WatchTogether),
             ("집중", CompanionMode.Focus) })
         {
-            var item = new ToolStripMenuItem(label, null, (_, _) => character.SetMode(mode));
+            var item = new ToolStripMenuItem(label, null, (_, _) => character.ToggleMode(mode));
             modes.DropDownItems.Add(item);
         }
         menu.Items.Add(modes);
@@ -62,7 +61,7 @@ internal sealed class TrayController : IDisposable
             quiet.Checked = character.DoNotDisturb;
             layout.Checked = preferLinear;
             for (int i = 0; i < modes.DropDownItems.Count; i++)
-                ((ToolStripMenuItem)modes.DropDownItems[i]).Checked = (int)character.Mode == i;
+                ((ToolStripMenuItem)modes.DropDownItems[i]).Checked = (int)character.Mode == i + 1;
         };
         var future = new ToolStripMenuItem("기능 · 준비 중");
         foreach (var label in new[] { "작업", "일정", "채팅", "녹음", "소식" })
@@ -117,7 +116,7 @@ internal sealed class TrayController : IDisposable
         // A readable linear fallback is safer than shrinking text on a small work area.
         var work = Screen.FromPoint(point).WorkingArea;
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(character);
-        if (work.Width < 232 * dpi.DpiScaleX || work.Height < 405 * dpi.DpiScaleY)
+        if (work.Width < 232 * dpi.DpiScaleX || work.Height < 362 * dpi.DpiScaleY)
         { menu.Show(point); return; }
         if (preferLinear || work.Width < 520 * dpi.DpiScaleX || work.Height < 416 * dpi.DpiScaleY)
         { ShowLinear(point); return; }
@@ -153,7 +152,7 @@ internal sealed class TrayController : IDisposable
         radial?.Close();
         linear?.Close();
         if (settings?.IsVisible == true) { settings.Activate(); return; }
-        settings = new SettingsWindow(character, () => preferLinear, value => preferLinear = value, exit);
+        settings = new SettingsWindow(character, exit);
         settings.Closed += (_, _) => settings = null;
         settings.Open();
     }

@@ -23,7 +23,7 @@ public sealed class LinearMenuWindow : Window
         this.anchor = anchor;
         NameScope.SetNameScope(this, new NameScope());
         Title = "Desktop Agent 세로 메뉴";
-        Width = 232; Height = 405;
+        Width = 232; Height = 362;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true;
@@ -43,12 +43,10 @@ public sealed class LinearMenuWindow : Window
         frame.Child = stack;
         stack.Children.Add(new TextBlock { Text = "오리 메뉴", FontFamily = new FontFamily("Consolas"),
             FontWeight = FontWeights.Bold, Foreground = UiSkin.Foreground, Margin = new Thickness(4, 2, 0, 8) });
-        Add("NormalMode", character.Mode == CompanionMode.Normal ? "✓ 기본" : "기본",
-            () => character.SetMode(CompanionMode.Normal));
         Add("WatchMode", character.Mode == CompanionMode.WatchTogether ? "✓ 같이 보기" : "같이 보기",
-            () => character.SetMode(CompanionMode.WatchTogether));
+            () => character.ToggleMode(CompanionMode.WatchTogether));
         Add("FocusMode", character.Mode == CompanionMode.Focus ? "✓ 집중" : "집중",
-            () => character.SetMode(CompanionMode.Focus));
+            () => character.ToggleMode(CompanionMode.Focus));
         Add("Quiet", character.DoNotDisturb ? "✓ 방해 금지" : "방해 금지",
             character.ToggleDoNotDisturb);
         Add("HideCharacter", "숨기기", character.Hide);
@@ -84,7 +82,7 @@ public sealed class LinearMenuWindow : Window
             int y = above >= work.Top ? above : anchor.Y + 25;
             NativeWindow.PlaceMenu(handle, anchor.X - bounds.Width / 2, y, work);
             Activate();
-            ((Button)FindName("NormalMode")).Focus();
+            ((Button)FindName("WatchMode")).Focus();
         };
         Deactivated += (_, _) => { if (!closing) Close(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };

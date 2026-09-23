@@ -20,6 +20,7 @@ public partial class RadialMenuWindow : Window
     private readonly Action settings;
     private readonly System.Drawing.Point anchor;
     private bool closing;
+    private bool restoreCharacter;
 
     public RadialMenuWindow(CharacterWindow character, Action linear, Action settings,
         System.Drawing.Point anchor)
@@ -30,24 +31,22 @@ public partial class RadialMenuWindow : Window
         this.anchor = anchor;
         InitializeComponent();
 
-        RingBase.Source = UiSkin.Image(UiSkin.Dark ? "radial-outline-dark-base.png" : "radial-outline-light-base.png");
-        var mask = new ImageBrush(UiSkin.Image("radial-outline-accent-mask.png")) { Stretch = Stretch.Fill };
+        RingBase.Source = UiSkin.Image(UiSkin.Dark ? "radial-three-dark.png" : "radial-three-light.png");
+        var mask = new ImageBrush(UiSkin.Image("radial-three-mask.png")) { Stretch = Stretch.Fill };
         SelectedWedge.OpacityMask = mask;
         SelectedWedge.Fill = UiSkin.Accent;
+        SelectedWedge.Opacity = character.Mode == CompanionMode.Normal ? 0 : 1;
         SelectedWedge.RenderTransform = new RotateTransform(character.Mode switch
         {
-            CompanionMode.WatchTogether => 90,
-            CompanionMode.Focus => 180,
+            CompanionMode.Focus => 120,
             _ => 0
         });
         QuietWedge.OpacityMask = mask;
         QuietWedge.Fill = UiSkin.Accent;
         QuietWedge.Opacity = character.DoNotDisturb ? 0.5 : 0;
-        QuietWedge.RenderTransform = new RotateTransform(270);
+        QuietWedge.RenderTransform = new RotateTransform(240);
         var duckPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Character", "duck-idle.png");
         if (File.Exists(duckPath)) Duck.Source = new BitmapImage(new Uri(duckPath));
-        StyleButton(NormalMode, character.Mode == CompanionMode.Normal ? "✓ 기본" : "기본",
-            character.Mode == CompanionMode.Normal);
         StyleButton(WatchMode, character.Mode == CompanionMode.WatchTogether ? "✓ 같이 보기" : "같이 보기",
             character.Mode == CompanionMode.WatchTogether);
         StyleButton(FocusMode, character.Mode == CompanionMode.Focus ? "✓ 집중" : "집중",
@@ -70,11 +69,15 @@ public partial class RadialMenuWindow : Window
             { Close(); linear(); return; }
             NativeWindow.PlaceMenu(handle, anchor.X - bounds.Width / 2, anchor.Y - bounds.Height / 2, work);
             Activate();
-            NormalMode.Focus();
+            WatchMode.Focus();
         };
         Deactivated += (_, _) => { if (!closing) Close(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
-        Closed += (_, _) => character.SetMenuOpen(false);
+        Closed += (_, _) =>
+        {
+            if (restoreCharacter) character.Show();
+            character.SetMenuOpen(false);
+        };
     }
 
     private static void StyleButton(Button button, string label, bool selected = false)
@@ -97,12 +100,17 @@ public partial class RadialMenuWindow : Window
         if (e.Cancel) closing = false;
     }
 
-    public void Open() { character.SetMenuOpen(true); Show(); }
+    public void Open()
+    {
+        restoreCharacter = character.IsVisible;
+        character.SetMenuOpen(true);
+        if (restoreCharacter) character.Hide();
+        Show();
+    }
     private void QuietClick(object sender, RoutedEventArgs e) { character.ToggleDoNotDisturb(); Close(); }
-    private void NormalModeClick(object sender, RoutedEventArgs e) { character.SetMode(CompanionMode.Normal); Close(); }
-    private void WatchModeClick(object sender, RoutedEventArgs e) { character.SetMode(CompanionMode.WatchTogether); Close(); }
-    private void FocusModeClick(object sender, RoutedEventArgs e) { character.SetMode(CompanionMode.Focus); Close(); }
-    private void HideClick(object sender, RoutedEventArgs e) { character.Hide(); Close(); }
+    private void WatchModeClick(object sender, RoutedEventArgs e) { character.ToggleMode(CompanionMode.WatchTogether); Close(); }
+    private void FocusModeClick(object sender, RoutedEventArgs e) { character.ToggleMode(CompanionMode.Focus); Close(); }
+    private void HideClick(object sender, RoutedEventArgs e) { restoreCharacter = false; character.Hide(); Close(); }
     private void LinearClick(object sender, RoutedEventArgs e) { Close(); linear(); }
     private void SettingsClick(object sender, RoutedEventArgs e) { Close(); settings(); }
 }
