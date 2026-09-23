@@ -13,6 +13,8 @@ internal sealed class TrayController : IDisposable
     private readonly CharacterWindow character;
     private readonly Action exit;
     private RadialMenuWindow? radial;
+    private LinearMenuWindow? linear;
+    private SettingsWindow? settings;
     private bool preferLinear;
 
     public TrayController(CharacterWindow character, Action exit)
@@ -29,8 +31,8 @@ internal sealed class TrayController : IDisposable
         menu.Opened += (_, _) => SetForegroundWindow(menu.Handle);
         var assetStatus = menu.Items.Add(character.AssetStatus);
         assetStatus.Enabled = false;
-        menu.Opening += (_, _) => { radial?.Close(); assetStatus.Text = character.AssetStatus; character.SetMenuOpen(true); };
-        menu.Closed += (_, _) => character.SetMenuOpen(false);
+        menu.Opening += (_, _) => { radial?.Close(); linear?.Close(); assetStatus.Text = character.AssetStatus; character.SetMenuOpen(true); };
+        menu.Closed += (_, _) => character.SetMenuOpen(settings?.IsVisible == true);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("캐릭터 표시(&S)", null, (_, _) => character.Show());
         menu.Items.Add("캐릭터 숨김(&H)", null, (_, _) => character.Hide());
@@ -54,6 +56,7 @@ internal sealed class TrayController : IDisposable
         menu.Items.Add(modes);
         var layout = new ToolStripMenuItem("우클릭에 선형 메뉴 사용(&L)", null, (_, _) => preferLinear = !preferLinear);
         menu.Items.Add(layout);
+        menu.Items.Add("설정(&G)", null, (_, _) => ShowSettings());
         menu.Opening += (_, _) =>
         {
             quiet.Checked = character.DoNotDisturb;
@@ -62,7 +65,7 @@ internal sealed class TrayController : IDisposable
                 ((ToolStripMenuItem)modes.DropDownItems[i]).Checked = (int)character.Mode == i;
         };
         var future = new ToolStripMenuItem("기능 · 준비 중");
-        foreach (var label in new[] { "작업", "일정", "채팅", "녹음", "소식", "설정" })
+        foreach (var label in new[] { "작업", "일정", "채팅", "녹음", "소식" })
             future.DropDownItems.Add(new ToolStripMenuItem(label + " · 준비 중") { Enabled = false });
         menu.Items.Add(future);
         menu.Items.Add(new ToolStripSeparator());
@@ -109,19 +112,50 @@ internal sealed class TrayController : IDisposable
     public void ShowMenu()
     {
         radial?.Close();
+        linear?.Close();
         var point = Cursor.Position;
         // A readable linear fallback is safer than shrinking text on a small work area.
         var work = Screen.FromPoint(point).WorkingArea;
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(character);
-        if (preferLinear || work.Width < 368 * dpi.DpiScaleX || work.Height < 460 * dpi.DpiScaleY)
+        if (work.Width < 232 * dpi.DpiScaleX || work.Height < 405 * dpi.DpiScaleY)
         { menu.Show(point); return; }
+        if (preferLinear || work.Width < 520 * dpi.DpiScaleX || work.Height < 416 * dpi.DpiScaleY)
+        { ShowLinear(point); return; }
+        ShowRadial(point);
+    }
+
+    private void ShowRadial(Point point)
+    {
+        linear?.Close();
         radial = new RadialMenuWindow(character, () =>
         {
             preferLinear = true;
-            menu.Show(point);
-        }, exit, point);
+            ShowLinear(point);
+        }, ShowSettings, point);
         radial.Closed += (_, _) => radial = null;
         radial.Open();
+    }
+
+    private void ShowLinear(Point point)
+    {
+        radial?.Close();
+        linear = new LinearMenuWindow(character, () =>
+        {
+            preferLinear = false;
+            ShowRadial(point);
+        }, ShowSettings, point);
+        linear.Closed += (_, _) => linear = null;
+        linear.Open();
+    }
+
+    private void ShowSettings()
+    {
+        radial?.Close();
+        linear?.Close();
+        if (settings?.IsVisible == true) { settings.Activate(); return; }
+        settings = new SettingsWindow(character, () => preferLinear, value => preferLinear = value, exit);
+        settings.Closed += (_, _) => settings = null;
+        settings.Open();
     }
 
     [DllImport("user32.dll")]
@@ -136,12 +170,15 @@ internal sealed class TrayController : IDisposable
     {
         // The character is non-activating, so clicking it does not raise Deactivated.
         radial?.Close();
+        linear?.Close();
     }
 
     public void Dispose()
     {
         character.PreviewMouseDown -= OnCharacterPointerDown;
         radial?.Close();
+        linear?.Close();
+        settings?.Close();
         icon.Visible = false;
         icon.Icon?.Dispose();
         icon.Dispose();

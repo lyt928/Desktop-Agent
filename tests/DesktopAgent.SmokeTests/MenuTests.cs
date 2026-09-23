@@ -21,10 +21,10 @@ internal static class MenuTests
         var center = new System.Drawing.Point(work.Left + work.Width / 2, work.Top + work.Height / 2);
         // Windows can synchronously deactivate an active HWND while Close is still
         // in progress. Reproduce that ordering independently of foreground policy.
-        foreach (var command in new[] { "Dismiss", "Quiet", "HideCharacter", "Linear", "ExitApp" })
+        foreach (var command in new[] { "Quiet", "HideCharacter", "Linear", "Settings" })
         {
-            int linearCalls = 0, exitCalls = 0, closedCalls = 0;
-            var regression = new RadialMenuWindow(character, () => linearCalls++, () => exitCalls++, center);
+            int linearCalls = 0, settingsCalls = 0, closedCalls = 0;
+            var regression = new RadialMenuWindow(character, () => linearCalls++, () => settingsCalls++, center);
             bool deactivatedDuringClose = false;
             regression.Closing += (_, _) =>
             {
@@ -38,7 +38,7 @@ internal static class MenuTests
             Click(regression, command);
             Check(deactivatedDuringClose && closedCalls == 1 && !regression.IsVisible,
                 command + " tolerates deactivation during Close exactly once");
-            Check(linearCalls == (command == "Linear" ? 1 : 0) && exitCalls == (command == "ExitApp" ? 1 : 0),
+            Check(linearCalls == (command == "Linear" ? 1 : 0) && settingsCalls == (command == "Settings" ? 1 : 0),
                 command + " invokes only its own command callback");
             Check(character.IsVisible == (command != "HideCharacter") &&
                 character.DoNotDisturb == (command == "Quiet"), command + " preserves intended character state");
@@ -87,11 +87,16 @@ internal static class MenuTests
         var quiet = new RadialMenuWindow(character, () => { }, () => { }, center);
         quiet.Open();
         await Task.Delay(100);
+        var bitmap = new RenderTargetBitmap(520, 416, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(quiet);
+        var pixels = new byte[520 * 416 * 4];
+        bitmap.CopyPixels(pixels, 520 * 4, 0);
+        Check(pixels[3] == 0 && pixels[((350 * 520) + 500) * 4 + 3] == 0 &&
+            pixels[((140 * 520) + 200) * 4 + 3] == 0,
+            "radial outer area and unoccupied center remain transparent");
         var output = Environment.GetEnvironmentVariable("DESKTOP_AGENT_MENU_PREVIEW");
         if (!string.IsNullOrEmpty(output))
         {
-            var bitmap = new RenderTargetBitmap(368, 460, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(quiet);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var stream = File.Create(output);
@@ -128,13 +133,97 @@ internal static class MenuTests
         var alternative = new RadialMenuWindow(character, () => linear = true, () => { }, center);
         alternative.Open(); await Task.Delay(100); Click(alternative, "Linear");
         Check(linear && !alternative.IsVisible, "linear menu handoff closes radial");
-        var exiting = new RadialMenuWindow(character, () => { }, () => exit = true, center);
-        exiting.Open(); await Task.Delay(100); Click(exiting, "ExitApp");
-        Check(exit && !exiting.IsVisible, "exit dispatches dedicated shutdown callback");
+        var openingSettings = new RadialMenuWindow(character, () => { }, () => exit = true, center);
+        openingSettings.Open(); await Task.Delay(100); Click(openingSettings, "Settings");
+        Check(exit && !openingSettings.IsVisible, "settings dispatches dedicated callback");
+
+        var vertical = new LinearMenuWindow(character, () => linear = true, () => exit = true, center);
+        vertical.Open(); await Task.Delay(100);
+        SavePreview(vertical, "DESKTOP_AGENT_LINEAR_PREVIEW");
+        ((Button)vertical.FindName("FocusMode")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(character.Mode == CompanionMode.Focus && !vertical.IsVisible, "vertical focus action is connected");
+        character.SetMode(CompanionMode.Normal);
+        linear = false;
+        var backToRing = new LinearMenuWindow(character, () => linear = true, () => { }, center);
+        backToRing.Open(); await Task.Delay(100);
+        ((Button)backToRing.FindName("Radial")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(linear && !backToRing.IsVisible, "vertical ring switch is connected");
+        var verticalHide = new LinearMenuWindow(character, () => { }, () => { }, center);
+        verticalHide.Open(); await Task.Delay(100);
+        ((Button)verticalHide.FindName("HideCharacter")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!character.IsVisible && !verticalHide.IsVisible, "vertical hide is connected");
+        character.Show();
+        bool preferLinear = false;
+        var settings = new SettingsWindow(character, () => preferLinear, value => preferLinear = value, () => exit = true);
+        settings.Open(); await Task.Delay(100);
+        SavePreview(settings, "DESKTOP_AGENT_SETTINGS_PREVIEW");
+        ((Button)settings.FindName("LinearLayout")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(preferLinear, "settings changes menu layout preference");
+        ((Button)settings.FindName("RadialLayout")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!preferLinear, "settings switches back to radial layout");
+        ((Button)settings.FindName("WatchMode")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(character.Mode == CompanionMode.WatchTogether, "settings watch mode is connected");
+        ((Button)settings.FindName("NormalMode")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(character.Mode == CompanionMode.Normal, "settings normal mode is connected");
+        ((Button)settings.FindName("Quiet")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(character.DoNotDisturb, "settings do not disturb is connected");
+        ((Button)settings.FindName("Quiet")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ((Button)settings.FindName("Visibility")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!character.IsVisible, "settings hides character");
+        ((Button)settings.FindName("Visibility")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(character.IsVisible, "settings restores character");
+        ((Button)settings.FindName("Primary")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(character.IsVisible, "settings returns character to primary display");
+        ((Button)settings.FindName("ExitApp")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(exit && !settings.IsVisible, "settings exit dispatches shutdown callback");
+
+        // Exercise the actual character/tray controller handoff, not only menu callbacks.
+        var tray = typeof(App).GetField("tray", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(Application.Current)!;
+        var showMenu = tray.GetType().GetMethod("ShowMenu")!;
+        var oldCursor = Forms.Cursor.Position;
+        try
+        {
+            Forms.Cursor.Position = center;
+            showMenu.Invoke(tray, null);
+            await Task.Delay(100);
+            var liveRadial = (RadialMenuWindow)tray.GetType().GetField("radial", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(tray)!;
+            Click(liveRadial, "Linear");
+            await Task.Delay(100);
+            var liveLinear = (LinearMenuWindow)tray.GetType().GetField("linear", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(tray)!;
+            Check(liveLinear.IsVisible, "tray switches from radial to real vertical menu");
+            ((Button)liveLinear.FindName("Settings")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(100);
+            var liveSettings = (SettingsWindow)tray.GetType().GetField("settings", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(tray)!;
+            Check(liveSettings.IsVisible, "vertical menu opens live settings");
+            ((Button)liveSettings.FindName("RadialLayout")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            liveSettings.Close();
+            showMenu.Invoke(tray, null);
+            await Task.Delay(100);
+            liveRadial = (RadialMenuWindow)tray.GetType().GetField("radial", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(tray)!;
+            Check(liveRadial.IsVisible, "settings layout choice returns to radial menu");
+            liveRadial.Close();
+        }
+        finally { Forms.Cursor.Position = oldCursor; }
     }
 
     private static void Click(RadialMenuWindow window, string name) =>
         ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    private static void SavePreview(Window window, string variable)
+    {
+        var output = Environment.GetEnvironmentVariable(variable);
+        if (string.IsNullOrEmpty(output)) return;
+        var bitmap = new RenderTargetBitmap((int)window.Width, (int)window.Height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(window);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(output);
+        encoder.Save(stream);
+    }
     private static void Check(bool passed, string message)
     {
         if (!passed) throw new InvalidOperationException(message);
