@@ -3,6 +3,8 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Controls;
 using DesktopAgent.Platform;
 using DesktopAgent.Character;
 using Forms = System.Windows.Forms;
@@ -25,12 +27,22 @@ public partial class RadialMenuWindow : Window
         this.exit = exit;
         this.anchor = anchor;
         InitializeComponent();
-        AssetLabel.Text = character.IsPlaceholder ? "임시 캐릭터" : "캐릭터";
+        AssetLabel.Text = "도트 오리";
         AssetLabel.ToolTip = character.AssetStatus;
         Quiet.Content = character.DoNotDisturb ? "방해 금지 켜짐 · 해제" : "방해 금지 · 배회/반응 멈춤";
         NormalMode.Content = character.Mode == CompanionMode.Normal ? "✓ 기본" : "기본";
         WatchMode.Content = character.Mode == CompanionMode.WatchTogether ? "✓ 같이 보기" : "같이 보기";
         FocusMode.Content = character.Mode == CompanionMode.Focus ? "✓ 집중" : "집중";
+        CenterMode.Text = character.Mode switch
+        {
+            CompanionMode.WatchTogether => "같이 보기 모드",
+            CompanionMode.Focus => "집중 모드",
+            _ => "기본 모드"
+        };
+        MarkSelected(NormalMode, character.Mode == CompanionMode.Normal);
+        MarkSelected(WatchMode, character.Mode == CompanionMode.WatchTogether);
+        MarkSelected(FocusMode, character.Mode == CompanionMode.Focus);
+        if (character.DoNotDisturb) MarkSelected(Quiet, true);
         SourceInitialized += (_, _) =>
         {
             // Place the HWND on the target monitor before WPF measures at its DPI.
@@ -52,6 +64,13 @@ public partial class RadialMenuWindow : Window
         Deactivated += (_, _) => { if (!closing) Close(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
         Closed += (_, _) => character.SetMenuOpen(false);
+    }
+
+    private static void MarkSelected(Button button, bool selected)
+    {
+        if (!selected) return;
+        button.Background = new SolidColorBrush(Color.FromRgb(195, 225, 239));
+        button.BorderBrush = new SolidColorBrush(Color.FromRgb(77, 127, 154));
     }
 
     protected override void OnClosing(CancelEventArgs e)

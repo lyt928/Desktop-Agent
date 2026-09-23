@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
@@ -38,13 +39,21 @@ internal static class Program
                 Check(GetForegroundWindow() != handle, "startup did not take foreground");
                 Check(Math.Abs(window.Width - 96) < 0.01 && Math.Abs(window.Height - 96) < 0.01,
                     "default size restored to 96 DIP");
-                Check(window.IsPlaceholder, "missing independent asset uses explicit placeholder");
+                Check(!window.IsPlaceholder, "bundled duck PNG loads as runtime sprite");
                 Check(window.InputHitTest(new Point(36, 30)) != null, "original-size character has input geometry");
                 // Transparent WPF backgrounds can participate in managed hit testing.
                 // Native layered-window pass-through instead depends on rendered alpha.
                 int size = (int)Math.Ceiling(window.Width);
                 var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
                 bitmap.Render(window);
+                var characterPreview = Environment.GetEnvironmentVariable("DESKTOP_AGENT_CHARACTER_PREVIEW");
+                if (!string.IsNullOrEmpty(characterPreview))
+                {
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var stream = File.Create(characterPreview);
+                    encoder.Save(stream);
+                }
                 var pixels = new byte[size * size * 4];
                 bitmap.CopyPixels(pixels, size * 4, 0);
                 Check(pixels[(4 * size + 4) * 4 + 3] == 0, "padding renders zero alpha");

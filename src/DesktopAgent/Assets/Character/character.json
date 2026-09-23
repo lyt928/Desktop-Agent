@@ -3,7 +3,9 @@
   "baseWidthDip": 96,
   "baseHeightDip": 96,
   "scale": 1.0,
-  "source": "독립 투명 원본 미제공. 현재 표시: T01 XAML 임시 도형.",
-  "usage": "저장소 개발·외형 검토용 임시 표시. 최종 캐릭터의 상용 권리는 미확인.",
-  "animations": {}
+  "source": "사용자가 확정한 흰 도트 오리 XAML 도형을 WPF에서 투명 PNG로 렌더한 파일.",
+  "usage": "현재 앱의 로컬 캐릭터 표시용. 배포·상용 이용 범위는 별도 확인.",
+  "animations": {
+    "idle": [{ "file": "duck-idle.png", "durationMs": 250 }]
+  }
 }

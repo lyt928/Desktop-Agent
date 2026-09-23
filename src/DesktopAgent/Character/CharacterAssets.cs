@@ -39,7 +39,7 @@ public static class CharacterAssets
         try
         {
             var path = Path.Combine(directory, "character.json");
-            if (!File.Exists(path)) return new(manifest, null, "임시 도형 · 에셋 설정 없음");
+            if (!File.Exists(path)) return new(manifest, null, "오리 도형 · 에셋 설정 없음");
             if (new FileInfo(path).Length > 64 * 1024) throw new InvalidDataException("설정 파일 크기 초과");
             var candidate = JsonSerializer.Deserialize<CharacterManifest>(File.ReadAllText(path),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
@@ -49,7 +49,7 @@ public static class CharacterAssets
                 throw new InvalidDataException("지원하지 않는 버전 또는 크기 설정");
             manifest = candidate;
             if (manifest.Animations is null || manifest.Animations.Count == 0)
-                return new(manifest, null, "임시 도형 · 독립 투명 원본 대기");
+                return new(manifest, null, "오리 도형 · 독립 투명 원본 대기");
             if (string.IsNullOrWhiteSpace(manifest.Source) || string.IsNullOrWhiteSpace(manifest.Usage))
                 throw new InvalidDataException("에셋 출처·사용 범위 누락");
             if (!manifest.Animations.TryGetValue("idle", out var idle) || idle is null || idle.Length == 0)
@@ -95,7 +95,7 @@ public static class CharacterAssets
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or
                                    NotSupportedException or ArgumentException or FormatException or OverflowException)
         {
-            return new(manifest, null, $"임시 도형 · 에셋 오류: {ex.Message}");
+            return new(manifest, null, $"오리 도형 · 에셋 오류: {ex.Message}");
         }
     }
 

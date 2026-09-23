@@ -19,6 +19,9 @@ internal sealed class TrayController : IDisposable
     {
         this.character = character;
         this.exit = exit;
+        menu.BackColor = Color.FromArgb(245, 249, 252);
+        menu.ForeColor = Color.FromArgb(36, 66, 87);
+        menu.Font = new Font("Malgun Gothic", 9f);
         character.PreviewMouseDown += OnCharacterPointerDown;
         // Only an explicitly opened menu takes foreground. The character stays non-activating.
         // Without foreground ownership, clicking another app may not dismiss a popup
@@ -66,12 +69,41 @@ internal sealed class TrayController : IDisposable
         menu.Items.Add("앱 종료(&X)", null, (_, _) => exit());
         icon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = CreateDuckIcon(),
             Text = "Desktop Agent",
             ContextMenuStrip = menu,
             Visible = true
         };
         icon.DoubleClick += (_, _) => character.Show();
+    }
+
+    private static Icon CreateDuckIcon()
+    {
+        using var bitmap = new Bitmap(32, 32);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            graphics.Clear(Color.Transparent);
+            using var outline = new SolidBrush(Color.FromArgb(52, 61, 70));
+            using var feather = new SolidBrush(Color.FromArgb(248, 247, 242));
+            using var beak = new SolidBrush(Color.FromArgb(240, 163, 78));
+            using var foot = new SolidBrush(Color.FromArgb(219, 121, 49));
+            graphics.FillRectangle(outline, 10, 20, 20, 9);
+            graphics.FillRectangle(feather, 11, 20, 18, 8);
+            graphics.FillRectangle(outline, 12, 5, 14, 20);
+            graphics.FillRectangle(feather, 13, 6, 12, 18);
+            graphics.FillRectangle(outline, 3, 14, 11, 7);
+            graphics.FillRectangle(beak, 4, 15, 10, 5);
+            graphics.FillRectangle(outline, 21, 12, 2, 2);
+            graphics.FillRectangle(foot, 16, 28, 4, 3);
+            graphics.FillRectangle(foot, 24, 28, 4, 3);
+        }
+        var handle = bitmap.GetHicon();
+        try
+        {
+            using var borrowed = Icon.FromHandle(handle);
+            return (Icon)borrowed.Clone();
+        }
+        finally { DestroyIcon(handle); }
     }
 
     public void ShowMenu()
@@ -96,6 +128,10 @@ internal sealed class TrayController : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr handle);
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr handle);
+
     private void OnCharacterPointerDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         // The character is non-activating, so clicking it does not raise Deactivated.
@@ -107,6 +143,7 @@ internal sealed class TrayController : IDisposable
         character.PreviewMouseDown -= OnCharacterPointerDown;
         radial?.Close();
         icon.Visible = false;
+        icon.Icon?.Dispose();
         icon.Dispose();
         menu.Dispose();
     }

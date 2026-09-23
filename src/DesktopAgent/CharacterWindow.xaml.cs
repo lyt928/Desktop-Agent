@@ -15,7 +15,7 @@ namespace DesktopAgent;
 public partial class CharacterWindow : Window
 {
     public Task AssetLoad { get; private set; } = Task.CompletedTask;
-    public string AssetStatus { get; private set; } = "임시 도형";
+    public string AssetStatus { get; private set; } = "오리 도형";
     public bool IsPlaceholder => Sprite.Source is null;
     public Behavior Behavior { get; }
     private readonly DispatcherTimer timer = new();
