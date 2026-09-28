@@ -15,12 +15,18 @@ namespace DesktopAgent;
 public partial class CharacterWindow : Window
 {
     public Task AssetLoad { get; private set; } = Task.CompletedTask;
-    public string AssetStatus { get; private set; } = "임시 도형";
+    public string AssetStatus { get; private set; } = "오리 도형";
     public bool IsPlaceholder => Sprite.Source is null;
     public Behavior Behavior { get; }
     private readonly DispatcherTimer timer = new();
     private readonly DispatcherTimer bubbleTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly Stopwatch clock = new();
+    private readonly DispatcherTimer motionTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly Stopwatch motionClock = new();
+    private CharacterMotion? motion;
+    private BehaviorState poseState;
+    private double poseMilliseconds;
+    public bool IsMotionTimerRunning => motionTimer.IsEnabled;
     private System.Drawing.Point pressPoint;
     private System.Drawing.Rectangle pressBounds;
     private double fractionalMove;
@@ -39,6 +45,9 @@ public partial class CharacterWindow : Window
         UpdateActivity();
     }
 
+    public void ToggleMode(CompanionMode mode) =>
+        SetMode(mode != CompanionMode.Normal && Mode == mode ? CompanionMode.Normal : mode);
+
     public void ToggleDoNotDisturb()
     {
         DoNotDisturb = !DoNotDisturb;
@@ -55,9 +64,17 @@ public partial class CharacterWindow : Window
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
         ContentRendered += (_, _) => ReturnToPrimaryScreen();
         timer.Tick += (_, _) => Tick();
+        motionTimer.Tick += (_, _) =>
+        {
+            double seconds = Math.Min(motionClock.Elapsed.TotalSeconds, 0.1);
+            motionClock.Restart();
+            if (!timer.IsEnabled) Behavior.Tick(seconds);
+            poseMilliseconds += seconds * 1000;
+            UpdatePose();
+        };
         bubbleTimer.Tick += (_, _) => HideBubble();
         IsVisibleChanged += (_, _) => UpdateActivity();
-        Closed += (_, _) => { timer.Stop(); HideBubble(); };
+        Closed += (_, _) => { timer.Stop(); motionTimer.Stop(); motionClock.Reset(); HideBubble(); };
         MouseLeftButtonDown += OnPress;
         MouseMove += OnMove;
         MouseLeftButtonUp += OnRelease;
@@ -75,9 +92,11 @@ public partial class CharacterWindow : Window
         Width = result.Manifest.BaseWidthDip * result.Manifest.Scale;
         Height = result.Manifest.BaseHeightDip * result.Manifest.Scale;
         Sprite.Source = result.Idle;
+        motion = new CharacterMotion(result);
+        Behavior.LandingDuration = motion.Has("land") ? motion.Duration("land") / 1000.0 : 0.45;
         Placeholder.Visibility = result.Idle is null ? Visibility.Visible : Visibility.Collapsed;
         Sprite.Visibility = result.Idle is null ? Visibility.Collapsed : Visibility.Visible;
-        AssetStatus = result.Status + " · 동작별 표정/자세는 임시 변형";
+        AssetStatus = result.Status;
         Title = $"Desktop Agent · {AssetStatus}";
         ReturnToPrimaryScreen();
     }
@@ -193,6 +212,28 @@ public partial class CharacterWindow : Window
 
     private void UpdatePose()
     {
+        if (poseState != Behavior.State)
+        {
+            poseState = Behavior.State;
+            poseMilliseconds = 0;
+            motionClock.Restart();
+        }
+        string clip = Behavior.State switch
+        {
+            BehaviorState.Walking => "walk",
+            BehaviorState.Dragging => "drag",
+            BehaviorState.Landing => "land",
+            _ => "idle"
+        };
+        bool effects = IsVisible && !menuOpen && !DoNotDisturb;
+        bool animated = effects && motion?.Has(clip) == true && clip != "idle";
+        if (motion is not null) Sprite.Source = motion.Frame(animated ? clip : "idle", poseMilliseconds, clip == "walk");
+        if (animated) Facing.ScaleX = Behavior.Direction > 0 ? -1 : 1;
+        // Held poses stop ticking after the final frame; user input can still replace them immediately.
+        bool ticking = effects && ((animated && (clip == "walk" || poseMilliseconds < motion!.Duration(clip))) ||
+            (Behavior.Suspended && Behavior.State is BehaviorState.Reacting or BehaviorState.Landing));
+        if (ticking && !motionTimer.IsEnabled) { motionClock.Restart(); motionTimer.Start(); }
+        else if (!ticking) { motionTimer.Stop(); motionClock.Reset(); }
         if (Mode == CompanionMode.WatchTogether &&
             Behavior.State is not (BehaviorState.Pressed or BehaviorState.Dragging or BehaviorState.Landing))
         {
@@ -201,7 +242,8 @@ public partial class CharacterWindow : Window
             return;
         }
         CharacterVisual.Opacity = Mode == CompanionMode.Focus ? 0.75 : 1;
-        // Temporary squash/stretch cues, not final expression or pose assets.
+        if (animated || !effects) { (Pose.ScaleX, Pose.ScaleY) = (1, 1); return; }
+        // Existing rest/click cues and fallback packs retain simple transforms.
         (Pose.ScaleX, Pose.ScaleY) = Behavior.State switch
         {
             BehaviorState.Resting => (1.05, 0.85),

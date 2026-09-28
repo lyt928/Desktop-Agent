@@ -12,12 +12,15 @@ public sealed class Behavior
     public BehaviorState State { get; private set; } = BehaviorState.Idle;
     public int Direction { get; private set; } = -1;
     public bool Suspended { get; set; }
+    public double LandingDuration { get; set; } = 0.45;
 
     public Behavior(Func<double> random) => this.random = random;
 
     public double Tick(double seconds)
     {
-        if (Suspended || State is BehaviorState.Pressed or BehaviorState.Dragging) return 0;
+        // Manual modes suspend roaming, but a user-triggered reaction must still finish.
+        if ((Suspended && State is not (BehaviorState.Reacting or BehaviorState.Landing)) ||
+            State is BehaviorState.Pressed or BehaviorState.Dragging) return 0;
         // A stalled dispatcher / resume must never teleport the character.
         seconds = Math.Clamp(seconds, 0, 0.1);
         remaining -= seconds;
@@ -37,7 +40,7 @@ public sealed class Behavior
     public void Drag() { if (State == BehaviorState.Pressed) Enter(BehaviorState.Dragging, 0); }
     public void Release()
     {
-        if (State == BehaviorState.Dragging) Enter(BehaviorState.Landing, 0.45);
+        if (State == BehaviorState.Dragging) Enter(BehaviorState.Landing, LandingDuration);
         else if (State == BehaviorState.Pressed) Enter(BehaviorState.Reacting, 0.65);
     }
     public void Cancel() => Enter(BehaviorState.Idle, 2);

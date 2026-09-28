@@ -1,62 +1,28 @@
 <Window x:Class="DesktopAgent.RadialMenuWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Desktop Agent 메뉴" Width="368" Height="460"
+        Title="Desktop Agent 메뉴" Width="520" Height="416"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
         Background="Transparent" ShowInTaskbar="False" Topmost="True"
-        UseLayoutRounding="True" FontFamily="Malgun Gothic" FontSize="14">
-    <Window.Resources>
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="#FFF5CD"/>
-            <Setter Property="Foreground" Value="#302C26"/>
-            <Setter Property="BorderBrush" Value="#AD8D38"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="14" Padding="8">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="Background" Value="#FFE59B"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Shell" Property="BorderBrush" Value="#BF2938"/><Setter TargetName="Shell" Property="BorderThickness" Value="3"/></Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="#625A48"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </Window.Resources>
-    <Grid>
-        <Ellipse Width="316" Height="316" VerticalAlignment="Top" Fill="#FFFBEF" Stroke="#B59649"/>
-        <Canvas Height="316" VerticalAlignment="Top">
-            <Button Canvas.Left="132" Canvas.Top="8" Width="104" Height="64" IsEnabled="False" Content="작업&#10;준비 중"/>
-            <Button Canvas.Left="252" Canvas.Top="78" Width="104" Height="64" IsEnabled="False" Content="일정&#10;준비 중"/>
-            <Button Canvas.Left="252" Canvas.Top="174" Width="104" Height="64" IsEnabled="False" Content="채팅&#10;준비 중"/>
-            <Button Canvas.Left="132" Canvas.Top="244" Width="104" Height="64" IsEnabled="False" Content="녹음&#10;준비 중"/>
-            <Button Canvas.Left="12" Canvas.Top="174" Width="104" Height="64" IsEnabled="False" Content="소식&#10;준비 중"/>
-            <Button Canvas.Left="12" Canvas.Top="78" Width="104" Height="64" IsEnabled="False" Content="설정&#10;준비 중"/>
-            <StackPanel Canvas.Left="122" Canvas.Top="112" Width="124">
-                <TextBlock Text="메뉴" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#302C26"/>
-                <Button x:Name="Dismiss" Content="닫기 · Esc" Margin="0,10,0,0" Click="DismissClick" Height="40"/>
-                <TextBlock x:Name="AssetLabel" FontSize="12" Margin="0,8,0,0" HorizontalAlignment="Center" Foreground="#625A48"/>
-            </StackPanel>
-        </Canvas>
-        <Border VerticalAlignment="Bottom" Background="#FFFBEF" BorderBrush="#B59649" BorderThickness="1" CornerRadius="16" Padding="8">
-            <StackPanel>
-                <Button x:Name="Quiet" Height="36" Click="QuietClick" ToolTip="이번 실행 동안 배회와 자동 반응을 멈춥니다. 드래그와 메뉴는 계속 사용할 수 있습니다."/>
-                <UniformGrid Columns="3" Margin="0,6,0,0">
-                    <Button x:Name="NormalMode" Content="기본" Margin="0,0,4,0" Click="NormalModeClick" Height="36"/>
-                    <Button x:Name="WatchMode" Content="같이 보기" Margin="0,0,4,0" Click="WatchModeClick" Height="36"/>
-                    <Button x:Name="FocusMode" Content="집중" Click="FocusModeClick" Height="36"/>
-                </UniformGrid>
-                <UniformGrid Columns="3" Margin="0,6,0,0">
-                    <Button x:Name="HideCharacter" Content="숨김" Margin="0,0,4,0" Click="HideClick" Height="36"/>
-                    <Button x:Name="Linear" Content="선형 메뉴" Margin="0,0,4,0" Click="LinearClick"/>
-                    <Button x:Name="ExitApp" Content="앱 종료" Click="ExitClick"/>
-                </UniformGrid>
-            </StackPanel>
-        </Border>
-    </Grid>
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Canvas Width="520" Height="416" Background="Transparent">
+        <Image x:Name="RingBase" Canvas.Left="8" Canvas.Top="16" Width="384" Height="384"
+               Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor" IsHitTestVisible="False"/>
+        <Rectangle x:Name="SelectedWedge" Canvas.Left="8" Canvas.Top="16" Width="384" Height="384"
+                   RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False"/>
+        <Rectangle x:Name="QuietWedge" Canvas.Left="8" Canvas.Top="16" Width="384" Height="384"
+                   RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False"/>
+        <Button x:Name="WatchMode" Canvas.Left="151" Canvas.Top="55" Width="98" Height="38" Click="WatchModeClick"/>
+        <Button x:Name="FocusMode" Canvas.Left="278" Canvas.Top="274" Width="98" Height="38" Click="FocusModeClick"/>
+        <Button x:Name="Quiet" Canvas.Left="24" Canvas.Top="274" Width="98" Height="38" Click="QuietClick"
+                ToolTip="이번 실행 동안 배회와 자동 반응을 멈춥니다."/>
+        <Image x:Name="Duck" Canvas.Left="152" Canvas.Top="155" Width="96" Height="96"
+               RenderOptions.BitmapScalingMode="NearestNeighbor" IsHitTestVisible="False"/>
+        <Button x:Name="HideCharacter" Canvas.Left="151" Canvas.Top="254" Width="98" Height="38"
+                Content="숨기기" Click="HideClick"/>
+        <Button x:Name="Settings" Canvas.Left="405" Canvas.Top="107" Width="104" Height="44"
+                Click="SettingsClick"/>
+        <Button x:Name="Linear" Canvas.Left="405" Canvas.Top="165" Width="104" Height="44"
+                Click="LinearClick"/>
+    </Canvas>
 </Window>

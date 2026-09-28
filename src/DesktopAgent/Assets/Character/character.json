@@ -3,7 +3,128 @@
   "baseWidthDip": 96,
   "baseHeightDip": 96,
   "scale": 1.0,
-  "source": "독립 투명 원본 미제공. 현재 표시: T01 XAML 임시 도형.",
-  "usage": "저장소 개발·외형 검토용 임시 표시. 최종 캐릭터의 상용 권리는 미확인.",
-  "animations": {}
+  "source": "사용자 확정 흰 오리 XAML 원본 및 T21 승인 부위/공통 동작을 WPF로 렌더한 투명 PNG. 제작 원본: docs/design/t21-motion.",
+  "usage": "현재 앱의 로컬 캐릭터 표시용. 배포·상용 이용 범위는 별도 확인.",
+  "animations": {
+    "idle": [
+      {
+        "file": "duck-idle.png",
+        "durationMs": 250
+      }
+    ],
+    "walk": [
+      {
+        "durationMs": 75,
+        "file": "duck-walk-00.png"
+      },
+      {
+        "durationMs": 75,
+        "file": "duck-walk-01.png"
+      },
+      {
+        "durationMs": 75,
+        "file": "duck-walk-02.png"
+      },
+      {
+        "durationMs": 75,
+        "file": "duck-walk-03.png"
+      },
+      {
+        "durationMs": 75,
+        "file": "duck-walk-04.png"
+      },
+      {
+        "durationMs": 75,
+        "file": "duck-walk-05.png"
+      }
+    ],
+    "drag": [
+      {
+        "durationMs": 120,
+        "file": "duck-drag-00.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-01.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-02.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-03.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-04.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-05.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-06.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-07.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-08.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-09.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-10.png"
+      },
+      {
+        "durationMs": 120,
+        "file": "duck-drag-11.png"
+      }
+    ],
+    "land": [
+      {
+        "durationMs": 110,
+        "file": "duck-land-00.png"
+      },
+      {
+        "durationMs": 140,
+        "file": "duck-land-01.png"
+      },
+      {
+        "durationMs": 130,
+        "file": "duck-land-02.png"
+      },
+      {
+        "durationMs": 130,
+        "file": "duck-land-03.png"
+      },
+      {
+        "durationMs": 195,
+        "file": "duck-land-04.png"
+      },
+      {
+        "durationMs": 195,
+        "file": "duck-land-05.png"
+      },
+      {
+        "durationMs": 60,
+        "file": "duck-land-06.png"
+      },
+      {
+        "durationMs": 110,
+        "file": "duck-land-07.png"
+      },
+      {
+        "durationMs": 190,
+        "file": "duck-land-08.png"
+      }
+    ]
+  }
 }

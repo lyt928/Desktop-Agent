@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="680" viewBox="0 0 1120 680">
+  <defs>
+    <style>
+      text { font-family: 'Malgun Gothic', sans-serif; fill: #293746; }
+      .h1 { font-size: 30px; font-weight: 800; }
+      .h2 { font-size: 21px; font-weight: 800; }
+      .body { font-size: 18px; font-weight: 700; }
+      .sub { font-size: 14px; fill: #5d7080; }
+      .dev { font-size: 12px; fill: #725733; font-weight: 800; }
+      .btn { fill: #f9fcff; stroke: #30404e; stroke-width: 5; }
+      .muted { fill: #edf2f5; stroke: #8192a0; stroke-width: 4; }
+    </style>
+  </defs>
+  <rect width="1120" height="680" fill="#f3f7fa"/>
+  <text x="55" y="59" class="h1">T21 · 설정 화면 수정 시안</text>
+  <text x="56" y="88" class="sub">제공 PDF 3쪽의 위치 관계를 유지하고 픽셀 윤곽형 부품과 Windows 시스템색을 사용</text>
+  <rect x="54" y="115" width="1012" height="498" fill="#f9fcff" stroke="#30404e" stroke-width="6"/>
+  <text x="560" y="172" class="h1" text-anchor="middle">설정</text>
+  <rect x="1009" y="130" width="43" height="43" class="btn"/>
+  <text x="1030" y="159" class="h2" text-anchor="middle">×</text>
+
+  <text x="89" y="226" class="h2">기능 선택</text>
+  <rect x="89" y="241" width="922" height="84" fill="#e9f0f5" stroke="#30404e" stroke-width="4"/>
+  <g text-anchor="middle">
+    <rect x="94" y="247" width="122" height="72" class="muted"/>
+    <text x="155" y="278" class="body">기능 A</text><text x="155" y="303" class="dev">개발 중</text>
+    <rect x="218" y="247" width="122" height="72" class="muted"/>
+    <text x="279" y="278" class="body">기능 B</text><text x="279" y="303" class="dev">개발 중</text>
+    <rect x="342" y="247" width="122" height="72" class="muted"/>
+    <text x="403" y="278" class="body">기능 C</text><text x="403" y="303" class="dev">개발 중</text>
+    <rect x="466" y="247" width="122" height="72" class="muted"/>
+    <text x="527" y="278" class="body">추가 1</text><text x="527" y="303" class="dev">개발 중</text>
+    <rect x="590" y="247" width="122" height="72" class="muted"/>
+    <text x="651" y="278" class="body">추가 2</text><text x="651" y="303" class="dev">개발 중</text>
+    <rect x="714" y="247" width="122" height="72" class="muted"/>
+    <text x="775" y="278" class="body">AI 1</text><text x="775" y="303" class="dev">개발 중</text>
+    <rect x="838" y="247" width="122" height="72" class="muted"/>
+    <text x="899" y="278" class="body">AI 2</text><text x="899" y="303" class="dev">개발 중</text>
+    <rect x="962" y="247" width="43" height="72" class="btn"/>
+    <text x="983" y="292" class="h2">›</text>
+  </g>
+
+  <text x="560" y="382" class="h2" text-anchor="middle">작업 속도</text>
+  <text x="90" y="423" class="body">여유</text>
+  <rect x="161" y="417" width="793" height="10" fill="#c9d5de"/>
+  <rect x="548" y="404" width="35" height="35" fill="#8192a0" stroke="#30404e" stroke-width="4"/>
+  <text x="970" y="423" class="body">재빠름</text>
+  <text x="560" y="458" class="dev" text-anchor="middle">개발 중 · 속도 조절은 아직 적용되지 않습니다</text>
+
+  <rect x="91" y="508" width="29" height="29" fill="#f9fcff" stroke="#30404e" stroke-width="4"/>
+  <text x="135" y="532" class="body">방해 금지</text>
+  <rect x="302" y="508" width="29" height="29" fill="#edf2f5" stroke="#8192a0" stroke-width="4"/>
+  <text x="346" y="532" class="body">배회 금지</text><text x="346" y="555" class="dev">개발 중</text>
+  <rect x="552" y="508" width="29" height="29" fill="#edf2f5" stroke="#8192a0" stroke-width="4"/>
+  <text x="596" y="532" class="body">기타 동작</text><text x="596" y="555" class="dev">개발 중</text>
+  <rect x="849" y="498" width="170" height="57" class="btn"/>
+  <text x="934" y="534" class="body" text-anchor="middle">앱 종료</text>
+
+  <text x="58" y="648" class="sub">기능 목록 · 속도 · 하단 선택 · 종료의 순서는 PDF와 동일합니다. 활성 동작은 방해 금지·앱 종료·닫기입니다.</text>
+</svg>

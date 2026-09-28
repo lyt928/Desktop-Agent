@@ -1,34 +1,41 @@
 <Window x:Class="DesktopAgent.CharacterWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Desktop Agent · 임시 캐릭터"
+        Title="Desktop Agent · 오리"
         Width="96" Height="96" WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
         ShowActivated="False" Topmost="True" Focusable="False"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
     <Grid Background="{x:Null}">
-    <Grid x:Name="CharacterVisual" Background="{x:Null}" RenderTransformOrigin="0.5,0.65">
-    <Grid.RenderTransform><ScaleTransform x:Name="Pose" /></Grid.RenderTransform>
-    <Viewbox x:Name="Placeholder" Stretch="Fill">
-    <!-- Existing T01 stand-in. A concept screenshot is never a runtime fallback. -->
-    <Canvas Width="96" Height="96" Background="{x:Null}" RenderOptions.EdgeMode="Aliased">
-        <Path Fill="#FFD84D" Data="M 32,20 H 64 V 28 H 72 V 68 H 64 V 76 H 56 V 68 H 40 V 76 H 32 V 68 H 24 V 28 H 32 Z" />
-        <Path Stroke="#D83640" StrokeThickness="4"
-              Data="M 28,36 H 44 V 50 H 28 Z M 52,36 H 68 V 50 H 52 Z M 44,40 H 52" />
-        <Path Fill="#302C26" Data="M 34,40 H 38 V 46 H 34 Z M 58,40 H 62 V 46 H 58 Z M 42,56 H 54 V 60 H 42 Z" />
-    </Canvas>
-    </Viewbox>
-    <Image x:Name="Sprite" Visibility="Collapsed" Stretch="Uniform"
-           RenderOptions.BitmapScalingMode="NearestNeighbor" />
-    </Grid>
-    <Border x:Name="DotBubble" Width="34" Height="20" HorizontalAlignment="Right" VerticalAlignment="Top"
-            Margin="0,2,2,0" Background="#FFFBEF" BorderBrush="#302C26" BorderThickness="1"
-            CornerRadius="5" Visibility="Collapsed" IsHitTestVisible="False">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Rectangle Width="4" Height="4" Fill="#302C26" Margin="2,0"/>
-            <Rectangle Width="4" Height="4" Fill="#302C26" Margin="2,0"/>
-            <Rectangle Width="4" Height="4" Fill="#302C26" Margin="2,0"/>
-        </StackPanel>
-    </Border>
+        <Grid x:Name="CharacterVisual" Background="{x:Null}" RenderTransformOrigin="0.5,0.72">
+            <Grid.RenderTransform><ScaleTransform x:Name="Pose" /></Grid.RenderTransform>
+            <Viewbox x:Name="Placeholder" Stretch="Fill">
+                <!-- Code-drawn duck. A composite concept image is never used as a sprite. -->
+                <Canvas Width="96" Height="96" Background="{x:Null}" RenderOptions.EdgeMode="Aliased">
+                    <Path Fill="#DB7931" Stroke="#343D46" StrokeThickness="2" Data="M 43,81 H 51 V 88 H 40 V 90 H 53 V 83 H 63 V 89 H 75 V 87 H 66 V 81 Z"/>
+                    <Path Fill="#F3F1EB" Stroke="#343D46" StrokeThickness="2" Data="M 27,55 H 37 V 51 H 49 V 53 H 68 V 57 H 78 V 53 H 84 V 69 H 81 V 77 H 72 V 83 H 39 V 80 H 31 V 75 H 26 Z"/>
+                    <Path Fill="#DAD7D1" Data="M 46,76 H 75 V 79 H 68 V 82 H 42 V 79 H 35 V 75 Z"/>
+                    <Path Fill="#F8F7F2" Stroke="#343D46" StrokeThickness="2" Data="M 40,20 H 60 V 23 H 66 V 27 H 70 V 49 H 67 V 57 H 63 V 63 H 45 V 59 H 38 V 54 H 35 V 27 H 39 Z"/>
+                    <Path Fill="#E6E2DC" Data="M 44,56 H 65 V 60 H 61 V 63 H 46 V 60 H 41 V 55 Z"/>
+                    <Path Fill="#F0A34E" Stroke="#343D46" StrokeThickness="2" Data="M 35,42 H 20 V 45 H 15 V 52 H 21 V 55 H 35 V 51 H 40 V 46 H 35 Z"/>
+                    <Path Fill="#E58335" Data="M 20,51 H 35 V 49 H 40 V 51 H 35 V 54 H 21 Z"/>
+                    <Rectangle Canvas.Left="55" Canvas.Top="37" Width="4" Height="4" Fill="#272D34"/>
+                    <Path Fill="#E7E4DE" Data="M 60,64 H 75 V 67 H 79 V 73 H 70 V 76 H 57 V 72 H 60 Z"/>
+                </Canvas>
+            </Viewbox>
+            <Image x:Name="Sprite" Visibility="Collapsed" Stretch="Uniform"
+                   RenderOptions.BitmapScalingMode="NearestNeighbor" RenderTransformOrigin="0.5,0.5">
+                <Image.RenderTransform><ScaleTransform x:Name="Facing" /></Image.RenderTransform>
+            </Image>
+        </Grid>
+        <Border x:Name="DotBubble" Width="34" Height="20" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Margin="0,1,1,0" Background="#F4FAFD" BorderBrush="#839EAE" BorderThickness="1"
+                CornerRadius="6" Visibility="Collapsed" IsHitTestVisible="False">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Rectangle Width="3" Height="3" Fill="#526E7F" Margin="2,0"/>
+                <Rectangle Width="3" Height="3" Fill="#526E7F" Margin="2,0"/>
+                <Rectangle Width="3" Height="3" Fill="#526E7F" Margin="2,0"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>
