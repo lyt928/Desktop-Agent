@@ -24,7 +24,9 @@
                 </Canvas>
             </Viewbox>
             <Image x:Name="Sprite" Visibility="Collapsed" Stretch="Uniform"
-                   RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                   RenderOptions.BitmapScalingMode="NearestNeighbor" RenderTransformOrigin="0.5,0.5">
+                <Image.RenderTransform><ScaleTransform x:Name="Facing" /></Image.RenderTransform>
+            </Image>
         </Grid>
         <Border x:Name="DotBubble" Width="34" Height="20" HorizontalAlignment="Right" VerticalAlignment="Top"
                 Margin="0,1,1,0" Background="#F4FAFD" BorderBrush="#839EAE" BorderThickness="1"

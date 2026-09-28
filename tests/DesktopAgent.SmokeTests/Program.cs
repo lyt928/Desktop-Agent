@@ -27,6 +27,7 @@ internal static class Program
                 await window.AssetLoad;
                 await CharacterAssetTests.RunAsync();
                 BehaviorTests.Run();
+                await MotionTests.RunAsync();
                 window.ReturnToPrimaryScreen();
                 window.UpdateLayout();
                 var handle = new WindowInteropHelper(window).Handle;
