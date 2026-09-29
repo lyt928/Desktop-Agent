@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DesktopAgent.Character;
+using DesktopAgent.Common.Navigation;
 using DesktopAgent.Platform;
 using Forms = System.Windows.Forms;
 
@@ -21,6 +22,8 @@ public partial class RadialMenuWindow : Window
     private readonly System.Drawing.Point anchor;
     private bool closing;
     private bool restoreCharacter;
+    private readonly FeatureMenuPanel featurePanel;
+    private Button firstCategory = null!;
 
     public RadialMenuWindow(CharacterWindow character, Action linear, Action settings,
         System.Drawing.Point anchor)
@@ -31,26 +34,31 @@ public partial class RadialMenuWindow : Window
         this.anchor = anchor;
         InitializeComponent();
 
-        RingBase.Source = UiSkin.Image(UiSkin.Dark ? "radial-three-dark.png" : "radial-three-light.png");
-        var mask = new ImageBrush(UiSkin.Image("radial-three-mask.png")) { Stretch = Stretch.Fill };
-        SelectedWedge.OpacityMask = mask;
-        SelectedWedge.Fill = UiSkin.Accent;
-        SelectedWedge.Opacity = character.Mode == CompanionMode.Normal ? 0 : 1;
-        SelectedWedge.RenderTransform = new RotateTransform(character.Mode switch
+        featurePanel = new FeatureMenuPanel(this, ShowRoot) { Margin = new Thickness(100, 8, 100, 8), Visibility = Visibility.Collapsed };
+        featurePanel.RegisterBack();
+        MenuRoot.Children.Add(featurePanel);
+        var positions = new[] { (151, 16), (278, 98), (278, 274), (151, 358), (24, 274), (24, 98) };
+        for (int i = 0; i < FeatureCatalog.Groups.Count; i++)
         {
-            CompanionMode.Focus => 120,
-            _ => 0
-        });
-        QuietWedge.OpacityMask = mask;
-        QuietWedge.Fill = UiSkin.Accent;
-        QuietWedge.Opacity = character.DoNotDisturb ? 0.5 : 0;
-        QuietWedge.RenderTransform = new RotateTransform(240);
+            var group = FeatureCatalog.Groups[i];
+            var button = UiSkin.Button(group.Label, 112, 44);
+            button.Name = "Category_" + group.Id;
+            button.FontFamily = new FontFamily("Malgun Gothic");
+            button.FontSize = 12;
+            Canvas.SetLeft(button, positions[i].Item1 - 7);
+            Canvas.SetTop(button, positions[i].Item2);
+            button.Click += (_, _) => {
+                RootMenu.Visibility = Visibility.Collapsed;
+                featurePanel.Visibility = Visibility.Visible;
+                featurePanel.ShowGroup(group, Close);
+            };
+            RootMenu.Children.Add(button);
+            RegisterName(button.Name, button);
+            if (i == 0) firstCategory = button;
+        }
         var duckPath = Path.Combine(AppContext.BaseDirectory, "Assets", "Character", "duck-idle.png");
         if (File.Exists(duckPath)) Duck.Source = new BitmapImage(new Uri(duckPath));
-        StyleButton(WatchMode, character.Mode == CompanionMode.WatchTogether ? "✓ 같이 보기" : "같이 보기",
-            character.Mode == CompanionMode.WatchTogether);
-        StyleButton(FocusMode, character.Mode == CompanionMode.Focus ? "✓ 집중" : "집중",
-            character.Mode == CompanionMode.Focus);
+        StyleButton(CharacterMenu, "캐릭터");
         StyleButton(Quiet, character.DoNotDisturb ? "✓ 방해 금지" : "방해 금지",
             character.DoNotDisturb);
         StyleButton(HideCharacter, "숨기기");
@@ -69,13 +77,13 @@ public partial class RadialMenuWindow : Window
             { Close(); linear(); return; }
             NativeWindow.PlaceMenu(handle, anchor.X - bounds.Width / 2, anchor.Y - bounds.Height / 2, work);
             Activate();
-            WatchMode.Focus();
+            firstCategory.Focus();
         };
         Deactivated += (_, _) => { if (!closing) Close(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
         Closed += (_, _) =>
         {
-            if (restoreCharacter) character.Show();
+            if (restoreCharacter && character.IsLoaded) character.Show();
             character.SetMenuOpen(false);
         };
     }
@@ -107,9 +115,19 @@ public partial class RadialMenuWindow : Window
         if (restoreCharacter) character.Hide();
         Show();
     }
+    private void ShowRoot()
+    {
+        featurePanel.Visibility = Visibility.Collapsed;
+        RootMenu.Visibility = Visibility.Visible;
+        firstCategory.Focus();
+    }
+    private void CharacterClick(object sender, RoutedEventArgs e)
+    {
+        RootMenu.Visibility = Visibility.Collapsed;
+        featurePanel.Visibility = Visibility.Visible;
+        featurePanel.ShowCharacter(character, Close);
+    }
     private void QuietClick(object sender, RoutedEventArgs e) { character.ToggleDoNotDisturb(); Close(); }
-    private void WatchModeClick(object sender, RoutedEventArgs e) { character.ToggleMode(CompanionMode.WatchTogether); Close(); }
-    private void FocusModeClick(object sender, RoutedEventArgs e) { character.ToggleMode(CompanionMode.Focus); Close(); }
     private void HideClick(object sender, RoutedEventArgs e) { restoreCharacter = false; character.Hide(); Close(); }
     private void LinearClick(object sender, RoutedEventArgs e) { Close(); linear(); }
     private void SettingsClick(object sender, RoutedEventArgs e) { Close(); settings(); }
