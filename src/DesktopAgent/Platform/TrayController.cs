@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using DesktopAgent.Character;
+using DesktopAgent.Common.Navigation;
 
 namespace DesktopAgent.Platform;
 
@@ -44,9 +45,9 @@ internal sealed class TrayController : IDisposable
         menu.Items.Add(new ToolStripSeparator());
         var quiet = new ToolStripMenuItem("방해 금지 · 배회/반응 멈춤(&D)", null, (_, _) => character.ToggleDoNotDisturb());
         menu.Items.Add(quiet);
-        var modes = new ToolStripMenuItem("동반 모드(&M)");
+        var modes = new ToolStripMenuItem("캐릭터 · 동반 모드(&M)");
         foreach (var (label, mode) in new[] {
-            ("같이 보기", CompanionMode.WatchTogether),
+            ("같이 보기 (기존)", CompanionMode.WatchTogether),
             ("집중", CompanionMode.Focus) })
         {
             var item = new ToolStripMenuItem(label, null, (_, _) => character.ToggleMode(mode));
@@ -60,13 +61,24 @@ internal sealed class TrayController : IDisposable
         {
             quiet.Checked = character.DoNotDisturb;
             layout.Checked = preferLinear;
-            for (int i = 0; i < modes.DropDownItems.Count; i++)
+            for (int i = 0; i < 2; i++)
                 ((ToolStripMenuItem)modes.DropDownItems[i]).Checked = (int)character.Mode == i + 1;
         };
-        var future = new ToolStripMenuItem("기능 · 준비 중");
-        foreach (var label in new[] { "작업", "일정", "채팅", "녹음", "소식" })
-            future.DropDownItems.Add(new ToolStripMenuItem(label + " · 준비 중") { Enabled = false });
-        menu.Items.Add(future);
+        modes.DropDownItems.Add(new ToolStripSeparator());
+        modes.DropDownItems.Add(new ToolStripMenuItem(FeatureCatalog.CharacterInteraction.Label + " · " + FeatureCatalog.CharacterInteraction.Status)
+            { Enabled = false, Name = "Feature_CharacterInteraction" });
+        foreach (var group in FeatureCatalog.Groups)
+        {
+            var category = new ToolStripMenuItem(group.Label) { Name = "Category_" + group.Id };
+            foreach (var feature in group.Entries)
+            {
+                var item = new ToolStripMenuItem(feature.Label + " · " + feature.Status)
+                    { Name = "Feature_" + feature.Id, Enabled = feature.CanOpen };
+                item.Click += (_, _) => { if (feature.CanOpen) feature.Open!(); };
+                category.DropDownItems.Add(item);
+            }
+            menu.Items.Add(category);
+        }
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("앱 종료(&X)", null, (_, _) => exit());
         icon = new NotifyIcon
@@ -116,7 +128,7 @@ internal sealed class TrayController : IDisposable
         // A readable linear fallback is safer than shrinking text on a small work area.
         var work = Screen.FromPoint(point).WorkingArea;
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(character);
-        if (work.Width < 232 * dpi.DpiScaleX || work.Height < 362 * dpi.DpiScaleY)
+        if (work.Width < 280 * dpi.DpiScaleX || work.Height < 280 * dpi.DpiScaleY)
         { menu.Show(point); return; }
         if (preferLinear || work.Width < 520 * dpi.DpiScaleX || work.Height < 416 * dpi.DpiScaleY)
         { ShowLinear(point); return; }

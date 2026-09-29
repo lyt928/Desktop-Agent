@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DesktopAgent;
 using DesktopAgent.Character;
+using DesktopAgent.Common.Navigation;
 using Forms = System.Windows.Forms;
 
 internal static class MenuTests
@@ -85,15 +86,17 @@ internal static class MenuTests
                 "dismissal restores original duck and behavior");
         }
 
+        Check(FeatureCatalog.Groups.Count == 6, "six top-level feature categories");
         var preview = new RadialMenuWindow(character, () => { }, () => { }, center);
         preview.Open(); await Task.Delay(100);
+        await CheckFeatures(preview, character);
         var bitmap = new RenderTargetBitmap(520, 416, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(preview);
         var pixels = new byte[520 * 416 * 4];
         bitmap.CopyPixels(pixels, 520 * 4, 0);
         Check(pixels[3] == 0 && pixels[((350 * 520) + 500) * 4 + 3] == 0 &&
             pixels[((140 * 520) + 200) * 4 + 3] == 0,
-            "three-sector radial keeps outer area and open center transparent");
+            "six-category radial keeps outer area and open center transparent");
         var previewOutput = Environment.GetEnvironmentVariable("DESKTOP_AGENT_MENU_PREVIEW");
         if (!string.IsNullOrEmpty(previewOutput))
         {
@@ -105,9 +108,10 @@ internal static class MenuTests
         preview.Close();
         var escape = new RadialMenuWindow(character, () => { }, () => { }, center);
         escape.Open(); await Task.Delay(100);
+        Click(escape, "Category_Recording");
         escape.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(escape), 0, Key.Escape)
             { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-        Check(!escape.IsVisible && character.IsVisible, "Esc closes menu and restores duck");
+        Check(!escape.IsVisible && character.IsVisible, "Esc from submenu closes menu and restores duck");
         var outside = new RadialMenuWindow(character, () => { }, () => { }, center);
         outside.Open(); await Task.Delay(100);
         var other = new Window { Width = 100, Height = 100, ShowInTaskbar = false };
@@ -119,6 +123,7 @@ internal static class MenuTests
         vertical.Open(); await Task.Delay(100);
         Check(vertical.FindName("NormalMode") is null, "vertical menu has no separate default button");
         SavePreview(vertical, "DESKTOP_AGENT_LINEAR_PREVIEW");
+        await CheckFeatures(vertical, character);
         Click(vertical, "FocusMode");
         Check(character.Mode == CompanionMode.Focus, "vertical focus is connected");
         var verticalOff = new LinearMenuWindow(character, () => { }, () => { }, center);
@@ -133,19 +138,14 @@ internal static class MenuTests
         var settings = new SettingsWindow(character, () => exit = true);
         settings.Open(); await Task.Delay(100);
         SavePreview(settings, "DESKTOP_AGENT_SETTINGS_PREVIEW");
-        Check(settings.Title == "설정" && settings.FindName("LinearLayout") is null &&
-            settings.FindName("RadialLayout") is null && settings.FindName("NormalMode") is null,
-            "PDF settings title and structure replace previous layout controls");
-        foreach (var name in new[] { "FeatureA", "FeatureB", "FeatureC", "FeatureExtra1",
-            "FeatureExtra2", "FeatureAI1", "FeatureAI2", "MoreFeatures",
-            "WorkSpeed", "RoamingOff", "OtherBehavior" })
-        {
-            Check(settings.FindName(name) is Button, name + " development control exists");
-            Click(settings, name);
-            Check(((TextBlock)settings.FindName("DevelopmentStatus")).Text.Contains("개발 중") &&
-                character.Mode == CompanionMode.Normal && !character.DoNotDisturb,
-                name + " reports development without changing behavior");
-        }
+        Check(settings.Title == "설정" && settings.FindName("FeatureA") is null,
+            "settings replace anonymous placeholders with named features");
+        foreach (var group in FeatureCatalog.Groups)
+            foreach (var feature in group.Entries)
+                Check(settings.FindName("Setting_" + feature.Id) is TextBlock row &&
+                    row.Text.Contains(feature.Label) && row.Text.Contains(feature.Status),
+                    "settings show feature state: " + feature.Id);
+        Check(settings.FindName("Setting_CharacterInteraction") is TextBlock, "settings include character extension");
         Click(settings, "Quiet");
         Check(character.DoNotDisturb, "settings do not disturb is connected");
         Click(settings, "Quiet");
@@ -159,6 +159,14 @@ internal static class MenuTests
         // Exercise actual tray handoff between the menu surfaces.
         var tray = typeof(App).GetField("tray", BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(Application.Current)!;
+        var trayMenu = (Forms.ContextMenuStrip)tray.GetType().GetField("menu", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
+        foreach (var group in FeatureCatalog.Groups)
+        {
+            var category = (Forms.ToolStripMenuItem)trayMenu.Items["Category_" + group.Id]!;
+            Check(category.Text == group.Label && category.DropDownItems.Count == group.Entries.Count, "tray category: " + group.Id);
+            foreach (var feature in group.Entries)
+                Check(!category.DropDownItems["Feature_" + feature.Id]!.Enabled, "tray blocks planned feature: " + feature.Id);
+        }
         var showMenu = tray.GetType().GetMethod("ShowMenu")!;
         var oldCursor = Forms.Cursor.Position;
         try
@@ -179,7 +187,7 @@ internal static class MenuTests
             await Task.Delay(100);
             var liveSettings = (SettingsWindow)tray.GetType().GetField("settings", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .GetValue(tray)!;
-            Check(liveSettings.IsVisible, "vertical opens PDF-layout settings");
+            Check(liveSettings.IsVisible, "vertical opens feature settings");
             liveSettings.Close();
             showMenu.Invoke(tray, null);
             await Task.Delay(100);
@@ -191,8 +199,38 @@ internal static class MenuTests
         finally { Forms.Cursor.Position = oldCursor; }
     }
 
-    private static void Click(Window window, string name) =>
+    private static async Task CheckFeatures(Window window, CharacterWindow character)
+    {
+        var mode = character.Mode;
+        foreach (var group in FeatureCatalog.Groups)
+        {
+            Click(window, "Category_" + group.Id);
+            await Task.Delay(30);
+            foreach (var feature in group.Entries)
+            {
+                var button = (Button)window.FindName("Feature_" + feature.Id);
+                Check(button.IsVisible && !button.IsEnabled, "planned feature is visible and disabled: " + feature.Id);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(window.IsVisible && character.Mode == mode, "planned entry does not dispatch or change mode");
+            }
+            if (window is RadialMenuWindow && group.Id == "Recording")
+                SavePreview(window, "DESKTOP_AGENT_SUBMENU_PREVIEW");
+            Click(window, "MenuBack");
+            Check(((Button)window.FindName("Category_" + group.Id)).IsVisible, "back returns to categories");
+        }
+        Click(window, "CharacterMenu");
+        Check(!((Button)window.FindName("Feature_CharacterInteraction")).IsEnabled,
+            "character extension is pending while existing modes remain available");
+        Click(window, "MenuBack");
+        await Task.Delay(30);
+    }
+
+    private static void Click(Window window, string name)
+    {
+        if (name is "WatchMode" or "FocusMode")
+            ((Button)window.FindName("CharacterMenu")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
     private static void SavePreview(Window window, string variable)
     {
         var output = Environment.GetEnvironmentVariable(variable);

@@ -3,159 +3,86 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using DesktopAgent.Common.Navigation;
 
 namespace DesktopAgent;
 
 public sealed class SettingsWindow : Window
 {
-    private readonly CharacterWindow character;
-    private readonly Action exit;
-    private readonly Canvas canvas = new();
-    private TextBlock status = null!;
-    private Button quiet = null!;
-
     public SettingsWindow(CharacterWindow character, Action exit)
     {
-        this.character = character;
-        this.exit = exit;
         NameScope.SetNameScope(this, new NameScope());
         Title = "설정";
-        Width = 900; Height = 510;
-        MinWidth = Width; MinHeight = Height;
-        MaxWidth = Width; MaxHeight = Height;
+        Width = Math.Min(720, SystemParameters.WorkArea.Width);
+        Height = Math.Min(600, SystemParameters.WorkArea.Height);
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = UiSkin.Surface;
         Foreground = UiSkin.Foreground;
         FontFamily = new FontFamily("Malgun Gothic");
         ShowInTaskbar = false;
         Topmost = true;
-        Content = canvas;
-        canvas.Width = 900; canvas.Height = 510;
-        canvas.Background = UiSkin.Surface;
-        Add(new Border { Width = 892, Height = 502, BorderBrush = UiSkin.Foreground,
-            BorderThickness = new Thickness(4), IsHitTestVisible = false }, 4, 4);
-        var title = Text("설정", 24, true);
-        title.Width = 300;
-        title.TextAlignment = TextAlignment.Center;
-        Add(title, 300, 30);
+        var grid = new DockPanel { Margin = new Thickness(18) };
+        Content = new Border { BorderBrush = UiSkin.Foreground, BorderThickness = new Thickness(3), Child = grid };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        DockPanel.SetDock(header, Dock.Top);
+        grid.Children.Add(header);
+        var close = AddButton("CloseSettings", "닫기", Close);
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
+        var title = new TextBlock { Text = "설정 · 기능 준비 상태", FontSize = 20, VerticalAlignment = VerticalAlignment.Center };
         title.MouseLeftButtonDown += (_, _) => DragMove();
-        AddButton("CloseSettings", "×", 38, 38, 841, 20, Close);
-        Add(Text("기능 선택", 17, true), 40, 104);
-        Add(new Border { Width = 820, Height = 82, Background = UiSkin.Surface,
-            BorderBrush = UiSkin.Foreground, BorderThickness = new Thickness(3), IsHitTestVisible = false }, 40, 134);
-
-        var features = new[] {
-            ("FeatureA", "기능 A"), ("FeatureB", "기능 B"), ("FeatureC", "기능 C"),
-            ("FeatureExtra1", "추가 1"), ("FeatureExtra2", "추가 2"),
-            ("FeatureAI1", "AI 1"), ("FeatureAI2", "AI 2")
-        };
-        for (int i = 0; i < features.Length; i++)
-        {
-            var (name, label) = features[i];
-            var button = UiSkin.Button("", 104, 68);
-            button.Name = name;
-            button.Content = DevelopmentLabel(label);
-            button.ToolTip = label + " · 개발 중";
-            button.Click += (_, _) => Development(label);
-            Add(button, 45 + 108 * i, 141);
-            RegisterName(name, button);
-        }
-        var more = AddButton("MoreFeatures", "›", 46, 68, 802, 141,
-            () => Development("추가 기능"));
-        more.Content = DevelopmentLabel("›");
-
-        var speedTitle = Text("작업 속도", 17, true);
-        speedTitle.Width = 300;
-        speedTitle.TextAlignment = TextAlignment.Center;
-        Add(speedTitle, 300, 254);
-        Add(Text("여유", 15, true), 43, 297);
-        Add(Text("재빠름", 15, true), 787, 297);
-        var speed = new Button { Name = "WorkSpeed", Width = 706, Height = 40,
-            Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            Cursor = Cursors.Hand, ToolTip = "작업 속도 · 개발 중" };
-        var track = new Canvas { Width = 706, Height = 40, IsHitTestVisible = false };
-        track.Children.Add(new Rectangle { Width = 686, Height = 8, Fill = UiSkin.Foreground,
-            Margin = new Thickness(10, 16, 0, 0) });
-        track.Children.Add(new Rectangle { Width = 30, Height = 30, Fill = UiSkin.Surface,
-            Stroke = UiSkin.Foreground, StrokeThickness = 3, Margin = new Thickness(338, 5, 0, 0) });
-        speed.Content = track;
-        speed.Click += (_, _) => Development("작업 속도");
-        Add(speed, 97, 286);
-        RegisterName("WorkSpeed", speed);
-        status = Text("개발 중인 항목은 아직 동작하지 않습니다", 13, false);
-        status.Name = "DevelopmentStatus";
-        status.Width = 700;
-        status.TextAlignment = TextAlignment.Center;
-        Add(status, 100, 353);
-        RegisterName(status.Name, status);
-
-        quiet = AddButton("Quiet", "", 192, 42, 42, 416, () =>
-        {
-            character.ToggleDoNotDisturb();
-            RefreshQuiet();
-        });
-        AddDevelopmentToggle("RoamingOff", "배회 금지", 273);
-        AddDevelopmentToggle("OtherBehavior", "기타 동작", 490);
-        AddButton("ExitApp", "앱 종료", 139, 49, 713, 411, () =>
-        {
-            Close();
-            exit();
-        });
+        header.Children.Add(title);
+        var footer = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        DockPanel.SetDock(footer, Dock.Bottom);
+        grid.Children.Add(footer);
+        var quiet = AddButton("Quiet", "", () => { });
+        void RefreshQuiet() { quiet.Content = character.DoNotDisturb ? "✓ 방해 금지" : "방해 금지";
+            UiSkin.SetSelected(quiet, character.DoNotDisturb); }
+        quiet.Click += (_, _) => { character.ToggleDoNotDisturb(); RefreshQuiet(); };
         RefreshQuiet();
-
+        footer.Children.Add(quiet);
+        footer.Children.Add(AddButton("ExitApp", "앱 종료", () => { Close(); exit(); }));
+        var list = new StackPanel();
+        grid.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        list.Children.Add(Note("미구현 기능은 준비 중으로 표시됩니다. 메뉴를 여는 것만으로 녹음·영상 수집·외부 연결을 시작하지 않습니다."));
+        foreach (var group in FeatureCatalog.Groups)
+        {
+            list.Children.Add(new TextBlock { Text = group.Label, FontSize = 17, FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 14, 0, 8) });
+            foreach (var feature in group.Entries) AddFeature(feature);
+        }
+        list.Children.Add(new TextBlock { Text = "캐릭터", FontSize = 17, FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 14, 0, 8) });
+        AddFeature(FeatureCatalog.CharacterInteraction);
+        list.Children.Add(Note("작업 속도 · 개별 배회/연출 설정 · 준비 중\n메뉴 표시 방식은 원형·세로 메뉴의 전환 버튼에서 변경합니다.\n숨김은 작업 취소나 앱 종료와 다릅니다."));
+        void AddFeature(FeatureEntry feature)
+        {
+            var row = new Border { BorderBrush = UiSkin.Foreground, BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(6, 9, 6, 9), Child = new TextBlock { Name = "Setting_" + feature.Id,
+                    Text = feature.Label + " · " + feature.Status, TextWrapping = TextWrapping.Wrap } };
+            RegisterName("Setting_" + feature.Id, row.Child);
+            list.Children.Add(row);
+        }
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
         Closed += (_, _) => character.SetMenuOpen(false);
+        Loaded += (_, _) => close.Focus();
+        this.character = character;
     }
 
-    private void AddDevelopmentToggle(string name, string label, int x)
+    private readonly CharacterWindow character;
+    private static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap,
+        FontSize = 12, Margin = new Thickness(0, 4, 0, 8) };
+    private Button AddButton(string name, string label, Action action)
     {
-        var button = AddButton(name, "□ " + label, 188, 42, x, 416, () => Development(label));
-        button.ToolTip = label + " · 개발 중";
-        Add(Text("개발 중", 11, false), x + 55, 460);
-    }
-
-    private void RefreshQuiet()
-    {
-        quiet.Content = character.DoNotDisturb ? "☑ 방해 금지" : "□ 방해 금지";
-        UiSkin.SetSelected(quiet, character.DoNotDisturb);
-    }
-
-    private void Development(string label) => status.Text = label + " · 개발 중";
-
-    private static StackPanel DevelopmentLabel(string label)
-    {
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(new TextBlock { Text = label, TextAlignment = TextAlignment.Center,
-            FontSize = 13, FontWeight = FontWeights.Bold, Foreground = UiSkin.Foreground });
-        stack.Children.Add(new TextBlock { Text = "개발 중", TextAlignment = TextAlignment.Center,
-            FontSize = 10, Foreground = UiSkin.Foreground });
-        return stack;
-    }
-
-    private static TextBlock Text(string value, int size, bool strong) =>
-        new() { Text = value, Foreground = UiSkin.Foreground, FontSize = size,
-            FontWeight = strong ? FontWeights.Bold : FontWeights.Normal,
-            FontFamily = new FontFamily("Malgun Gothic") };
-
-    private Button AddButton(string name, string label, int width, int height, int x, int y, Action action)
-    {
-        var button = UiSkin.Button(label, width, height);
+        var button = UiSkin.Button(label, 140, 40);
         button.Name = name;
+        button.Margin = new Thickness(0, 0, 8, 0);
         button.Click += (_, _) => action();
-        Add(button, x, y);
         RegisterName(name, button);
         return button;
     }
-
-    private void Add(UIElement element, int x, int y)
-    {
-        canvas.Children.Add(element);
-        Canvas.SetLeft(element, x);
-        Canvas.SetTop(element, y);
-    }
-
     public void Open() { character.SetMenuOpen(true); Show(); Activate(); }
 }
