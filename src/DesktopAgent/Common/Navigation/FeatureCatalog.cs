@@ -24,6 +24,7 @@ public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<Feature
 // Displaying a category must never start collection or execute a task.
 public static class FeatureCatalog
 {
+    public static Action? OpenTimer { private get; set; }
     public static IReadOnlyList<FeatureGroup> Groups { get; } = Array.AsReadOnly(new[]
     {
         new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
@@ -42,7 +43,8 @@ public static class FeatureCatalog
         new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
             new FeatureEntry("News", "데일리 관심사·뉴스"), new FeatureEntry("Weather", "날씨 안내") })),
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
-            new FeatureEntry("Timer", "타이머"), new FeatureEntry("Resources", "리소스 모니터링") }))
+            new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
+            new FeatureEntry("Resources", "리소스 모니터링") }))
     });
 
     public static FeatureEntry CharacterInteraction { get; } = new("CharacterInteraction", "캐릭터 상호작용 추가");

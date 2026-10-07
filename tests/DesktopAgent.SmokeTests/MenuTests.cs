@@ -165,7 +165,7 @@ internal static class MenuTests
             var category = (Forms.ToolStripMenuItem)trayMenu.Items["Category_" + group.Id]!;
             Check(category.Text == group.Label && category.DropDownItems.Count == group.Entries.Count, "tray category: " + group.Id);
             foreach (var feature in group.Entries)
-                Check(!category.DropDownItems["Feature_" + feature.Id]!.Enabled, "tray blocks planned feature: " + feature.Id);
+                Check(category.DropDownItems["Feature_" + feature.Id]!.Enabled == feature.CanOpen, "tray availability: " + feature.Id);
         }
         var showMenu = tray.GetType().GetMethod("ShowMenu")!;
         var oldCursor = Forms.Cursor.Position;
@@ -209,7 +209,8 @@ internal static class MenuTests
             foreach (var feature in group.Entries)
             {
                 var button = (Button)window.FindName("Feature_" + feature.Id);
-                Check(button.IsVisible && !button.IsEnabled, "planned feature is visible and disabled: " + feature.Id);
+                Check(button.IsVisible && button.IsEnabled == feature.CanOpen, "feature availability: " + feature.Id);
+                if (feature.CanOpen) continue;
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(window.IsVisible && character.Mode == mode, "planned entry does not dispatch or change mode");
             }

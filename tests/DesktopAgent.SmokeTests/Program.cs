@@ -14,7 +14,8 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
-        var application = new App();
+        var application = new App { TimerSettingsPath = Path.Combine(Path.GetTempPath(), "DesktopAgent.TimerTests",
+            Guid.NewGuid().ToString("N"), "app-settings.json") };
         application.InitializeComponent();
         int result = 1;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -105,6 +106,10 @@ internal static class Program
                     Forms.Application.RemoveMessageFilter(filter);
                 }
                 await MenuTests.RunAsync(window);
+                await TimerUiTests.RunAsync();
+                await PomodoroTests.RunAsync();
+                await CountdownTests.RunAsync();
+                await TimerIntegrationTests.RunAsync(window);
                 result = 0;
             }
             catch (Exception ex)
