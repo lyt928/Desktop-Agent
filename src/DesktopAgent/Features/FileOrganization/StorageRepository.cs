@@ -22,6 +22,8 @@ public sealed class StorageData
     public List<StorageCategory> Categories { get; set; } = new();
     public List<StorageRegistration> Registrations { get; set; } = new();
     public List<string> Exclusions { get; set; } = new();
+    public DateTime? LastRefreshUtc { get; set; }
+    public string RefreshSummary { get; set; } = "아직 갱신하지 않았습니다.";
 }
 
 // Commit a fully flushed sibling file atomically. A crash before replacement leaves the old document intact.
@@ -89,6 +91,9 @@ public sealed partial class StorageSession
     private StorageData data = new();
     private readonly StorageRepository? repository;
     private readonly SemaphoreSlim gate = new(1, 1);
+    private long revision;
+    public DateTime? LastRefreshUtc => data.LastRefreshUtc;
+    public string RefreshSummary => data.RefreshSummary;
     public string? LoadError { get; private set; }
     public event Action<bool, string>? SaveCompleted;
     public int ObserverErrors { get; private set; }
@@ -113,7 +118,7 @@ public sealed partial class StorageSession
     public async Task LoadAsync()
     {
         await gate.WaitAsync();
-        try { if (repository is not null) data = await Task.Run(repository.Load); LoadError = null; }
+        try { if (repository is not null) data = await Task.Run(repository.Load); LoadError = null; revision++; }
         catch (Exception ex) { LoadError = "저장 정보 읽기 실패 · 변경을 잠갔습니다. " + ex.Message; }
         finally { gate.Release(); }
     }
@@ -138,16 +143,19 @@ public sealed partial class StorageSession
             ext is ".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".webp" or ".tif" or ".tiff" or ".ico" or ".svg" ? "이미지" : "기타";
         return format == "전체 파일" || format == kind;
     }
-    private async Task MutateAsync(Action<StorageData> change)
+    private Task MutateAsync(Action<StorageData> change) => MutateAsync(d => { change(d); return Task.CompletedTask; });
+    private async Task MutateAsync(Func<StorageData, Task> change, CancellationToken token = default)
     {
-        await gate.WaitAsync();
+        await gate.WaitAsync(token);
         try
         {
             if (LoadError is not null) throw new IOException(LoadError);
             var next = JsonSerializer.Deserialize<StorageData>(JsonSerializer.Serialize(data))!;
-            change(next);
+            await change(next);
+            token.ThrowIfCancellationRequested();
             if (repository is not null) await Task.Run(() => repository.Save(next));
             data = next;
+            revision++;
             NotifySaved(true, "로컬 저장 완료");
         }
         catch (Exception ex) { NotifySaved(false, ex.Message); throw; }

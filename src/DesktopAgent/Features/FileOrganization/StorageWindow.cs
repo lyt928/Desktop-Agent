@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace DesktopAgent.Features.FileOrganization;
 
-public sealed class StorageWindow : Window
+public sealed partial class StorageWindow : Window
 {
     private readonly StorageSession session;
     private readonly StorageScanner scanner;
@@ -59,6 +59,7 @@ public sealed class StorageWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = UiSkin.Surface; Foreground = UiSkin.Foreground; FontFamily = new FontFamily("Malgun Gothic"); FontSize = 13;
         var root = new DockPanel { Margin = new Thickness(20), LastChildFill = true, Height = 780 };
+        RegisterName("StorageLayout", root);
         var scroll = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Content = scroll;
         scroll.SizeChanged += (_, _) => root.Height = Math.Max(780, scroll.ActualHeight - 40);
@@ -69,6 +70,7 @@ public sealed class StorageWindow : Window
         var toolbar = new WrapPanel { Margin = new Thickness(0, 12, 0, 8) }; header.Children.Add(toolbar);
         files = Button("AddFiles", "파일 추가", toolbar, PickFiles);
         folders = Button("AddFolders", "폴더 추가", toolbar, PickFolders);
+        refreshSources = Button("RefreshSources", "새로고침", toolbar, () => _ = RefreshSourcesAsync());
         cancel = Button("CancelScan", "조회 취소", toolbar, () => cancellation?.Cancel());
         accept = Button("AcceptScan", "창고에 저장", toolbar, () => _ = AcceptPendingAsync());
         discard = Button("DiscardScan", "결과 닫기", toolbar, () => { pending = null; scope.Text = ""; Report(StoragePhase.Discarded, "등록하지 않았습니다."); Refresh(); });
@@ -99,6 +101,9 @@ public sealed class StorageWindow : Window
         open = Button("OpenOriginal", "원본 열기", actions, () => _ = OpenSelectedAsync(false));
         reveal = Button("RevealOriginal", "원본 위치 열기", actions, () => _ = OpenSelectedAsync(true));
         Button("HideStorage", "창고 숨기기", actions, Hide);
+        relink = Button("RelinkSource", "새 위치 연결", actions, PickRelink);
+        applyRelink = Button("ApplyRelink", "이 연결 적용", actions, () => _ = ApplyRelinkAsync());
+        cancelRelink = Button("CancelRelink", "연결 취소", actions, CancelRelink);
         var links = new WrapPanel(); footer.Children.Add(links);
         RegisterName("AssignmentCategory", assignment); links.Children.Add(assignment); mutationControls.Add(assignment);
         mutationControls.Add(Button("AssignCategory", "분류에 추가", links, () => _ = ChangeSelectedAsync(i => session.AssignAsync(i, (assignment.SelectedItem as StorageCategory)?.Id ?? throw new InvalidOperationException("추가할 분류를 선택하세요.")))));
@@ -149,8 +154,9 @@ public sealed class StorageWindow : Window
     public async Task PreviewAsync(IEnumerable<string> paths)
     {
         await Initialization;
+        await OpenRefresh;
         if (session.LoadError is not null) { Report(StoragePhase.Failed, session.LoadError); return; }
-        if (IsBusy || pending is not null) { status.Text = "현재 조회/결과를 먼저 등록하거나 닫아주세요."; return; }
+        if (IsBusy || HasPreview) { status.Text = "현재 조회/결과를 먼저 등록하거나 닫아주세요."; return; }
         var inputs = paths.ToArray(); pendingRoots = inputs;
         if (inputs.Length == 0) return;
         cancellation = new CancellationTokenSource();
@@ -194,7 +200,7 @@ public sealed class StorageWindow : Window
     }
     private async Task ChangeAsync(Func<Task> change)
     {
-        if (IsBusy || pending is not null) return;
+        if (IsBusy || HasPreview) return;
         saving = true; Report(StoragePhase.Saving, "로컬 저장 중…"); Refresh();
         try { await change(); Report(StoragePhase.Updated, "로컬 저장 완료 · 등록 정보 변경됨 · 원본은 그대로입니다."); ReloadCategories(); }
         catch (Exception ex) { Report(StoragePhase.Failed, "저장 실패 · 기존 등록 정보를 유지했습니다. " + ex.Message); }
@@ -227,13 +233,17 @@ public sealed class StorageWindow : Window
     }
     private void Refresh()
     {
+        // A long reconnection summary uses scrolling rather than shrinking inventory cells.
+        if (FindName("StorageLayout") is DockPanel layout) layout.MinHeight = relinkPreview is null ? 780 : 1040;
         var source = pending?.Items ?? session.Query(Category, Format);
         visibleItems = currentFolder is null ? source : source.Where(x =>
             string.Equals(ParentPath(x.Path), currentFolder, StringComparison.OrdinalIgnoreCase)).ToArray();
         location.Text = currentFolder is null ? (Format == "구조" ? "전체 목록 · 폴더를 두 번 누르면 내부를 탐색합니다." : "하위 파일 모아보기 · " + Format) : "현재 폴더: " + currentFolder;
-        files.IsEnabled = folders.IsEnabled = !IsBusy && pending is null && session.LoadError is null;
-        foreach (var control in mutationControls) control.IsEnabled = !IsBusy && pending is null && session.LoadError is null;
-        categoryFilter.IsEnabled = formatFilter.IsEnabled = !IsBusy && pending is null;
+        files.IsEnabled = folders.IsEnabled = refreshSources.IsEnabled = !IsBusy && !HasPreview && session.LoadError is null;
+        foreach (var control in mutationControls) control.IsEnabled = !IsBusy && !HasPreview && session.LoadError is null;
+        categoryFilter.IsEnabled = formatFilter.IsEnabled = !IsBusy && !HasPreview;
+        applyRelink.Visibility = cancelRelink.Visibility = relinkPreview is null ? Visibility.Collapsed : Visibility.Visible;
+        applyRelink.IsEnabled = cancelRelink.IsEnabled = !IsBusy && relinkPreview is not null;
         cancel.IsEnabled = cancellation is not null;
         accept.IsEnabled = session.LoadError is null && !IsBusy && pending is { Cancelled: false, Limited: false } && pending.Items.Any(x => x.Accessible);
         discard.IsEnabled = !IsBusy && pending is not null;
@@ -247,6 +257,8 @@ public sealed class StorageWindow : Window
             item.Path + "\n" + (item.Reason.Length > 0 ? item.Reason : item.IsDirectory ? "폴더 · 내부 탐색은 두 번 누르세요." :
                 StorageOpener.CanOpenDocument(item.Path) ? "원본 열기는 연결된 앱을 사용합니다." : "이 형식은 원본 위치에서 확인하세요.");
         if (item is not null && pending is null) details.Text += "\n분류: " + session.CategoryNames(item.Path);
+        if (item?.ModifiedUtc is DateTime modified) details.Text += $" · 수정 {modified.ToLocalTime():g}" + (item.Size is long size ? $" · {size:N0}바이트" : "");
+        relink.IsEnabled = !IsBusy && !HasPreview && item is { Accessible: false } && session.LoadError is null;
         open.IsEnabled = !IsBusy && item is { Accessible: true } && (item.IsDirectory || StorageOpener.CanOpenDocument(item.Path));
         reveal.IsEnabled = !IsBusy && item is { Accessible: true };
     }
@@ -331,12 +343,16 @@ public sealed class StorageWindow : Window
 public sealed class StorageController
 {
     public StorageFeedback Feedback { get; } = new();
-    private readonly StorageSession session = new(new StorageRepository(StorageRepository.DefaultPath));
+    private readonly StorageSession session;
+    private readonly StorageScanner? scanner;
+    public StorageController(StorageSession? session = null, StorageScanner? scanner = null)
+    { this.session = session ?? new(new StorageRepository(StorageRepository.DefaultPath)); this.scanner = scanner; }
     private StorageWindow? window;
     public StorageWindow Show()
     {
-        if (window is null) { window = new StorageWindow(session, feedback: Feedback); window.Initialization = window.InitializeAsync(); }
+        if (window is null) { window = new StorageWindow(session, scanner, Feedback); window.Initialization = window.InitializeAsync(); }
         window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (window.OpenRefresh.IsCompleted) window.OpenRefresh = window.RefreshAfterOpenAsync();
         window.Activate(); return window;
     }
     public void Shutdown() { if (window is not null) { window.AllowClose = true; window.Close(); } }

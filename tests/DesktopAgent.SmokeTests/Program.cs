@@ -16,7 +16,9 @@ internal static class Program
     {
         if (args.Length == 2 && args[0] == "--storage-crash")
             return StoragePersistenceTests.CrashWriter(args[1]);
-        var application = new App();
+        if (args.Length == 2 && args[0] == "--storage-refresh-check")
+            return StorageRefreshTests.RestartCheck(args[1]);
+        var application = new App(new DesktopAgent.Features.FileOrganization.StorageController(new DesktopAgent.Features.FileOrganization.StorageSession()));
         application.InitializeComponent();
         int result = 1;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -110,6 +112,7 @@ internal static class Program
                 await StorageTests.RunAsync();
                 await StoragePersistenceTests.RunAsync();
                 await StorageFeedbackTests.RunAsync();
+                await StorageRefreshTests.RunAsync();
                 result = 0;
             }
             catch (Exception ex)

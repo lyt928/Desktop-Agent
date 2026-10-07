@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace DesktopAgent.Features.FileOrganization;
 
-public sealed record StorageItem(string Path, bool IsDirectory, string Reason = "")
+public sealed record StorageItem(string Path, bool IsDirectory, string Reason = "", DateTime? ModifiedUtc = null, long? Size = null)
 {
     public string Name => System.IO.Path.GetFileName(Path.TrimEnd('\\'));
     public string Kind => Reason.Length > 0 ? "제외 / 확인 필요" : IsDirectory ? "폴더" : "파일";
@@ -20,11 +20,14 @@ public interface IStorageReader
 {
     FileAttributes Attributes(string path);
     IEnumerable<string> Children(string path);
+    (DateTime? ModifiedUtc, long? Size) Metadata(string path, bool directory) => (null, null);
 }
 public sealed class LocalStorageReader : IStorageReader
 {
     public FileAttributes Attributes(string path) => File.GetAttributes(path);
     public IEnumerable<string> Children(string path) => Directory.EnumerateFileSystemEntries(path);
+    public (DateTime? ModifiedUtc, long? Size) Metadata(string path, bool directory) =>
+        directory ? (Directory.GetLastWriteTimeUtc(path), null) : (File.GetLastWriteTimeUtc(path), new FileInfo(path).Length);
 }
 public sealed class StorageScanner
 {
@@ -73,7 +76,8 @@ public sealed class StorageScanner
                 if (found.ContainsKey(path)) continue;
                 Validate(path);
                 bool directory = (reader.Attributes(path) & FileAttributes.Directory) != 0;
-                found[path] = new(path, directory);
+                var metadata = reader.Metadata(path, directory);
+                found[path] = new(path, directory, ModifiedUtc: metadata.ModifiedUtc, Size: metadata.Size);
                 if (!directory) continue;
                 try
                 {
@@ -85,7 +89,7 @@ public sealed class StorageScanner
                         pending.Push(child);
                     }
                 }
-                catch (Exception ex) when (Expected(ex)) { found[path] = new(path, true, "일부 내부 항목 미조회: " + Explain(ex)); }
+                catch (Exception ex) when (Expected(ex)) { found[path] = found[path] with { Reason = "일부 내부 항목 미조회: " + Explain(ex) }; }
             }
             catch (Exception ex) when (Expected(ex)) { found[path] = new(path, false, Explain(ex)); }
         }

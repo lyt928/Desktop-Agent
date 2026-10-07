@@ -8,7 +8,9 @@ namespace DesktopAgent;
 public partial class App : Application
 {
     private TrayController? tray;
-    public StorageController Storage { get; } = new();
+    public StorageController Storage { get; }
+    public App() : this(new StorageController()) { }
+    public App(StorageController storage) => Storage = storage;
 
     protected override void OnStartup(StartupEventArgs e)
     {
