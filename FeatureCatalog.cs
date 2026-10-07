@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+
+namespace DesktopAgent.Common.Navigation;
+
+public enum FeatureAvailability { Planned, Available, SetupRequired, Unavailable }
+
+public sealed record FeatureEntry(string Id, string Label,
+    FeatureAvailability Availability = FeatureAvailability.Planned, Action? Open = null)
+{
+    public bool CanOpen => Availability == FeatureAvailability.Available && Open is not null;
+    public string Status => Availability switch
+    {
+        FeatureAvailability.Available when Open is not null => "사용 가능",
+        FeatureAvailability.SetupRequired => "연결 설정 필요",
+        FeatureAvailability.Unavailable => "사용 불가",
+        _ => "준비 중"
+    };
+}
+
+public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<FeatureEntry> Entries);
+
+public static class FeatureCatalog
+{
+    public static IReadOnlyList<FeatureGroup> Groups { get; } = Array.AsReadOnly(new[]
+    {
+        new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
+            new FeatureEntry("RecordingSummary", "회의록 녹음·요약"),
+            new FeatureEntry("WatchTogether", "같이보기"),
+            new FeatureEntry("Translation", "실시간 음성 번역") })),
+        new FeatureGroup("Schedule", "일정·메모", Array.AsReadOnly(new[] {
+            new FeatureEntry("Calendar", "캘린더"), new FeatureEntry("Todos", "Todo list"),
+            new FeatureEntry("StickyNotes", "스티커 메모"),
+            new FeatureEntry("ScheduleAutomation", "일정 등록 자동화") })),
+        new FeatureGroup("Files", "폴더 정리", Array.AsReadOnly(new[] {
+            new FeatureEntry("FilePreview", "정리 미리보기"),
+            new FeatureEntry("FileHistory", "실행 기록·복구"),
+            new FeatureEntry("FileRules", "반복 정리") })),
+        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅 열기") })),
+        new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
+            new FeatureEntry("News", "데일리 관심사·뉴스"),
+            new FeatureEntry("Weather", "날씨 안내", FeatureAvailability.Available, () => {
+                // 1. 한글 지역 입력 받기
+                string inputCity = Microsoft.VisualBasic.Interaction.InputBox(
+                    "조회할 도시 이름을 입력하세요 (예: 서울, 부산, 화성, 인천):",
+                    "지역 선택",
+                    "서울"
+                );
+
+                if (string.IsNullOrWhiteSpace(inputCity)) return;
+                string cityName = inputCity.Trim();
+
+                // 2. 기상청 격자 좌표(nx, ny) 매핑 테이블
+                var coords = cityName switch
+                {
+                    "서울" => (nx: "60", ny: "127"),
+                    "부산" => (nx: "98", ny: "76"),
+                    "인천" => (nx: "55", ny: "124"),
+                    "대구" => (nx: "89", ny: "90"),
+                    "대전" => (nx: "67", ny: "100"),
+                    "광주" => (nx: "58", ny: "74"),
+                    "울산" => (nx: "102", ny: "84"),
+                    "화성" => (nx: "60", ny: "120"),
+                    "제주" => (nx: "52", ny: "38"),
+                    _      => (nx: "60", ny: "127") // 기본값: 서울
+                };
+
+                Task.Run(async () => {
+                    try
+                    {
+                        // 🔑 공공데이터포털에서 발급받은 기상청 API 인증키 입력
+                        string apiKey = "28b8f2d73f39eb43dc00e27b3248263d9549386bf0e2d82018dbf9db1ea4d3a1";
+
+                        string baseDate = DateTime.Now.ToString("yyyyMMdd");
+                        string baseTime = "0500"; // 단기예보 발표 시각 (05:00 기준)
+
+                        string url = $"http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?" +
+                                     $"serviceKey={apiKey}&numOfRows=1000&pageNo=1&dataType=JSON" +
+                                     $"&base_date={baseDate}&base_time={baseTime}&nx={coords.nx}&ny={coords.ny}";
+
+                        using var client = new HttpClient();
+                        string responseString = await client.GetStringAsync(url);
+
+                        using var doc = JsonDocument.Parse(responseString);
+                        var items = doc.RootElement
+                            .GetProperty("response")
+                            .GetProperty("body")
+                            .GetProperty("items")
+                            .GetProperty("item");
+
+                        // 날짜별 기온 및 하늘 상태를 담기 위한 임시 구조체
+                        var dailyData = new Dictionary<string, (double minTemp, double maxTemp, string skyCondition)>();
+
+                        foreach (var item in items.EnumerateArray())
+                        {
+                            string fcstDate = item.GetProperty("fcstDate").GetString() ?? "";
+                            string category = item.GetProperty("category").GetString() ?? "";
+                            string fcstValue = item.GetProperty("fcstValue").GetString() ?? "";
+
+                            if (fcstDate.Length == 8)
+                            {
+                                // 날짜 포맷 변환 (YYYYMMDD -> MM-DD)
+                                string dateKey = $"{fcstDate.Substring(4, 2)}-{fcstDate.Substring(6, 2)}";
+
+                                if (!dailyData.ContainsKey(dateKey))
+                                {
+                                    dailyData[dateKey] = (999, -999, "맑음");
+                                }
+
+                                var current = dailyData[dateKey];
+
+                                if (category == "TMP" && double.TryParse(fcstValue, out double temp))
+                                {
+                                    if (temp < current.minTemp) current.minTemp = temp;
+                                    if (temp > current.maxTemp) current.maxTemp = temp;
+                                }
+                                else if (category == "SKY")
+                                {
+                                    // 기상청 SKY 코드: 1(맑음), 3(구름많음), 4(흐림)
+                                    string sky = fcstValue switch
+                                    {
+                                        "1" => "맑음",
+                                        "3" => "구름많음",
+                                        "4" => "흐림",
+                                        _ => "맑음"
+                                    };
+                                    current.skyCondition = sky;
+                                }
+
+                                dailyData[dateKey] = current;
+                            }
+                        }
+
+                        var weatherList = new List<WeatherModel>();
+                        foreach (var kvp in dailyData)
+                        {
+                            if (weatherList.Count < 3)
+                            {
+                                weatherList.Add(new WeatherModel
+                                {
+                                    Date = kvp.Key,
+                                    Condition = kvp.Value.skyCondition,
+                                    TempRange = $"{kvp.Value.minTemp:F0}°C / {kvp.Value.maxTemp:F0}°C"
+                                });
+                            }
+                        }
+
+                        // UI 스레드에서 창 띄우기
+                        Application.Current.Dispatcher.Invoke(() => {
+                            var mainWindow = Application.Current.MainWindow;
+                            var weatherWindow = new WeatherWindow(cityName, weatherList);
+                            weatherWindow.Owner = mainWindow;
+
+                            if (mainWindow != null)
+                            {
+                                weatherWindow.WindowStartupLocation = WindowStartupLocation.Manual;
+                                weatherWindow.Loaded += (s, e) => {
+                                    weatherWindow.Left = mainWindow.Left + (mainWindow.Width / 2) - (weatherWindow.ActualWidth / 2);
+                                    weatherWindow.Top = mainWindow.Top - weatherWindow.ActualHeight - 5;
+                                };
+                            }
+
+                            weatherWindow.ShowDialog();
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        Application.Current.Dispatcher.Invoke(() => {
+                            MessageBox.Show($"기상청 날씨 정보를 불러오는 데 실패했습니다.\n오류: {ex.Message}", "오류");
+                        });
+                    }
+                });
+            })
+        })),
+        new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
+            new FeatureEntry("Timer", "타이머"), new FeatureEntry("Resources", "리소스 모니터링") }))
+    });
+
+    public static FeatureEntry CharacterInteraction { get; } = new("CharacterInteraction", "캐릭터 상호작용 추가");
+}
