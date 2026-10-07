@@ -29,14 +29,27 @@ public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<Feature
 
 public static class FeatureCatalog
 {
-    public static IReadOnlyList<FeatureGroup> Groups { get; } = Array.AsReadOnly(new[]
+    private static Action? calendarOpen;
+
+    public static IReadOnlyList<FeatureGroup> Groups { get; private set; } = BuildGroups();
+
+    public static void ConfigureCalendar(Action open)
+    {
+        calendarOpen = open ?? throw new ArgumentNullException(nameof(open));
+        Groups = BuildGroups();
+    }
+
+    private static IReadOnlyList<FeatureGroup> BuildGroups() => Array.AsReadOnly(new[]
     {
         new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
             new FeatureEntry("RecordingSummary", "회의록 녹음·요약"),
             new FeatureEntry("WatchTogether", "같이보기"),
             new FeatureEntry("Translation", "실시간 음성 번역") })),
         new FeatureGroup("Schedule", "일정·메모", Array.AsReadOnly(new[] {
-            new FeatureEntry("Calendar", "캘린더"), new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
+            calendarOpen is null
+                ? new FeatureEntry("Calendar", "캘린더")
+                : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
+            new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
             new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew),
             new FeatureEntry("ScheduleAutomation", "일정 등록 자동화") })),
         new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {
@@ -49,7 +62,7 @@ public static class FeatureCatalog
                 // UI 스레드에서 커스텀 입력 창 띄우기
                 Application.Current.Dispatcher.Invoke(() => {
                     var mainWindow = Application.Current.MainWindow;
-                    
+
                     // 1. 커스텀 입력 창 생성 및 표시
                     var inputDialog = new CityInputDialog();
                     inputDialog.Owner = mainWindow;

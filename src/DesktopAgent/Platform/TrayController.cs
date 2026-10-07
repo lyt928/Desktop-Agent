@@ -74,7 +74,12 @@ internal sealed class TrayController : IDisposable
             {
                 var item = new ToolStripMenuItem(feature.Label + " · " + feature.Status)
                     { Name = "Feature_" + feature.Id, Enabled = feature.CanOpen };
-                item.Click += (_, _) => { if (feature.CanOpen) feature.Open!(); };
+                item.Click += (_, _) =>
+                {
+                    if (!feature.CanOpen) return;
+                    menu.Close();
+                    feature.Open!();
+                };
                 category.DropDownItems.Add(item);
             }
             menu.Items.Add(category);

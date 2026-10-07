@@ -11,6 +11,9 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="..\..\weather-api.local.json" Link="weather-api.local.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never"
           Condition="Exists('..\..\weather-api.local.json')" />

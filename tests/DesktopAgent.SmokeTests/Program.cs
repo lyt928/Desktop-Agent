@@ -14,11 +14,43 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--storage-only")
+        {
+            try
+            {
+                LocalProviderTests.RunAsync().GetAwaiter().GetResult();
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                return 1;
+            }
+        }
+
+        if (args.Length == 2 && args[0] is "--storage-seed" or "--storage-verify")
+        {
+            try
+            {
+                LocalProviderTests.RunPersistenceCommandAsync(args[0], args[1]).GetAwaiter().GetResult();
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                return 1;
+            }
+        }
+
+
         if (args.Length == 2 && args[0] == "--storage-crash")
             return StoragePersistenceTests.CrashWriter(args[1]);
         if (args.Length == 2 && args[0] == "--storage-refresh-check")
             return StorageRefreshTests.RestartCheck(args[1]);
-        var application = new App(new DesktopAgent.Features.FileOrganization.StorageController(new DesktopAgent.Features.FileOrganization.StorageSession()));
+        var isolatedDatabase = Path.Combine(Path.GetTempPath(), "DesktopAgent-Merge-Smoke-" + Guid.NewGuid(), "events.db");
+        var application = new App(
+            new DesktopAgent.Features.FileOrganization.StorageController(new DesktopAgent.Features.FileOrganization.StorageSession()),
+            new DesktopAgent.Common.Events.LocalProvider(isolatedDatabase));
         application.InitializeComponent();
         int result = 1;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -30,6 +62,7 @@ internal static class Program
                 WeatherApiSettingsTests.Run();
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;
+                await LocalProviderTests.RunAsync();
                 await CharacterAssetTests.RunAsync();
                 BehaviorTests.Run();
                 await MotionTests.RunAsync();
@@ -111,6 +144,7 @@ internal static class Program
                 }
                 await MenuTests.RunAsync(window);
                 await OrganizerTests.RunAsync();
+                await CalendarMergeTests.RunAsync(window);
                 await StorageTests.RunAsync();
                 await StoragePersistenceTests.RunAsync();
                 await StorageFeedbackTests.RunAsync();
