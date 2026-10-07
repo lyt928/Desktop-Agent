@@ -1,12 +1,14 @@
 using System.Windows;
 using System.Windows.Forms.Integration;
 using DesktopAgent.Platform;
+using DesktopAgent.Features.FileOrganization;
 
 namespace DesktopAgent;
 
 public partial class App : Application
 {
     private TrayController? tray;
+    public StorageController Storage { get; } = new();
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -28,6 +30,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         tray?.Dispose();
+        Storage.Shutdown();
         base.OnExit(e);
     }
 }

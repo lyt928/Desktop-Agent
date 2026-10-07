@@ -31,6 +31,7 @@ public partial class CharacterWindow : Window
     private System.Drawing.Rectangle pressBounds;
     private double fractionalMove;
     private bool menuOpen;
+    private bool storageDragOver;
     public bool IsBehaviorTimerRunning => timer.IsEnabled;
     public bool DoNotDisturb { get; private set; }
     public CompanionMode Mode { get; private set; }
@@ -60,6 +61,24 @@ public partial class CharacterWindow : Window
     {
         Behavior = new Behavior(random);
         InitializeComponent();
+        AllowDrop = true;
+        DragOver += (_, e) =>
+        {
+            storageDragOver = e.Data.GetDataPresent(DataFormats.FileDrop);
+            e.Effects = storageDragOver ? DragDropEffects.Link : DragDropEffects.None;
+            CharacterVisual.Opacity = storageDragOver ? 0.65 : 1;
+            ToolTip = storageDragOver ? "펫 창고에 등록 범위 확인 · 원본 유지" : null;
+            UpdateActivity();
+            e.Handled = true;
+        };
+        DragLeave += (_, _) => EndStorageDrag();
+        Drop += async (_, e) =>
+        {
+            e.Handled = true;
+            EndStorageDrag();
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+                await ((App)Application.Current).Storage.Show().PreviewAsync(paths);
+        };
         SourceInitialized += (_, _) =>
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
         ContentRendered += (_, _) => ReturnToPrimaryScreen();
@@ -124,9 +143,17 @@ public partial class CharacterWindow : Window
         UpdatePose();
     }
 
+    private void EndStorageDrag()
+    {
+        storageDragOver = false;
+        ToolTip = null;
+        UpdateActivity();
+        UpdatePose();
+    }
+
     private void UpdateActivity()
     {
-        Behavior.Suspended = !IsVisible || menuOpen || DoNotDisturb || Mode != CompanionMode.Normal;
+        Behavior.Suspended = !IsVisible || menuOpen || storageDragOver || DoNotDisturb || Mode != CompanionMode.Normal;
         if (Behavior.Suspended) { CancelInteraction(); timer.Stop(); clock.Reset(); }
         else { clock.Restart(); timer.Interval = TimeSpan.FromMilliseconds(100); timer.Start(); }
         if (!IsVisible || menuOpen || DoNotDisturb || Mode != CompanionMode.WatchTogether)
@@ -241,7 +268,7 @@ public partial class CharacterWindow : Window
             CharacterVisual.Opacity = 1;
             return;
         }
-        CharacterVisual.Opacity = Mode == CompanionMode.Focus ? 0.75 : 1;
+        CharacterVisual.Opacity = storageDragOver ? 0.65 : Mode == CompanionMode.Focus ? 0.75 : 1;
         if (animated || !effects) { (Pose.ScaleX, Pose.ScaleY) = (1, 1); return; }
         // Existing rest/click cues and fallback packs retain simple transforms.
         (Pose.ScaleX, Pose.ScaleY) = Behavior.State switch
