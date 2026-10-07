@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
+using DesktopAgent.Views; // CityInputDialog가 있는 네임스페이스 추가
 
 namespace DesktopAgent.Common.Navigation;
 
@@ -44,135 +45,141 @@ public static class FeatureCatalog
         new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
             new FeatureEntry("News", "데일리 관심사·뉴스"),
             new FeatureEntry("Weather", "날씨 안내", FeatureAvailability.Available, () => {
-                // 1. 한글 지역 입력 받기
-                string inputCity = Microsoft.VisualBasic.Interaction.InputBox(
-                    "조회할 도시 이름을 입력하세요 (예: 서울, 부산, 화성, 인천):",
-                    "지역 선택",
-                    "서울"
-                );
+                // UI 스레드에서 커스텀 입력 창 띄우기
+                Application.Current.Dispatcher.Invoke(() => {
+                    var mainWindow = Application.Current.MainWindow;
+                    
+                    // 1. 커스텀 입력 창 생성 및 표시
+                    var inputDialog = new CityInputDialog();
+                    inputDialog.Owner = mainWindow;
 
-                if (string.IsNullOrWhiteSpace(inputCity)) return;
-                string cityName = inputCity.Trim();
+                    bool? result = inputDialog.ShowDialog();
 
-                // 2. 기상청 격자 좌표(nx, ny) 매핑 테이블
-                var coords = cityName switch
-                {
-                    "서울" => (nx: "60", ny: "127"),
-                    "부산" => (nx: "98", ny: "76"),
-                    "인천" => (nx: "55", ny: "124"),
-                    "대구" => (nx: "89", ny: "90"),
-                    "대전" => (nx: "67", ny: "100"),
-                    "광주" => (nx: "58", ny: "74"),
-                    "울산" => (nx: "102", ny: "84"),
-                    "화성" => (nx: "60", ny: "120"),
-                    "제주" => (nx: "52", ny: "38"),
-                    _      => (nx: "60", ny: "127") // 기본값: 서울
-                };
+                    // 취소했거나 빈 값이면 중단
+                    if (result != true || string.IsNullOrWhiteSpace(inputDialog.InputCity))
+                        return;
 
-                Task.Run(async () => {
-                    try
+                    string cityName = inputDialog.InputCity.Trim();
+
+                    // 2. 기상청 격자 좌표(nx, ny) 매핑 테이블
+                    var coords = cityName switch
                     {
-                        // 🔑 공공데이터포털에서 발급받은 기상청 API 인증키 입력
-                        string apiKey = "28b8f2d73f39eb43dc00e27b3248263d9549386bf0e2d82018dbf9db1ea4d3a1";
+                        "서울" => (nx: "60", ny: "127"),
+                        "부산" => (nx: "98", ny: "76"),
+                        "인천" => (nx: "55", ny: "124"),
+                        "대구" => (nx: "89", ny: "90"),
+                        "대전" => (nx: "67", ny: "100"),
+                        "광주" => (nx: "58", ny: "74"),
+                        "울산" => (nx: "102", ny: "84"),
+                        "화성" => (nx: "60", ny: "120"),
+                        "제주" => (nx: "52", ny: "38"),
+                        _      => (nx: "60", ny: "127") // 기본값: 서울
+                    };
 
-                        string baseDate = DateTime.Now.ToString("yyyyMMdd");
-                        string baseTime = "0500"; // 단기예보 발표 시각 (05:00 기준)
-
-                        string url = $"http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?" +
-                                     $"serviceKey={apiKey}&numOfRows=1000&pageNo=1&dataType=JSON" +
-                                     $"&base_date={baseDate}&base_time={baseTime}&nx={coords.nx}&ny={coords.ny}";
-
-                        using var client = new HttpClient();
-                        string responseString = await client.GetStringAsync(url);
-
-                        using var doc = JsonDocument.Parse(responseString);
-                        var items = doc.RootElement
-                            .GetProperty("response")
-                            .GetProperty("body")
-                            .GetProperty("items")
-                            .GetProperty("item");
-
-                        // 날짜별 기온 및 하늘 상태를 담기 위한 임시 구조체
-                        var dailyData = new Dictionary<string, (double minTemp, double maxTemp, string skyCondition)>();
-
-                        foreach (var item in items.EnumerateArray())
+                    Task.Run(async () => {
+                        try
                         {
-                            string fcstDate = item.GetProperty("fcstDate").GetString() ?? "";
-                            string category = item.GetProperty("category").GetString() ?? "";
-                            string fcstValue = item.GetProperty("fcstValue").GetString() ?? "";
+                            // 🔑 공공데이터포털에서 발급받은 기상청 API 인증키 입력
+                            string apiKey = "28b8f2d73f39eb43dc00e27b3248263d9549386bf0e2d82018dbf9db1ea4d3a1";
 
-                            if (fcstDate.Length == 8)
+                            string baseDate = DateTime.Now.ToString("yyyyMMdd");
+                            string baseTime = "0500"; // 단기예보 발표 시각 (05:00 기준)
+
+                            string url = $"http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?" +
+                                         $"serviceKey={apiKey}&numOfRows=1000&pageNo=1&dataType=JSON" +
+                                         $"&base_date={baseDate}&base_time={baseTime}&nx={coords.nx}&ny={coords.ny}";
+
+                            using var client = new HttpClient();
+                            string responseString = await client.GetStringAsync(url);
+
+                            using var doc = JsonDocument.Parse(responseString);
+                            var items = doc.RootElement
+                                .GetProperty("response")
+                                .GetProperty("body")
+                                .GetProperty("items")
+                                .GetProperty("item");
+
+                            // 날짜별 기온 및 하늘 상태를 담기 위한 임시 구조체
+                            var dailyData = new Dictionary<string, (double minTemp, double maxTemp, string skyCondition)>();
+
+                            foreach (var item in items.EnumerateArray())
                             {
-                                // 날짜 포맷 변환 (YYYYMMDD -> MM-DD)
-                                string dateKey = $"{fcstDate.Substring(4, 2)}-{fcstDate.Substring(6, 2)}";
+                                string fcstDate = item.GetProperty("fcstDate").GetString() ?? "";
+                                string category = item.GetProperty("category").GetString() ?? "";
+                                string fcstValue = item.GetProperty("fcstValue").GetString() ?? "";
 
-                                if (!dailyData.ContainsKey(dateKey))
+                                if (fcstDate.Length == 8)
                                 {
-                                    dailyData[dateKey] = (999, -999, "맑음");
-                                }
+                                    // 날짜 포맷 변환 (YYYYMMDD -> MM-DD)
+                                    string dateKey = $"{fcstDate.Substring(4, 2)}-{fcstDate.Substring(6, 2)}";
 
-                                var current = dailyData[dateKey];
-
-                                if (category == "TMP" && double.TryParse(fcstValue, out double temp))
-                                {
-                                    if (temp < current.minTemp) current.minTemp = temp;
-                                    if (temp > current.maxTemp) current.maxTemp = temp;
-                                }
-                                else if (category == "SKY")
-                                {
-                                    // 기상청 SKY 코드: 1(맑음), 3(구름많음), 4(흐림)
-                                    string sky = fcstValue switch
+                                    if (!dailyData.ContainsKey(dateKey))
                                     {
-                                        "1" => "맑음",
-                                        "3" => "구름많음",
-                                        "4" => "흐림",
-                                        _ => "맑음"
+                                        dailyData[dateKey] = (999, -999, "맑음");
+                                    }
+
+                                    var current = dailyData[dateKey];
+
+                                    if (category == "TMP" && double.TryParse(fcstValue, out double temp))
+                                    {
+                                        if (temp < current.minTemp) current.minTemp = temp;
+                                        if (temp > current.maxTemp) current.maxTemp = temp;
+                                    }
+                                    else if (category == "SKY")
+                                    {
+                                        // 기상청 SKY 코드: 1(맑음), 3(구름많음), 4(흐림)
+                                        string sky = fcstValue switch
+                                        {
+                                            "1" => "맑음",
+                                            "3" => "구름많음",
+                                            "4" => "흐림",
+                                            _ => "맑음"
+                                        };
+                                        current.skyCondition = sky;
+                                    }
+
+                                    dailyData[dateKey] = current;
+                                }
+                            }
+
+                            var weatherList = new List<WeatherModel>();
+                            foreach (var kvp in dailyData)
+                            {
+                                if (weatherList.Count < 3)
+                                {
+                                    weatherList.Add(new WeatherModel
+                                    {
+                                        Date = kvp.Key,
+                                        Condition = kvp.Value.skyCondition,
+                                        TempRange = $"{kvp.Value.minTemp:F0}°C / {kvp.Value.maxTemp:F0}°C"
+                                    });
+                                }
+                            }
+
+                            // UI 스레드에서 창 띄우기
+                            Application.Current.Dispatcher.Invoke(() => {
+                                var weatherWindow = new WeatherWindow(cityName, weatherList);
+                                weatherWindow.Owner = mainWindow;
+
+                                if (mainWindow != null)
+                                {
+                                    weatherWindow.WindowStartupLocation = WindowStartupLocation.Manual;
+                                    weatherWindow.Loaded += (s, e) => {
+                                        weatherWindow.Left = mainWindow.Left + (mainWindow.Width / 2) - (weatherWindow.ActualWidth / 2);
+                                        weatherWindow.Top = mainWindow.Top - weatherWindow.ActualHeight - 5;
                                     };
-                                    current.skyCondition = sky;
                                 }
 
-                                dailyData[dateKey] = current;
-                            }
+                                weatherWindow.ShowDialog();
+                            });
                         }
-
-                        var weatherList = new List<WeatherModel>();
-                        foreach (var kvp in dailyData)
+                        catch (Exception ex)
                         {
-                            if (weatherList.Count < 3)
-                            {
-                                weatherList.Add(new WeatherModel
-                                {
-                                    Date = kvp.Key,
-                                    Condition = kvp.Value.skyCondition,
-                                    TempRange = $"{kvp.Value.minTemp:F0}°C / {kvp.Value.maxTemp:F0}°C"
-                                });
-                            }
+                            Application.Current.Dispatcher.Invoke(() => {
+                                MessageBox.Show($"기상청 날씨 정보를 불러오는 데 실패했습니다.\n오류: {ex.Message}", "오류");
+                            });
                         }
-
-                        // UI 스레드에서 창 띄우기
-                        Application.Current.Dispatcher.Invoke(() => {
-                            var mainWindow = Application.Current.MainWindow;
-                            var weatherWindow = new WeatherWindow(cityName, weatherList);
-                            weatherWindow.Owner = mainWindow;
-
-                            if (mainWindow != null)
-                            {
-                                weatherWindow.WindowStartupLocation = WindowStartupLocation.Manual;
-                                weatherWindow.Loaded += (s, e) => {
-                                    weatherWindow.Left = mainWindow.Left + (mainWindow.Width / 2) - (weatherWindow.ActualWidth / 2);
-                                    weatherWindow.Top = mainWindow.Top - weatherWindow.ActualHeight - 5;
-                                };
-                            }
-
-                            weatherWindow.ShowDialog();
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        Application.Current.Dispatcher.Invoke(() => {
-                            MessageBox.Show($"기상청 날씨 정보를 불러오는 데 실패했습니다.\n오류: {ex.Message}", "오류");
-                        });
-                    }
+                    });
                 });
             })
         })),
