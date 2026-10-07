@@ -3,4 +3,5 @@
 **/bin/
 **/obj/
 /.vs/
+# Weather API credentials; weather-api.example.json remains versioned
 weather-api.local.json
