@@ -30,8 +30,8 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 | [T09](docs/tasks/T09.md) | 펫 창고 갱신과 연결 관리 | 임연택 | REVIEW | T07; T08 연출은 선택 연결 |
 | [T13](docs/tasks/T13.md) | 녹음·전사·요약 | 임연택 | READY | 로컬 녹음: T05; 실제 AI 처리: T11·T12; 메뉴 통합: T22 |
 | [T29](docs/tasks/T29.md) | 캐릭터 상호작용 추가 | 임연택 | READY | T05·T21 |
-| [T17](docs/tasks/T17.md) | Todo 목록 | 조정현진 | READY | T05; 메뉴 통합: T22 |
-| [T30](docs/tasks/T30.md) | 스티커 메모 | 조정현진 | READY | T05; 메뉴 통합 T22 |
+| [T17](docs/tasks/T17.md) | Todo 목록 | 조정현진 | DOING | T05; 메뉴 통합: T22 |
+| [T30](docs/tasks/T30.md) | 스티커 메모 | 조정현진 | DOING | T05; 메뉴 통합 T22 |
 | [T23](docs/tasks/T23.md) | 캘린더 기반·일정 저장 | 미배정 · 일정 기반 담당 | READY | T05; 메뉴 통합 T22 |
 | [T24](docs/tasks/T24.md) | 일정 등록 자동화 | 이지현 | TODO | 일정 데이터 계약; 실제 저장 통합 T23 |
 | [T28](docs/tasks/T28.md) | 같이보기 기능 확장 | 이재완 | TODO | 입력·세션 계약 합의; 외부/모델 처리 시 T11·T12; 기존 T05 보존 |

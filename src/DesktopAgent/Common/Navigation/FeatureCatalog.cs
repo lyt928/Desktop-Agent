@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using DesktopAgent.Features;
+using DesktopAgent.Features.StickyNotes;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -34,8 +36,8 @@ public static class FeatureCatalog
             new FeatureEntry("WatchTogether", "같이보기"),
             new FeatureEntry("Translation", "실시간 음성 번역") })),
         new FeatureGroup("Schedule", "일정·메모", Array.AsReadOnly(new[] {
-            new FeatureEntry("Calendar", "캘린더"), new FeatureEntry("Todos", "Todo list"),
-            new FeatureEntry("StickyNotes", "스티커 메모"),
+            new FeatureEntry("Calendar", "캘린더"), new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
+            new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew),
             new FeatureEntry("ScheduleAutomation", "일정 등록 자동화") })),
         new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {
             new FeatureEntry("StorageOpen", "창고 열기 · 파일/폴더 추가", FeatureAvailability.Available,
