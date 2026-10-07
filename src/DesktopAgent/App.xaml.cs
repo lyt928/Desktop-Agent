@@ -17,6 +17,7 @@ public partial class App : Application
         // WPF owns the dispatcher, so explicitly bridge it before creating the tray.
         WindowsFormsHost.EnableWindowsFormsInterop();
         var character = new CharacterWindow();
+        character.ConnectStorageFeedback(Storage.Feedback);
         MainWindow = character;
         tray = new TrayController(character, Shutdown);
         character.MouseRightButtonUp += (_, args) =>

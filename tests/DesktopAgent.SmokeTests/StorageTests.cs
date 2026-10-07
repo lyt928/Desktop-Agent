@@ -101,7 +101,7 @@ internal static class StorageTests
             await window.PreviewAsync(new[] { root });
             Check(session.Items.Count == 0 && window.Pending is not null, "UI requires scope confirmation before session registration");
             Check(((Button)window.FindName("AcceptScan")).IsEnabled, "complete preview enables registration");
-            window.AcceptPending();
+            await window.AcceptPendingAsync();
             window.Browse(a);
             Check(window.VisibleItems.Any(x => x.Path == pdf) && window.VisibleItems.All(x => Path.GetDirectoryName(x.Path) == a), "folder drill-down preserves structure");
             window.SelectItem(pdf);

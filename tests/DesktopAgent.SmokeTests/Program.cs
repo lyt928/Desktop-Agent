@@ -12,8 +12,10 @@ using Forms = System.Windows.Forms;
 internal static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--storage-crash")
+            return StoragePersistenceTests.CrashWriter(args[1]);
         var application = new App();
         application.InitializeComponent();
         int result = 1;
@@ -106,6 +108,8 @@ internal static class Program
                 }
                 await MenuTests.RunAsync(window);
                 await StorageTests.RunAsync();
+                await StoragePersistenceTests.RunAsync();
+                await StorageFeedbackTests.RunAsync();
                 result = 0;
             }
             catch (Exception ex)

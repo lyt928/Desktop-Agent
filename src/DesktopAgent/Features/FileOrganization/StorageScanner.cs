@@ -102,13 +102,3 @@ public sealed class StorageScanner
         _ => ex.Message
     };
 }
-public sealed class StorageSession
-{
-    private readonly Dictionary<string, StorageItem> items = new(StringComparer.OrdinalIgnoreCase);
-    public IReadOnlyList<StorageItem> Items => items.Values.OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToArray();
-    public void Add(ScanResult result)
-    {
-        if (result.Cancelled || result.Limited) throw new InvalidOperationException("취소/제한된 조회는 등록하지 않습니다. 더 작은 범위를 선택하세요.");
-        foreach (var item in result.Items.Where(x => x.Accessible)) items[item.Path] = item;
-    }
-}
