@@ -34,15 +34,20 @@ public partial class CharacterWindow : Window
     public bool IsBehaviorTimerRunning => timer.IsEnabled;
     public bool DoNotDisturb { get; private set; }
     public CompanionMode Mode { get; private set; }
+    public bool IsNotificationSuppressed => DoNotDisturb || Mode == CompanionMode.Focus;
     public bool IsDotBubbleVisible => DotBubble.Visibility == Visibility.Visible;
     private bool bubblePending;
+
+    public event EventHandler? NotificationSuppressionChanged;
 
     public void SetMode(CompanionMode mode)
     {
         if (Mode == mode) return;
+        bool wasSuppressed = IsNotificationSuppressed;
         Mode = mode;
         bubblePending = mode == CompanionMode.WatchTogether;
         UpdateActivity();
+        RaiseNotificationSuppressionChanged(wasSuppressed);
     }
 
     public void ToggleMode(CompanionMode mode) =>
@@ -50,8 +55,16 @@ public partial class CharacterWindow : Window
 
     public void ToggleDoNotDisturb()
     {
+        bool wasSuppressed = IsNotificationSuppressed;
         DoNotDisturb = !DoNotDisturb;
         UpdateActivity();
+        RaiseNotificationSuppressionChanged(wasSuppressed);
+    }
+
+    private void RaiseNotificationSuppressionChanged(bool wasSuppressed)
+    {
+        if (wasSuppressed != IsNotificationSuppressed)
+            NotificationSuppressionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public CharacterWindow() : this(Random.Shared.NextDouble) { }
