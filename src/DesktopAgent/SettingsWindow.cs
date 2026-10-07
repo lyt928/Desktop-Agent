@@ -57,6 +57,12 @@ public sealed class SettingsWindow : Window
         list.Children.Add(new TextBlock { Text = "캐릭터", FontSize = 17, FontWeight = FontWeights.Bold,
             Margin = new Thickness(0, 14, 0, 8) });
         AddFeature(FeatureCatalog.CharacterInteraction);
+        var storageEffects = new CheckBox { Name = "StorageEffects", Content = "펫 창고 반응 표시 (이번 실행)",
+            IsChecked = character.StorageEffectsEnabled, Margin = new Thickness(0, 8, 0, 8) };
+        RegisterName("StorageEffects", storageEffects);
+        storageEffects.Checked += (_, _) => character.SetStorageEffectsEnabled(true);
+        storageEffects.Unchecked += (_, _) => character.SetStorageEffectsEnabled(false);
+        list.Children.Add(storageEffects);
         list.Children.Add(Note("작업 속도 · 개별 배회/연출 설정 · 준비 중\n메뉴 표시 방식은 원형·세로 메뉴의 전환 버튼에서 변경합니다.\n숨김은 작업 취소나 앱 종료와 다릅니다."));
         void AddFeature(FeatureEntry feature)
         {

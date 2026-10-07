@@ -8,12 +8,21 @@ using DesktopAgent.Common.Notifications;
 using DesktopAgent.Features.Calendar;
 using DesktopAgent.Features.Notifications;
 using DesktopAgent.Platform;
+using DesktopAgent.Features.FileOrganization;
 
 namespace DesktopAgent;
 
 public partial class App : Application
 {
     private TrayController? tray;
+    public StorageController Storage { get; }
+    public LocalProvider WorkItems { get; }
+    public App() : this(new StorageController()) { }
+    public App(StorageController storage, LocalProvider? workItems = null)
+    {
+        Storage = storage;
+        WorkItems = workItems ?? new LocalProvider();
+    }
     private LocalProvider? workItems;
     private CalendarWindow? calendar;
     private CharacterWindow? character;
@@ -28,7 +37,8 @@ public partial class App : Application
         var mainCharacter = new CharacterWindow();
         character = mainCharacter;
         MainWindow = mainCharacter;
-        var localWorkItems = new LocalProvider();
+        mainCharacter.ConnectStorageFeedback(Storage.Feedback);
+        var localWorkItems = WorkItems;
         workItems = localWorkItems;
         FeatureCatalog.ConfigureCalendar(() => OpenCalendar(mainCharacter));
         tray = new TrayController(mainCharacter, Shutdown);
@@ -63,6 +73,7 @@ public partial class App : Application
         }
         finally
         {
+            Storage.Shutdown();
             base.OnExit(e);
         }
     }

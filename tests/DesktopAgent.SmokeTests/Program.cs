@@ -42,7 +42,15 @@ internal static class Program
             }
         }
 
-        var application = new App();
+
+        if (args.Length == 2 && args[0] == "--storage-crash")
+            return StoragePersistenceTests.CrashWriter(args[1]);
+        if (args.Length == 2 && args[0] == "--storage-refresh-check")
+            return StorageRefreshTests.RestartCheck(args[1]);
+        var isolatedDatabase = Path.Combine(Path.GetTempPath(), "DesktopAgent-Merge-Smoke-" + Guid.NewGuid(), "events.db");
+        var application = new App(
+            new DesktopAgent.Features.FileOrganization.StorageController(new DesktopAgent.Features.FileOrganization.StorageSession()),
+            new DesktopAgent.Common.Events.LocalProvider(isolatedDatabase));
         application.InitializeComponent();
         int result = 1;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -51,6 +59,7 @@ internal static class Program
             timer.Stop();
             try
             {
+                WeatherApiSettingsTests.Run();
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;
                 await LocalProviderTests.RunAsync();
@@ -134,6 +143,12 @@ internal static class Program
                     Forms.Application.RemoveMessageFilter(filter);
                 }
                 await MenuTests.RunAsync(window);
+                await OrganizerTests.RunAsync();
+                await CalendarMergeTests.RunAsync(window);
+                await StorageTests.RunAsync();
+                await StoragePersistenceTests.RunAsync();
+                await StorageFeedbackTests.RunAsync();
+                await StorageRefreshTests.RunAsync();
                 result = 0;
             }
             catch (Exception ex)
