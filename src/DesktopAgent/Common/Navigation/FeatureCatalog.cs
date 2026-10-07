@@ -80,13 +80,13 @@ public static class FeatureCatalog
                         try
                         {
                             // 🔑 공공데이터포털에서 발급받은 기상청 API 인증키 입력
-                            string apiKey = "28b8f2d73f39eb43dc00e27b3248263d9549386bf0e2d82018dbf9db1ea4d3a1";
+                            string apiKey = DesktopAgent.Features.Weather.WeatherApiSettings.Read();
 
                             string baseDate = DateTime.Now.ToString("yyyyMMdd");
                             string baseTime = "0500"; // 단기예보 발표 시각 (05:00 기준)
 
-                            string url = $"http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?" +
-                                         $"serviceKey={apiKey}&numOfRows=1000&pageNo=1&dataType=JSON" +
+                            string url = $"https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?" +
+                                         $"serviceKey={Uri.EscapeDataString(apiKey)}&numOfRows=1000&pageNo=1&dataType=JSON" +
                                          $"&base_date={baseDate}&base_time={baseTime}&nx={coords.nx}&ny={coords.ny}";
 
                             using var client = new HttpClient();
@@ -176,7 +176,7 @@ public static class FeatureCatalog
                         catch (Exception ex)
                         {
                             Application.Current.Dispatcher.Invoke(() => {
-                                MessageBox.Show($"기상청 날씨 정보를 불러오는 데 실패했습니다.\n오류: {ex.Message}", "오류");
+                                MessageBox.Show(ex is DesktopAgent.Features.Weather.WeatherConfigurationException ? ex.Message : "기상청 날씨 정보를 불러오는 데 실패했습니다. 네트워크 또는 API 설정을 확인하세요.", "오류");
                             });
                         }
                     });

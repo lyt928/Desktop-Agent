@@ -23,6 +23,7 @@ internal static class Program
             timer.Stop();
             try
             {
+                WeatherApiSettingsTests.Run();
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;
                 await CharacterAssetTests.RunAsync();
