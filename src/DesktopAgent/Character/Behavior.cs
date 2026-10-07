@@ -44,6 +44,11 @@ public sealed class Behavior
         else if (State == BehaviorState.Pressed) Enter(BehaviorState.Reacting, 0.65);
     }
     public void Cancel() => Enter(BehaviorState.Idle, 2);
+    public void React()
+    {
+        if (State is not (BehaviorState.Pressed or BehaviorState.Dragging or BehaviorState.Landing))
+            Enter(BehaviorState.Reacting, 0.65);
+    }
     public void Boundary() { Direction = -Direction; Enter(BehaviorState.Idle, 2); }
     private void Enter(BehaviorState state, double duration) { State = state; remaining = duration; }
 }

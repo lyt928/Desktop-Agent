@@ -165,7 +165,7 @@ internal static class MenuTests
             var category = (Forms.ToolStripMenuItem)trayMenu.Items["Category_" + group.Id]!;
             Check(category.Text == group.Label && category.DropDownItems.Count == group.Entries.Count, "tray category: " + group.Id);
             foreach (var feature in group.Entries)
-                Check(!category.DropDownItems["Feature_" + feature.Id]!.Enabled, "tray blocks planned feature: " + feature.Id);
+                Check(category.DropDownItems["Feature_" + feature.Id]!.Enabled == feature.CanOpen, "tray availability: " + feature.Id);
         }
         var showMenu = tray.GetType().GetMethod("ShowMenu")!;
         var oldCursor = Forms.Cursor.Position;
@@ -197,6 +197,21 @@ internal static class MenuTests
             repeatLinear.Close();
         }
         finally { Forms.Cursor.Position = oldCursor; }
+
+        var storageRadial = new RadialMenuWindow(character, () => { }, () => { }, center);
+        storageRadial.Open(); await Task.Delay(50);
+        Click(storageRadial, "Category_Files"); Click(storageRadial, "Feature_StorageOpen");
+        var storage = System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<DesktopAgent.Features.FileOrganization.StorageWindow>(Application.Current.Windows));
+        Check(!storageRadial.IsVisible && storage.IsVisible, "radial dispatches storage and closes menu");
+        storage.Hide();
+        var storageLinear = new LinearMenuWindow(character, () => { }, () => { }, center);
+        storageLinear.Open(); await Task.Delay(50);
+        Click(storageLinear, "Category_Files"); Click(storageLinear, "Feature_StorageOpen");
+        Check(!storageLinear.IsVisible && storage.IsVisible, "linear reopens same storage window");
+        storage.Hide();
+        ((Forms.ToolStripMenuItem)trayMenu.Items["Category_Files"]!).DropDownItems["Feature_StorageOpen"]!.PerformClick();
+        Check(storage.IsVisible, "tray dispatches storage");
+        storage.Hide();
     }
 
     private static async Task CheckFeatures(Window window, CharacterWindow character)
@@ -209,7 +224,8 @@ internal static class MenuTests
             foreach (var feature in group.Entries)
             {
                 var button = (Button)window.FindName("Feature_" + feature.Id);
-                Check(button.IsVisible && !button.IsEnabled, "planned feature is visible and disabled: " + feature.Id);
+                Check(button.IsVisible && button.IsEnabled == feature.CanOpen, "feature availability: " + feature.Id);
+                if (feature.CanOpen) continue;
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(window.IsVisible && character.Mode == mode, "planned entry does not dispatch or change mode");
             }

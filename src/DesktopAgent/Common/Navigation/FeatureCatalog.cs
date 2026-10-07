@@ -34,10 +34,9 @@ public static class FeatureCatalog
             new FeatureEntry("Calendar", "캘린더"), new FeatureEntry("Todos", "Todo list"),
             new FeatureEntry("StickyNotes", "스티커 메모"),
             new FeatureEntry("ScheduleAutomation", "일정 등록 자동화") })),
-        new FeatureGroup("Files", "폴더 정리", Array.AsReadOnly(new[] {
-            new FeatureEntry("FilePreview", "정리 미리보기"),
-            new FeatureEntry("FileHistory", "실행 기록·복구"),
-            new FeatureEntry("FileRules", "반복 정리") })),
+        new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {
+            new FeatureEntry("StorageOpen", "창고 열기 · 파일/폴더 추가", FeatureAvailability.Available,
+                () => ((App)System.Windows.Application.Current).Storage.Show()) })),
         new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅 열기") })),
         new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
             new FeatureEntry("News", "데일리 관심사·뉴스"), new FeatureEntry("Weather", "날씨 안내") })),
