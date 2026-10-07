@@ -3,3 +3,4 @@
 **/bin/
 **/obj/
 /.vs/
+weather-api.local.json
