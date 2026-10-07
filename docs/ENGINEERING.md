@@ -11,7 +11,8 @@ T01(2026-09-14): `DesktopAgent.slnx`, 앱 `src/DesktopAgent`, 실행 검사 `tes
 
 - 재현: 루트에서 `./scripts/dev.ps1 build`, `./scripts/dev.ps1 run`, `./scripts/dev.ps1 test`. 설치와 수동 검토는 [README](../README.md).
 - 실제 명령: `dotnet restore DesktopAgent.slnx --configfile NuGet.Config` → `dotnet build DesktopAgent.slnx -c Release --no-restore` → 검사 EXE. 로컬 SDK의 dotnet 경로를 사용했다. EXE 실행에는 해당 SDK 경로의 DOTNET_ROOT가 필요하며 스크립트가 설정한다.
-- 외부 NuGet 패키지 없음. SDK 다운로드만 네트워크 필요, 현재 restore는 원본 없는 NuGet.Config로 성공. 실행 코드에는 네트워크 의존성 없음.
+- SQLite 저장소 도입(2026-10-06): `Microsoft.Data.Sqlite` 10.0.12를 앱 패키지로 고정하고 `NuGet.Config`에 공식 nuget.org v3 소스를 등록했다. 런타임 DB는 `%LOCALAPPDATA%/DesktopAgent/desktop-agent.db`에 저장하며, `LocalProvider`는 SQLite 동기 I/O를 thread pool에서 실행해 WPF UI를 막지 않도록 한다. 이후 실행 경로의 외부 네트워크 연결은 추가하지 않았다.
+- SDK 설치/패키지 restore에는 네트워크가 필요하다. Release build는 저장소의 `.tools/dotnet` SDK를 사용한다.
 - Release 빌드: 오류 0, 경고 0. WPF가 DPI 매니페스트를 소유하고 WinForms는 트레이에만 사용하므로 WFO0003만 사유를 명시하여 제외했다.
 - 실제 실행 검사: Windows 10.0.26200 x64, 단일 화면 1920×1080 / 작업 영역 1920×1032, DPI 96, WPF scale=1. 창 가시성·layered/noactivate/toolwindow 속성·전역 입력 비활성화 없음·시작 시 foreground 미탈취·캐릭터 입력 도형·투명 여백 alpha=0/캐릭터 alpha=255·숨김/복원·Shutdown 반환 통과.
 - UI 도구 `sky.list_windows()`에서 해당 도구 창이 조회되지 않았다. 실제 클릭 통과·트레이 클릭 종료·Esc/바깥 클릭·사용자 시각 검토는 미검증. 자동 검사는 OS의 실제 마우스 전달을 증명하지 않는다.
@@ -31,6 +32,9 @@ T01(2026-09-14): `DesktopAgent.slnx`, 앱 `src/DesktopAgent`, 실행 검사 `tes
 - 클릭 가능한 영역과 외형 크기는 별도로 조정한다. v2 이미지는 실제 측정값이 아니다.
 - UI 테스트 권한·도구가 없으면 빌드 통과까지만 보고하고, 짧은 사용자 확인 절차를 남긴다.
 - 움직임·표정은 합성 화면 전체를 띄워 흉내 내지 않는다. 임시 에셋은 임시임을 표시한다.
+
+## 펫 창고 검증 경계 (D25, 2026-10-07)
+원본 유지형 T06~T09는 파일 이동/복구 엔진을 구현하지 않는다. 앱 전용 로컬 저장소만 쓰며 원본 경로·파일명·내용·주변 파일 목록의 전후 동일성을 격리 자료로 검증한다. 폴더 재귀 조회는 링크/정션을 따라가지 않고 부분 실패·취소 범위를 표시한다. 등록 중복/복수 분류·해제 유지·재시작·명시적 재연결을 검증한다. 아래 실제 파일 실행 안전성은 향후 별도 승인된 원본 변경 기능용이며 펫 창고의 이동 기능 구현을 요구하지 않는다.
 
 ## 파일 안전성
 기본 테스트는 테스트가 생성한 격리 폴더 안에서만 수행한다. 바탕화면·다운로드·사용자 자료를 시험 대상으로 쓰지 않는다.

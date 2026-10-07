@@ -31,18 +31,24 @@ public partial class CharacterWindow : Window
     private System.Drawing.Rectangle pressBounds;
     private double fractionalMove;
     private bool menuOpen;
+    private bool storageDragOver;
     public bool IsBehaviorTimerRunning => timer.IsEnabled;
     public bool DoNotDisturb { get; private set; }
     public CompanionMode Mode { get; private set; }
+    public bool IsNotificationSuppressed => DoNotDisturb || Mode == CompanionMode.Focus;
     public bool IsDotBubbleVisible => DotBubble.Visibility == Visibility.Visible;
     private bool bubblePending;
+
+    public event EventHandler? NotificationSuppressionChanged;
 
     public void SetMode(CompanionMode mode)
     {
         if (Mode == mode) return;
+        bool wasSuppressed = IsNotificationSuppressed;
         Mode = mode;
         bubblePending = mode == CompanionMode.WatchTogether;
         UpdateActivity();
+        RaiseNotificationSuppressionChanged(wasSuppressed);
     }
 
     public void ToggleMode(CompanionMode mode) =>
@@ -50,8 +56,16 @@ public partial class CharacterWindow : Window
 
     public void ToggleDoNotDisturb()
     {
+        bool wasSuppressed = IsNotificationSuppressed;
         DoNotDisturb = !DoNotDisturb;
         UpdateActivity();
+        RaiseNotificationSuppressionChanged(wasSuppressed);
+    }
+
+    private void RaiseNotificationSuppressionChanged(bool wasSuppressed)
+    {
+        if (wasSuppressed != IsNotificationSuppressed)
+            NotificationSuppressionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public CharacterWindow() : this(Random.Shared.NextDouble) { }
@@ -60,6 +74,24 @@ public partial class CharacterWindow : Window
     {
         Behavior = new Behavior(random);
         InitializeComponent();
+        AllowDrop = true;
+        DragOver += (_, e) =>
+        {
+            storageDragOver = e.Data.GetDataPresent(DataFormats.FileDrop);
+            e.Effects = storageDragOver ? DragDropEffects.Link : DragDropEffects.None;
+            CharacterVisual.Opacity = storageDragOver ? 0.65 : 1;
+            ToolTip = storageDragOver ? "펫 창고에 등록 범위 확인 · 원본 유지" : null;
+            UpdateActivity();
+            e.Handled = true;
+        };
+        DragLeave += (_, _) => EndStorageDrag();
+        Drop += async (_, e) =>
+        {
+            e.Handled = true;
+            EndStorageDrag();
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+                await ((App)Application.Current).Storage.Show().PreviewAsync(paths);
+        };
         SourceInitialized += (_, _) =>
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
         ContentRendered += (_, _) => ReturnToPrimaryScreen();
@@ -74,7 +106,7 @@ public partial class CharacterWindow : Window
         };
         bubbleTimer.Tick += (_, _) => HideBubble();
         IsVisibleChanged += (_, _) => UpdateActivity();
-        Closed += (_, _) => { timer.Stop(); motionTimer.Stop(); motionClock.Reset(); HideBubble(); };
+        Closed += (_, _) => { DisconnectStorageFeedback(); timer.Stop(); motionTimer.Stop(); motionClock.Reset(); HideBubble(); };
         MouseLeftButtonDown += OnPress;
         MouseMove += OnMove;
         MouseLeftButtonUp += OnRelease;
@@ -124,17 +156,26 @@ public partial class CharacterWindow : Window
         UpdatePose();
     }
 
+    private void EndStorageDrag()
+    {
+        storageDragOver = false;
+        ToolTip = null;
+        UpdateActivity();
+        UpdatePose();
+    }
+
     private void UpdateActivity()
     {
-        Behavior.Suspended = !IsVisible || menuOpen || DoNotDisturb || Mode != CompanionMode.Normal;
+        if (!CanShowStorageReaction) ClearStorageReaction();
+        Behavior.Suspended = !IsVisible || menuOpen || storageDragOver || DoNotDisturb || Mode != CompanionMode.Normal;
         if (Behavior.Suspended) { CancelInteraction(); timer.Stop(); clock.Reset(); }
         else { clock.Restart(); timer.Interval = TimeSpan.FromMilliseconds(100); timer.Start(); }
-        if (!IsVisible || menuOpen || DoNotDisturb || Mode != CompanionMode.WatchTogether)
+        if (!storageBubble && (!IsVisible || menuOpen || DoNotDisturb || Mode != CompanionMode.WatchTogether))
         {
             HideBubble();
             if (DoNotDisturb || Mode != CompanionMode.WatchTogether) bubblePending = false;
         }
-        else if (bubblePending)
+        else if (!storageBubble && bubblePending)
         {
             bubblePending = false;
             DotBubble.Visibility = Visibility.Visible;
@@ -147,6 +188,10 @@ public partial class CharacterWindow : Window
     {
         bubbleTimer.Stop();
         DotBubble.Visibility = Visibility.Collapsed;
+        storageBubble = false;
+        StorageCue.Visibility = Visibility.Collapsed;
+        BubbleDots.Visibility = Visibility.Visible;
+        if (!storageDragOver) ToolTip = null;
     }
 
     private void Tick()
@@ -171,6 +216,7 @@ public partial class CharacterWindow : Window
     private void OnPress(object sender, MouseButtonEventArgs e)
     {
         if (menuOpen) return;
+        storageReactionActive = false; // Pointer interaction owns subsequent poses.
         pressPoint = Forms.Cursor.Position;
         pressBounds = NativeWindow.Bounds(new WindowInteropHelper(this).Handle);
         Behavior.Press();
@@ -241,7 +287,7 @@ public partial class CharacterWindow : Window
             CharacterVisual.Opacity = 1;
             return;
         }
-        CharacterVisual.Opacity = Mode == CompanionMode.Focus ? 0.75 : 1;
+        CharacterVisual.Opacity = storageDragOver ? 0.65 : Mode == CompanionMode.Focus ? 0.75 : 1;
         if (animated || !effects) { (Pose.ScaleX, Pose.ScaleY) = (1, 1); return; }
         // Existing rest/click cues and fallback packs retain simple transforms.
         (Pose.ScaleX, Pose.ScaleY) = Behavior.State switch
