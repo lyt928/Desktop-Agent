@@ -14,7 +14,7 @@ namespace DesktopAgent.Common.Events;
 /// SQLite-backed provider for shared event, todo, and memo records.
 /// Synchronous SQLite work is moved to the thread pool so callers can await it from WPF.
 /// </summary>
-public sealed class LocalProvider : IWorkItemProvider
+public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
 {
     private const int CurrentSchemaVersion = 2;
     private readonly string connectionString;

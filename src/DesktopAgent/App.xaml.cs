@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using Microsoft.Win32;
 using System.Windows.Forms.Integration;
@@ -27,13 +28,16 @@ public partial class App : Application
         var mainCharacter = new CharacterWindow();
         character = mainCharacter;
         MainWindow = mainCharacter;
-        workItems = new LocalProvider();
+        var localWorkItems = new LocalProvider();
+        workItems = localWorkItems;
         FeatureCatalog.ConfigureCalendar(() => OpenCalendar(mainCharacter));
         tray = new TrayController(mainCharacter, Shutdown);
-        notifications = new LocalNotificationService(
-            workItems,
+        var localNotifications = new LocalNotificationService(
+            localWorkItems,
+            localWorkItems,
             new CharacterNotificationPresenter(mainCharacter),
             () => mainCharacter.IsNotificationSuppressed);
+        notifications = localNotifications;
         mainCharacter.NotificationSuppressionChanged += OnNotificationSuppressionChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         mainCharacter.MouseRightButtonUp += (_, args) =>
@@ -42,7 +46,7 @@ public partial class App : Application
             args.Handled = true;
         };
         mainCharacter.Show();
-        notifications.Start();
+        localNotifications.Start();
     }
 
     protected override async void OnExit(ExitEventArgs e)
@@ -52,9 +56,15 @@ public partial class App : Application
             character.NotificationSuppressionChanged -= OnNotificationSuppressionChanged;
         calendar?.Close();
         tray?.Dispose();
-        if (notifications is not null)
-            await notifications.DisposeAsync();
-        base.OnExit(e);
+        try
+        {
+            if (notifications is not null)
+                await notifications.DisposeAsync();
+        }
+        finally
+        {
+            base.OnExit(e);
+        }
     }
 
     private void OnNotificationSuppressionChanged(object? sender, EventArgs e)

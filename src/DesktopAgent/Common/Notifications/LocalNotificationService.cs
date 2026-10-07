@@ -15,7 +15,8 @@ namespace DesktopAgent.Common.Notifications;
 public sealed class LocalNotificationService : IAsyncDisposable
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(30);
-    private readonly LocalProvider provider;
+    private readonly IWorkItemProvider workItems;
+    private readonly INotificationLogStore notificationLog;
     private readonly NotificationDecisionService decisionService;
     private readonly INotificationPresenter presenter;
     private readonly Func<bool> notificationsSuppressed;
@@ -27,12 +28,14 @@ public sealed class LocalNotificationService : IAsyncDisposable
     private bool morningBriefingPending = true;
 
     public LocalNotificationService(
-        LocalProvider provider,
+        IWorkItemProvider workItems,
+        INotificationLogStore notificationLog,
         INotificationPresenter presenter,
         Func<bool> notificationsSuppressed,
         TimeZoneInfo? timeZone = null)
     {
-        this.provider = provider ?? throw new ArgumentNullException(nameof(provider));
+        this.workItems = workItems ?? throw new ArgumentNullException(nameof(workItems));
+        this.notificationLog = notificationLog ?? throw new ArgumentNullException(nameof(notificationLog));
         this.presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         this.notificationsSuppressed = notificationsSuppressed ?? throw new ArgumentNullException(nameof(notificationsSuppressed));
         decisionService = new NotificationDecisionService(timeZone);
@@ -148,7 +151,7 @@ public sealed class LocalNotificationService : IAsyncDisposable
                 return;
 
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            IReadOnlyList<WorkItem> items = await provider.ListAsync(null, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<WorkItem> items = await workItems.ListAsync(null, cancellationToken).ConfigureAwait(false);
             IReadOnlyList<NotificationCandidate> candidates = decisionService.Evaluate(
                 items,
                 now,
@@ -158,7 +161,7 @@ public sealed class LocalNotificationService : IAsyncDisposable
             if (candidates.Count == 0 || notificationsSuppressed())
                 return;
 
-            IReadOnlyList<NotificationKey> recorded = await provider.RecordNotificationsAsync(
+            IReadOnlyList<NotificationKey> recorded = await notificationLog.RecordNotificationsAsync(
                 candidates.Select(candidate => candidate.Key),
                 cancellationToken).ConfigureAwait(false);
             if (recorded.Count == 0)
@@ -166,7 +169,7 @@ public sealed class LocalNotificationService : IAsyncDisposable
 
             var newlyRecorded = new HashSet<NotificationKey>(recorded);
             NotificationCandidate[] itemsToPresent = candidates
-                .Where(candidate => newlyRecorded.Contains(candidate.Key.Normalize()))
+                .Where(candidate => candidate.ShouldDisplay && newlyRecorded.Contains(candidate.Key.Normalize()))
                 .ToArray();
             if (itemsToPresent.Length == 0)
                 return;

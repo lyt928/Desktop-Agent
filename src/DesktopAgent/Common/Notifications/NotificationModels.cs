@@ -31,11 +31,20 @@ public sealed record NotificationKey(
 public sealed record NotificationCandidate(
     NotificationKey Key,
     string Title,
-    string Details);
+    string Details,
+    bool ShouldDisplay = true);
 
 public sealed record NotificationBatch(
     DateTimeOffset CreatedAtUtc,
     IReadOnlyList<NotificationCandidate> Items);
+
+/// <summary>Storage boundary for persistent alarm deduplication keys.</summary>
+public interface INotificationLogStore
+{
+    Task<IReadOnlyList<NotificationKey>> RecordNotificationsAsync(
+        IEnumerable<NotificationKey> keys,
+        CancellationToken cancellationToken = default);
+}
 
 /// <summary>UI boundary for displaying an already-decided local notification batch.</summary>
 public interface INotificationPresenter

@@ -88,13 +88,11 @@ public sealed class NotificationDecisionService
             .Select(FormatBriefingLine)
             .ToArray();
 
-        if (lines.Length == 0)
-            return null;
-
         return new NotificationCandidate(
             new NotificationKey(DailyBriefingItemId, NotificationKind.MorningBriefing, dayStartUtc),
             "오늘 일정",
-            string.Join(Environment.NewLine, lines));
+            string.Join(Environment.NewLine, lines),
+            ShouldDisplay: lines.Length > 0);
     }
 
     private bool IsIncludedInBriefing(
