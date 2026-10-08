@@ -41,5 +41,23 @@
                        Foreground="#526E7F" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
         </Border>
+        <Popup x:Name="NotificationBubble" PlacementTarget="{Binding ElementName=CharacterVisual}"
+               Placement="Top" VerticalOffset="-6" AllowsTransparency="True" StaysOpen="True"
+               Focusable="False" IsHitTestVisible="False">
+            <Border Background="#F4FAFD" BorderBrush="#839EAE" BorderThickness="1" CornerRadius="6"
+                    Padding="12,9" MaxWidth="270">
+                <TextBlock x:Name="NotificationText" Foreground="#2B3643" FontFamily="Malgun Gothic"
+                           FontSize="14" TextWrapping="Wrap"/>
+            </Border>
+        </Popup>
+        <Popup x:Name="TimerBadge" PlacementTarget="{Binding ElementName=CharacterVisual}"
+               Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" StaysOpen="True"
+               Focusable="False" IsHitTestVisible="False">
+            <Border Background="#EAF4FAFD" BorderBrush="#839EAE" BorderThickness="1"
+                    CornerRadius="4" Padding="5,2">
+                <TextBlock x:Name="TimerBadgeText" Foreground="#2B3643" FontFamily="Consolas"
+                           FontWeight="Bold" FontSize="12"/>
+            </Border>
+        </Popup>
     </Grid>
 </Window>

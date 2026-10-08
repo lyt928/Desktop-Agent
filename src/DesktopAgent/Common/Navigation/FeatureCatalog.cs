@@ -29,6 +29,7 @@ public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<Feature
 
 public static class FeatureCatalog
 {
+    public static Action? OpenTimer { private get; set; }
     private static Action? calendarOpen;
 
     public static IReadOnlyList<FeatureGroup> Groups { get; private set; } = BuildGroups();
@@ -198,7 +199,8 @@ public static class FeatureCatalog
             })
         })),
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
-            new FeatureEntry("Timer", "타이머"), new FeatureEntry("Resources", "리소스 모니터링") }))
+            new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
+            new FeatureEntry("Resources", "리소스 모니터링") }))
     });
 
     public static FeatureEntry CharacterInteraction { get; } = new("CharacterInteraction", "캐릭터 상호작용 추가");

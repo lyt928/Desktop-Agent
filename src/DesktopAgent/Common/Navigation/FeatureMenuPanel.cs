@@ -69,7 +69,7 @@ internal sealed class FeatureMenuPanel : Border
 
     private void AddFeature(FeatureEntry feature, Action close)
     {
-        var button = Add("Feature_" + feature.Id, feature.Label + " · " + feature.Status,
+        var button = Add("Feature_" + feature.Id, feature.CanOpen ? feature.Label : feature.Label + " · " + feature.Status,
             () => { if (feature.CanOpen) { close(); feature.Open!(); } });
         button.IsEnabled = feature.CanOpen;
         button.ToolTip = feature.Label + " · " + feature.Status;
