@@ -72,7 +72,7 @@ internal sealed class TrayController : IDisposable
             var category = new ToolStripMenuItem(group.Label) { Name = "Category_" + group.Id };
             foreach (var feature in group.Entries)
             {
-                var item = new ToolStripMenuItem(feature.Label + " · " + feature.Status)
+                var item = new ToolStripMenuItem(feature.CanOpen ? feature.Label : feature.Label + " · " + feature.Status)
                     { Name = "Feature_" + feature.Id, Enabled = feature.CanOpen };
                 item.Click += (_, _) =>
                 {
@@ -138,6 +138,13 @@ internal sealed class TrayController : IDisposable
         if (preferLinear || work.Width < 520 * dpi.DpiScaleX || work.Height < 416 * dpi.DpiScaleY)
         { ShowLinear(point); return; }
         ShowRadial(point);
+    }
+
+    public void ShowToolsMenu()
+    {
+        ShowLinear(Cursor.Position);
+        ((System.Windows.Controls.Button)linear!.FindName("Category_Tools"))
+            .RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
     }
 
     private void ShowRadial(Point point)

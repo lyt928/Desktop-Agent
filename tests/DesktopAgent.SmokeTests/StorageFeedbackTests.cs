@@ -154,6 +154,20 @@ internal static class StorageFeedbackTests
             try { var toggle = (CheckBox)settings.FindName("StorageEffects"); toggle.IsChecked = false; Check(!pet.StorageEffectsEnabled && !pet.IsStorageBubbleVisible, "real WPF settings switch disables only storage reactions"); toggle.IsChecked = true; }
             finally { settings.Close(); }
             feedback.Publish(new(StoragePhase.Refreshing, "로컬 조회 중")); await Pump(); Check(pet.StorageCueText == "확인", "T09 refresh state uses non-completion checking cue");
+            pet.SetTimerBadge("00:00:10");
+            Check(pet.ShowNotification("Timer complete") && !pet.IsStorageBubbleVisible,
+                "timer notification replaces the active storage cue");
+            feedback.Publish(new(StoragePhase.Registered, "Stored")); await Pump();
+            pet.SetMenuOpen(false);
+            Check(pet.IsNotificationVisible && pet.NotificationMessage == "Timer complete" && !pet.IsStorageBubbleVisible,
+                "storage feedback and activity refresh preserve the timer notification");
+            Check(pet.IsTimerBadgeVisible, "timer badge remains visible during storage feedback");
+            pet.SetMenuOpen(true); pet.SetMenuOpen(false);
+            feedback.Publish(new(StoragePhase.Registered, "Stored")); await Pump();
+            Check(pet.IsStorageBubbleVisible, "storage feedback resumes after timer notification dismissal");
+            await Task.Delay(2200);
+            Check(!pet.IsStorageBubbleVisible && pet.IsTimerBadgeVisible,
+                "storage cue retains its two-second lifetime after a timer notification");
         }
         finally { pet.Close(); }
         feedback.Publish(new(StoragePhase.Registered, "창고에 등록됨")); await Pump(); Check(feedback.ObserverErrors == 0, "closed character detaches presentation observer");

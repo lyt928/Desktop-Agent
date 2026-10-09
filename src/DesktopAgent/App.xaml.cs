@@ -27,8 +27,11 @@ public partial class App : Application
     private CalendarWindow? calendar;
     private CharacterWindow? character;
     private LocalNotificationService? notifications;
+    private Features.Timer.PomodoroSession? timerSession;
+    private System.Action? updateTimerBadge;
+    public string? TimerSettingsPath { get; set; }
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         // ContextMenuStrip relies on WinForms message filters for Esc and dismissal.
@@ -57,6 +60,29 @@ public partial class App : Application
         };
         mainCharacter.Show();
         localNotifications.Start();
+        var store = new Features.Timer.TimerSettingsStore(TimerSettingsPath ?? Features.Timer.TimerSettingsStore.DefaultPath);
+        var preferences = await store.LoadAsync();
+        if (Dispatcher.HasShutdownStarted) return;
+        timerSession = new Features.Timer.PomodoroSession(store: store, preferences: preferences,
+            notify: text => mainCharacter.ShowNotification(text));
+        updateTimerBadge = () => {
+            bool focusActive = timerSession.Engine.IsActive;
+            bool countdownActive = timerSession.Countdown.IsActive;
+            long remaining = focusActive ? timerSession.Engine.RemainingMilliseconds : timerSession.Countdown.RemainingMilliseconds;
+            long seconds = (long)System.Math.Ceiling(remaining / 1000d);
+            bool paused = focusActive ? timerSession.Engine.State == Features.Timer.PomodoroState.Paused
+                : timerSession.Countdown.State == Features.Timer.CountdownState.Paused;
+            mainCharacter.SetTimerBadge(focusActive || countdownActive
+                ? $"{seconds / 3600:D2}:{seconds / 60 % 60:D2}:{seconds % 60:D2}" : null, paused);
+        };
+        timerSession.Engine.Updated += updateTimerBadge;
+        timerSession.Countdown.Updated += updateTimerBadge;
+        Common.Navigation.FeatureCatalog.OpenTimer = () => timerSession.ShowWindow();
+        timerSession.GoBack = tray.ShowToolsMenu;
+        if (System.Array.IndexOf(e.Args, "--timer-preview") >= 0)
+        {
+            timerSession.ShowWindow();
+        }
     }
 
     protected override async void OnExit(ExitEventArgs e)
@@ -65,6 +91,12 @@ public partial class App : Application
         if (character is not null)
             character.NotificationSuppressionChanged -= OnNotificationSuppressionChanged;
         calendar?.Close();
+        if (timerSession != null && updateTimerBadge != null) {
+            timerSession.Engine.Updated -= updateTimerBadge;
+            timerSession.Countdown.Updated -= updateTimerBadge;
+        }
+        timerSession?.Dispose();
+        Common.Navigation.FeatureCatalog.OpenTimer = null;
         tray?.Dispose();
         try
         {

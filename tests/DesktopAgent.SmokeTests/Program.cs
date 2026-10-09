@@ -50,7 +50,9 @@ internal static class Program
         var isolatedDatabase = Path.Combine(Path.GetTempPath(), "DesktopAgent-Merge-Smoke-" + Guid.NewGuid(), "events.db");
         var application = new App(
             new DesktopAgent.Features.FileOrganization.StorageController(new DesktopAgent.Features.FileOrganization.StorageSession()),
-            new DesktopAgent.Common.Events.LocalProvider(isolatedDatabase));
+            new DesktopAgent.Common.Events.LocalProvider(isolatedDatabase))
+        { TimerSettingsPath = Path.Combine(Path.GetTempPath(), "DesktopAgent.TimerTests",
+            Guid.NewGuid().ToString("N"), "app-settings.json") };
         application.InitializeComponent();
         int result = 1;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -149,6 +151,10 @@ internal static class Program
                 await StoragePersistenceTests.RunAsync();
                 await StorageFeedbackTests.RunAsync();
                 await StorageRefreshTests.RunAsync();
+                await TimerUiTests.RunAsync();
+                await PomodoroTests.RunAsync();
+                await CountdownTests.RunAsync();
+                await TimerIntegrationTests.RunAsync(window);
                 result = 0;
             }
             catch (Exception ex)
