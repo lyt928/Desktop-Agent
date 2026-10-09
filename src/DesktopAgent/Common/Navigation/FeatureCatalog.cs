@@ -31,6 +31,8 @@ public static class FeatureCatalog
 {
     public static Action? OpenTimer { private get; set; }
     private static Action? calendarOpen;
+    private static Action? recordingOpen;
+    public static void ConfigureRecording(Action? open) { recordingOpen = open; Groups = BuildGroups(); }
 
     public static IReadOnlyList<FeatureGroup> Groups { get; private set; } = BuildGroups();
 
@@ -43,7 +45,7 @@ public static class FeatureCatalog
     private static IReadOnlyList<FeatureGroup> BuildGroups() => Array.AsReadOnly(new[]
     {
         new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
-            new FeatureEntry("RecordingSummary", "회의록 녹음·요약"),
+            new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),
             new FeatureEntry("WatchTogether", "같이보기"),
             new FeatureEntry("Translation", "실시간 음성 번역") })),
         new FeatureGroup("Schedule", "일정·메모", Array.AsReadOnly(new[] {

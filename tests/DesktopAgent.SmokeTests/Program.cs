@@ -14,6 +14,15 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--recording-crash")
+            return RecordingTests.CrashWriter(args[1]);
+        if (args.Length == 3 && args[0] == "--ai-crash")
+            return AiServiceTests.CrashAfterReservation(args[1], args[2]);
+        if (args.Length == 1 && args[0] == "--ai-only")
+        {
+            try { AiServiceTests.RunAsync().GetAwaiter().GetResult(); return 0; }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
         if (args.Length == 1 && args[0] == "--storage-only")
         {
             try
@@ -51,7 +60,7 @@ internal static class Program
         var application = new App(
             new DesktopAgent.Features.FileOrganization.StorageController(new DesktopAgent.Features.FileOrganization.StorageSession()),
             new DesktopAgent.Common.Events.LocalProvider(isolatedDatabase))
-        { TimerSettingsPath = Path.Combine(Path.GetTempPath(), "DesktopAgent.TimerTests",
+        { RecordingRoot = Path.Combine(Path.GetTempPath(), "DesktopAgent-RecordingAppTests-" + Guid.NewGuid().ToString("N")), TimerSettingsPath = Path.Combine(Path.GetTempPath(), "DesktopAgent.TimerTests",
             Guid.NewGuid().ToString("N"), "app-settings.json") };
         application.InitializeComponent();
         int result = 1;
@@ -61,10 +70,15 @@ internal static class Program
             timer.Stop();
             try
             {
+                if (args.Length == 1 && args[0] == "--recording-only")
+                {
+                    await RecordingTests.RunAsync(); result = 0; return;
+                }
                 WeatherApiSettingsTests.Run();
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;
                 await LocalProviderTests.RunAsync();
+                await AiServiceTests.RunAsync();
                 await CharacterAssetTests.RunAsync();
                 BehaviorTests.Run();
                 await MotionTests.RunAsync();
@@ -155,6 +169,7 @@ internal static class Program
                 await PomodoroTests.RunAsync();
                 await CountdownTests.RunAsync();
                 await TimerIntegrationTests.RunAsync(window);
+                await RecordingTests.RunAsync();
                 result = 0;
             }
             catch (Exception ex)

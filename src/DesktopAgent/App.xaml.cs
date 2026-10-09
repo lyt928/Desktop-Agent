@@ -15,6 +15,8 @@ namespace DesktopAgent;
 public partial class App : Application
 {
     private TrayController? tray;
+    private Features.Recording.RecordingWindow? recording;
+    public string? RecordingRoot { get; set; }
     public StorageController Storage { get; }
     public LocalProvider WorkItems { get; }
     public App() : this(new StorageController()) { }
@@ -44,6 +46,12 @@ public partial class App : Application
         var localWorkItems = WorkItems;
         workItems = localWorkItems;
         FeatureCatalog.ConfigureCalendar(() => OpenCalendar(mainCharacter));
+        FeatureCatalog.ConfigureRecording(async () => {
+            if (recording == null) {
+                recording = new Features.Recording.RecordingWindow(new Features.Recording.RecordingStore(RecordingRoot ?? Features.Recording.RecordingStore.DefaultRoot));
+                recording.Show(); await recording.InitializeAsync();
+            } else { recording.Show(); recording.Activate(); }
+        });
         tray = new TrayController(mainCharacter, Shutdown);
         var localNotifications = new LocalNotificationService(
             localWorkItems,
@@ -90,6 +98,8 @@ public partial class App : Application
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         if (character is not null)
             character.NotificationSuppressionChanged -= OnNotificationSuppressionChanged;
+        recording?.Shutdown();
+        FeatureCatalog.ConfigureRecording(null);
         calendar?.Close();
         if (timerSession != null && updateTimerBadge != null) {
             timerSession.Engine.Updated -= updateTimerBadge;
