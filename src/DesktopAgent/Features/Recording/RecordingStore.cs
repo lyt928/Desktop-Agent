@@ -8,13 +8,13 @@ using NAudio.Wave;
 namespace DesktopAgent.Features.Recording;
 
 public sealed record RecordingInfo(string Id, string Device, DateTimeOffset Created, bool Synthetic,
-    string State, double DurationSeconds = 0, string? Sha256 = null);
+    string State, double DurationSeconds = 0, string? Sha256 = null, DateTimeOffset? DeletedAt = null);
 public sealed record TranscriptSegment(string Id, double StartSeconds, double EndSeconds, string Text);
 public sealed record SummaryItem(string Text, string[] SegmentIds);
 public sealed record RecordingResult(string RecordingId, string SourceHash, TranscriptSegment[] Segments, SummaryItem[] Summary);
 
 // Owns only application-created recordings. No network, original replacement or automatic deletion.
-public sealed class RecordingStore(string root)
+public sealed partial class RecordingStore(string root)
 {
     public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent", "Recordings");
     private string Folder(string id) => Guid.TryParseExact(id, "N", out _) ? Path.Combine(root, id) : throw new ArgumentException("Invalid recording ID");
@@ -47,6 +47,7 @@ public sealed class RecordingStore(string root)
     // Called only before capture begins, never concurrently with an active writer.
     public void Recover()
     {
+        RecoverOperations();
         foreach (var info in List().Where(x => x.State == "Recording"))
         {
             try { Finish(info.Id, "Interrupted"); }
@@ -65,6 +66,7 @@ public sealed class RecordingStore(string root)
     public RecordingResult TranscribeFixture(string id)
     {
         var info = Read(id);
+        if (info.DeletedAt != null) throw new InvalidOperationException("휴지통에서 복원한 뒤 사용해 주세요.");
         if (!info.Synthetic || info.State != "Saved" || info.Sha256 == null) throw new InvalidOperationException("실제 녹음의 외부 전사는 연결되지 않았습니다.");
         VerifySource(info);
         return new(id, info.Sha256, [new(id + ":0", 0, 2, "[합성 예문] 다음 회의에서 시안을 검토합니다."), new(id + ":1", 2, 4, "[합성 예문] 담당자와 기한은 미정입니다.")], []);
@@ -97,6 +99,7 @@ public sealed class RecordingStore(string root)
     }
     private void VerifySource(RecordingInfo info)
     {
+        if (info.DeletedAt != null) throw new InvalidOperationException("휴지통에서 복원한 뒤 사용해 주세요.");
         using var stream = File.OpenRead(AudioPath(info.Id));
         if (Convert.ToHexString(SHA256.HashData(stream)) != info.Sha256) throw new InvalidDataException("원본이 변경되었습니다.");
     }

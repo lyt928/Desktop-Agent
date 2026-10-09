@@ -131,6 +131,7 @@ internal static class RecordingTests
         Check(DesktopAgent.Common.Navigation.FeatureCatalog.Groups.SelectMany(x => x.Entries).Single(x => x.Id == "RecordingSummary").CanOpen, "recording entry connected to common menus");
         // Preserve isolated fixtures for inspection; no access to user recordings.
         Console.WriteLine("T13 fixtures: " + root);
+        await RecordingManagementTests.RunAsync();
     }
     private static async Task Until(Func<bool> condition)
     {
