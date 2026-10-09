@@ -66,6 +66,7 @@ internal static class Program
             Guid.NewGuid().ToString("N"), "app-settings.json") };
         application.InitializeComponent();
         int result = 1;
+        Func<bool>? noteShutdownCheck = null;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += async (_, _) =>
         {
@@ -172,6 +173,7 @@ internal static class Program
                 await CountdownTests.RunAsync();
                 await TimerIntegrationTests.RunAsync(window);
                 await RecordingTests.RunAsync();
+                noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck();
                 result = 0;
             }
             catch (Exception ex)
@@ -185,6 +187,11 @@ internal static class Program
         };
         timer.Start();
         application.Run();
+        if (result == 0 && noteShutdownCheck is not null)
+        {
+            if (noteShutdownCheck()) Console.WriteLine("PASS: T30 app shutdown closes open session note");
+            else { Console.Error.WriteLine("FAIL: T30 session note remained open after shutdown"); result = 1; }
+        }
         Console.WriteLine(result == 0 ? "PASS: application shutdown returned (tray disposed)." : "FAIL");
         return result;
     }

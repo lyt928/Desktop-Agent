@@ -85,6 +85,12 @@ internal static class OrganizerTests
             Open("Todos");
             Check(ReferenceEquals(todo, Todo()), "repeated Todo open reuses one editor");
             Open("StickyNotes"); var note = Note();
+            Editor(note).Text = "   \n  ";
+            var errorsBeforeEmpty = errors;
+            var beforeEmpty = File.ReadAllText(file);
+            Move(note);
+            Check(note.IsVisible && errors == errorsBeforeEmpty + 1 && File.ReadAllText(file) == beforeEmpty,
+                "T30 empty transfer keeps note open and Todos unchanged");
             Editor(note).Text = "메모에서 추가";
             Entry(todo, 0).Text = "아직 저장 대기 중인 수정";
             Move(note);
@@ -139,6 +145,25 @@ internal static class OrganizerTests
         Check(editor.Text == "바로 쓰는 메모" &&
             paper.Background is SolidColorBrush brush && brush.Color == (Color)ColorConverter.ConvertFromString("#CFF1D2"),
             "sticky note edits directly and changes color without saving");
+        var pin = bar.Children.OfType<Button>().Single(x => Equals(x.ToolTip, "항상 위에 표시"));
+        pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(window.Topmost, "T30 pin keeps note above other windows");
+        pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!window.Topmost, "T30 unpin restores normal window order");
+        var character = (CharacterWindow)Application.Current.MainWindow;
+        character.Hide();
+        Check(window.IsVisible && editor.Text == "바로 쓰는 메모", "T30 character hide preserves visible note and text");
+        character.Show();
+        bar.Children.OfType<Button>().Single(x => Equals(x.Content, "+")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var second = Application.Current.Windows.Cast<Window>().Single(x => x.GetType() == type && x != window);
+        var secondEditor = (TextBox)type.GetField("editor", flags)!.GetValue(second)!;
+        secondEditor.Text = "독립 메모";
+        Check(editor.Text == "바로 쓰는 메모", "T30 multiple notes edit independently");
+        var secondBar = (DockPanel)((DockPanel)((Border)type.GetField("paper", flags)!.GetValue(second)!).Child).Children[0];
+        secondBar.Children.OfType<Button>().Single(x => Equals(x.ToolTip, "내용 지우기")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(secondEditor.Text.Length == 0 && editor.Text == "바로 쓰는 메모", "T30 clear affects only selected note");
+        secondBar.Children.OfType<Button>().Single(x => Equals(x.Content, "×")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!second.IsVisible && window.IsVisible, "T30 close discards only selected note");
         var output = Environment.GetEnvironmentVariable("DESKTOP_AGENT_NOTES_PREVIEW");
         if (!string.IsNullOrEmpty(output))
         {
@@ -227,5 +252,16 @@ internal static class OrganizerTests
     {
         if (!passed) throw new InvalidOperationException(message);
         Console.WriteLine("PASS: " + message);
+    }
+
+    // Leave a real note open until App.Shutdown; Program verifies closure after Run returns.
+    public static Func<bool> PrepareNoteShutdownCheck()
+    {
+        FeatureCatalog.Groups.SelectMany(x => x.Entries).Single(x => x.Id == "StickyNotes").Open!();
+        var note = Application.Current.Windows.Cast<Window>().Single(x => x.Title == "스티커 메모");
+        ((TextBox)note.GetType().GetField("editor", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(note)!).Text = "종료 시 폐기할 합성 메모";
+        var closed = false;
+        note.Closed += (_, _) => closed = true;
+        return () => closed && !note.IsVisible;
     }
 }
