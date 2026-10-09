@@ -1,8 +1,10 @@
-# Desktop Agent · M0 시제품
+# Desktop Agent · M1 통합 검토본
 
 Windows 11 x64 / .NET 10 WPF의 최소 기술 검증 앱입니다. 실행하면 투명 PNG로 저장된 작은 흰 도트 오리만 나타납니다. 현재 표시 크기는 96×96 DIP(scale 1.0)이며, 실제 바탕 화면에서의 사용자 시각 검토는 남아 있습니다.
 
-캐릭터는 배회하고 클릭·드래그에 반응합니다. 우클릭 원형 메뉴 또는 트레이에서 같이 보기·집중·방해 금지·숨김·종료를 선택할 수 있습니다. 숨김은 프로세스를 종료하지 않습니다. 실제 파일 작업은 후속 카드 범위입니다. 앱에는 계정·모델·네트워크·사용자 파일 접근 코드가 없습니다.
+캐릭터는 배회하고 클릭·드래그에 반응합니다. 우클릭 원형 메뉴 또는 트레이에서 같이 보기·집중·방해 금지·숨김·종료를 선택할 수 있습니다. 숨김은 프로세스를 종료하지 않습니다. 펫 창고는 사용자가 선택한 파일·폴더를 조회하고 원본 위치를 등록하며 원본을 이동하지 않습니다. Todo·일정·일회성 메모·로컬 알림·타이머가 연결되어 있습니다. 이 로컬 기능에는 계정·모델 호출이 필요하지 않습니다. 날씨 조회는 별도 API 키와 인터넷이 필요합니다.
+
+현재 빌드는 `src/DesktopAgent/bin/Release/net10.0-windows/DesktopAgent.exe`입니다. 설치된 .NET 10 Windows Desktop x64 런타임으로 실행할 수 있습니다. 빌드 후 `./scripts/dev.ps1 start`를 사용하면 패키지 복원이나 빌드 없이 실행합니다. 사용자 검토 절차와 미완성 기능은 [M1 검토 안내](docs/design/t10-review.md)를 확인하세요. M1 전체 완료 판정은 아직 하지 않았습니다.
 
 ## 준비
 
@@ -14,7 +16,7 @@ Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile .tools/dotnet-i
 & ./.tools/dotnet-install.ps1 -Version 10.0.401 -Architecture x64 -InstallDir "$PWD/.tools/dotnet" -NoPath
 ```
 
-개발용 SDK 다운로드에는 인터넷이 필요합니다. 앱 실행과 현재 패키지 복원에는 인터넷이 필요하지 않습니다. `NuGet.Config`는 외부 패키지 원본을 비워 둡니다. `.tools`, `bin`, `obj`는 Git에서 제외합니다.
+개발용 SDK 다운로드와 최초 NuGet 패키지 복원에는 인터넷이 필요합니다. `NuGet.Config`는 nuget.org를 사용하며 SQLite 패키지를 복원합니다. 준비된 실행본의 로컬 기능은 인터넷 없이 작동합니다. `.tools`, `bin`, `obj`는 Git에서 제외합니다.
 
 ## 빌드·실행·검사
 
@@ -23,6 +25,7 @@ Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile .tools/dotnet-i
 ```powershell
 ./scripts/dev.ps1 build
 ./scripts/dev.ps1 run
+./scripts/dev.ps1 start # 이미 빌드한 실행본 시작 (복원/빌드 없음)
 ./scripts/dev.ps1 test
 ```
 
@@ -32,7 +35,7 @@ Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile .tools/dotnet-i
 
 T02는 당시 범위에 대한 사용자 승인으로 완료했습니다. 현재는 확정된 오리 디자인을 렌더한 투명 PNG(96×96)를 실행용으로 사용합니다. 같은 XAML 도형은 이미지 로딩 실패 시에만 표시합니다.
 
-입력 설정은 `src/DesktopAgent/Assets/Character/character.json`입니다. [에셋 입력 안내](src/DesktopAgent/Assets/Character/README.md)에 PNG 규격·프레임 순서/시간·출처·사용 범위를 기록했습니다. 독립 원본이 없거나 오류가 있으면 흰 오리 도형을 표시하고 메뉴의 도움말·트레이 메뉴 첫 줄에 상태를 알립니다. 합성 시안 전체를 표시하지 않습니다. 애니메이션은 입력 검증까지만 준비되어 있으며 현재는 idle 첫 프레임을 표시합니다.
+입력 설정은 `src/DesktopAgent/Assets/Character/character.json`입니다. [에셋 입력 안내](src/DesktopAgent/Assets/Character/README.md)에 PNG 규격·프레임 순서/시간·출처·사용 범위를 기록했습니다. 독립 원본이 없거나 오류가 있으면 흰 오리 도형을 표시하고 메뉴의 도움말·트레이 메뉴 첫 줄에 상태를 알립니다. 합성 시안 전체를 표시하지 않습니다. 걷기·들림·착지 프레임이 실제 배회·드래그·놓기와 연결되어 있습니다.
 
 2026-09-20 사용자가 수동 리뷰 모두 정상으로 보고했으나 크기가 너무 작아 원래 크기로 복원을 요청했습니다. 기본 배율은 1.0입니다. 사용자 배율·모니터 세부 구성은 미제공이므로 모든 환경 검증을 뜻하지 않습니다. 현재 PNG는 2026-09-23에 사용자가 확정한 외형을 그대로 저장한 것으로, 실제 바탕 화면에서 크기와 조작감 확인은 남아 있습니다.
 

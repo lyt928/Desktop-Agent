@@ -1,0 +1,601 @@
+  복원할 프로젝트를 확인하는 중...
+  복원할 모든 프로젝트가 최신 상태입니다.
+  DesktopAgent -> C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\src\DesktopAgent\bin\Release\net10.0-windows\DesktopAgent.dll
+  DesktopAgent.SmokeTests -> C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\DesktopAgent.SmokeTests.dll
+
+빌드했습니다.
+    경고 0개
+    오류 0개
+
+경과 시간: 00:00:05.61
+PASS: weather key read from separate config
+PASS: environment key overrides local config
+PASS: invalid weather config gives secret-free diagnostic
+PASS: invalid weather config gives secret-free diagnostic
+PASS: invalid weather config gives secret-free diagnostic
+PASS: invalid weather config gives secret-free diagnostic
+PASS: environment setup needs no local file
+PASS: missing weather config blocks request with setup guidance
+PASS: uses the LocalAppData database path by default
+PASS: initializes an isolated SQLite database
+PASS: reads a created event by ID
+PASS: stores timed event values in UTC
+PASS: round-trips pending status and source
+PASS: round-trips time zone and recurrence rule
+PASS: updates an event and confirms its status
+PASS: lists event, todo, and memo records
+PASS: lists timed and all-day events in a date range
+PASS: treats the all-day end date as exclusive
+PASS: lists a todo by its date-only due value
+PASS: preserves updated records after reopening the database
+PASS: deletes a memo and reports missing records consistently
+PASS: child process creates persistence database
+PASS: new child process reads persisted record
+PASS: preserves records after process exit and relaunch
+PASS: missing manifest fallback
+PASS: missing PNG fallback
+PASS: transparent PNG decoded and frozen across threads
+PASS: opaque concept-like image rejected
+PASS: corrupt PNG fallback
+PASS: path outside asset directory rejected
+PASS: all animation frames validated
+PASS: invalid dimensions use original-size default
+PASS: malformed manifest fallback
+PASS: minimum idle duration
+PASS: idle to walking and direction
+PASS: resume does not teleport
+PASS: press immediately stops roaming
+PASS: click reaction
+PASS: reaction returns to idle
+PASS: drag cannot time out or roam
+PASS: drop differs from click
+PASS: landing returns to idle
+PASS: menu/hidden suspension freezes state
+PASS: boundary stops and reverses
+PASS: capture cancellation recovers
+PASS: rest choice stays still
+PASS: rest returns to idle
+PASS: negative monitor and scaled bounds
+PASS: offscreen recovery
+PASS: oversized window safe clamp
+PASS: all walk frames loaded and frozen
+PASS: frame duration boundary
+PASS: walk loops exactly
+PASS: held drag clamps to final frame
+PASS: missing optional motion uses idle
+PASS: invalid playback time is safe
+PASS: legacy idle pack remains usable
+PASS: all bundled frames preserve transparent canvas edges
+PASS: real dispatcher advances walking sprite
+PASS: drag begins animation immediately
+PASS: held drag stops playback without releasing interaction
+PASS: regrab interrupts landing
+PASS: hide cancels motion and both timers
+PASS: manual mode permits user drag but not roaming
+PASS: landing finishes in suspended manual mode
+PASS: menu opening cancels animation
+PASS: do not disturb suppresses motion
+PASS: native window visible
+PASS: layered window
+PASS: no-activate style
+PASS: tool window; no taskbar entry
+PASS: character input not globally disabled
+PASS: startup did not take foreground
+PASS: default size restored to 96 DIP
+PASS: bundled duck PNG loads as runtime sprite
+PASS: original-size character has input geometry
+PASS: padding renders zero alpha
+PASS: original-size character renders opaque
+PASS: window DPI available
+DPI=96; WPF scale=1; monitors=1
+Screen primary=True; bounds={X=0,Y=0,Width=1920,Height=1080}; work={X=0,Y=0,Width=1920,Height=1032}
+PASS: hide keeps process alive
+PASS: hidden window stops behavior timer
+PASS: show restores native window
+PASS: show restarts behavior timer
+PASS: menu pauses behavior timer
+PASS: menu close resumes behavior
+PASS: real window recovers from offscreen on this primary display
+PASS: dispatcher roaming moves native window
+PASS: moving character does not take foreground
+PASS: roaming and recovery do not take foreground
+PASS: WPF dispatcher forwards to WinForms menu filters
+PASS: radial shows only the menu duck while open
+PASS: radial has no separate default button
+PASS: Quiet closes once despite deactivation
+PASS: Quiet dispatches only its own callback
+PASS: Quiet restores or intentionally hides the original duck
+PASS: radial shows only the menu duck while open
+PASS: radial has no separate default button
+PASS: HideCharacter closes once despite deactivation
+PASS: HideCharacter dispatches only its own callback
+PASS: HideCharacter restores or intentionally hides the original duck
+PASS: radial shows only the menu duck while open
+PASS: radial has no separate default button
+PASS: Linear closes once despite deactivation
+PASS: Linear dispatches only its own callback
+PASS: Linear restores or intentionally hides the original duck
+PASS: radial shows only the menu duck while open
+PASS: radial has no separate default button
+PASS: Settings closes once despite deactivation
+PASS: Settings dispatches only its own callback
+PASS: Settings restores or intentionally hides the original duck
+PASS: watch enters mode and shows its one-time bubble
+PASS: watch bubble ends
+PASS: pressing active watch again returns to default state
+PASS: focus stops roaming
+PASS: pressing active focus again returns to default state
+PASS: radial fits work area at {X=0,Y=0}
+PASS: dismissal restores original duck and behavior
+PASS: radial fits work area at {X=1919,Y=0}
+PASS: dismissal restores original duck and behavior
+PASS: radial fits work area at {X=0,Y=1031}
+PASS: dismissal restores original duck and behavior
+PASS: radial fits work area at {X=1919,Y=1031}
+PASS: dismissal restores original duck and behavior
+PASS: six top-level feature categories
+PASS: feature availability: RecordingSummary
+PASS: planned entry does not dispatch or change mode
+PASS: feature availability: WatchTogether
+PASS: planned entry does not dispatch or change mode
+PASS: feature availability: Translation
+PASS: planned entry does not dispatch or change mode
+PASS: back returns to categories
+PASS: feature availability: Calendar
+PASS: feature availability: Todos
+PASS: feature availability: StickyNotes
+PASS: feature availability: ScheduleAutomation
+PASS: planned entry does not dispatch or change mode
+PASS: back returns to categories
+PASS: feature availability: StorageOpen
+PASS: back returns to categories
+PASS: feature availability: Chat
+PASS: planned entry does not dispatch or change mode
+PASS: back returns to categories
+PASS: feature availability: News
+PASS: planned entry does not dispatch or change mode
+PASS: feature availability: Weather
+PASS: back returns to categories
+PASS: feature availability: Timer
+PASS: feature availability: Resources
+PASS: planned entry does not dispatch or change mode
+PASS: back returns to categories
+PASS: character extension is pending while existing modes remain available
+PASS: six-category radial keeps outer area and open center transparent
+PASS: Esc from submenu closes menu and restores duck
+PASS: outside activation closes menu and restores duck
+PASS: vertical menu has no separate default button
+PASS: feature availability: RecordingSummary
+PASS: planned entry does not dispatch or change mode
+PASS: feature availability: WatchTogether
+PASS: planned entry does not dispatch or change mode
+PASS: feature availability: Translation
+PASS: planned entry does not dispatch or change mode
+PASS: back returns to categories
+PASS: feature availability: Calendar
+PASS: feature availability: Todos
+PASS: feature availability: StickyNotes
+PASS: feature availability: ScheduleAutomation
+PASS: planned entry does not dispatch or change mode
+PASS: back returns to categories
+PASS: feature availability: StorageOpen
+PASS: back returns to categories
+PASS: feature availability: Chat
+PASS: planned entry does not dispatch or change mode
+PASS: back returns to categories
+PASS: feature availability: News
+PASS: planned entry does not dispatch or change mode
+PASS: feature availability: Weather
+PASS: back returns to categories
+PASS: feature availability: Timer
+PASS: feature availability: Resources
+PASS: planned entry does not dispatch or change mode
+PASS: back returns to categories
+PASS: character extension is pending while existing modes remain available
+PASS: vertical focus is connected
+PASS: vertical focus toggles off
+PASS: vertical hide is connected
+PASS: settings replace anonymous placeholders with named features
+PASS: settings show feature state: RecordingSummary
+PASS: settings show feature state: WatchTogether
+PASS: settings show feature state: Translation
+PASS: settings show feature state: Calendar
+PASS: settings show feature state: Todos
+PASS: settings show feature state: StickyNotes
+PASS: settings show feature state: ScheduleAutomation
+PASS: settings show feature state: StorageOpen
+PASS: settings show feature state: Chat
+PASS: settings show feature state: News
+PASS: settings show feature state: Weather
+PASS: settings show feature state: Timer
+PASS: settings show feature state: Resources
+PASS: settings include character extension
+PASS: settings do not disturb is connected
+PASS: settings do not disturb toggles off
+PASS: settings exit dispatches shutdown callback
+PASS: settings X closes without exiting
+PASS: tray category: Recording
+PASS: tray availability: RecordingSummary
+PASS: tray availability: WatchTogether
+PASS: tray availability: Translation
+PASS: tray category: Schedule
+PASS: tray availability: Calendar
+PASS: tray availability: Todos
+PASS: tray availability: StickyNotes
+PASS: tray availability: ScheduleAutomation
+PASS: tray category: Files
+PASS: tray availability: StorageOpen
+PASS: tray category: Chat
+PASS: tray availability: Chat
+PASS: tray category: Automation
+PASS: tray availability: News
+PASS: tray availability: Weather
+PASS: tray category: Tools
+PASS: tray availability: Timer
+PASS: tray availability: Resources
+PASS: tray opens one-duck radial
+PASS: tray switches to vertical and restores duck
+PASS: vertical opens feature settings
+PASS: vertical preference remains in menu switch
+PASS: radial dispatches storage and closes menu
+PASS: linear reopens same storage window
+PASS: tray dispatches storage
+PASS: sticky note edits directly and changes color without saving
+PASS: closed note is discarded from session
+PASS: moving note stores complete Todo once and closes note
+PASS: checked Todo is struck through in the same window
+PASS: inline Todo edits and check state are automatically saved
+PASS: Todo deletes inline without a save button
+PASS: radial dispatches Todos
+PASS: linear dispatches Todos
+PASS: tray dispatches Todos
+PASS: radial dispatches StickyNotes
+PASS: linear dispatches StickyNotes
+PASS: tray dispatches StickyNotes
+PASS: Todo reloads persisted content after reopening
+PASS: repeated Todo open reuses one editor
+PASS: note transfer preserves pending edits and updates open Todo
+PASS: save failure preserves editor and disk; close and reload cannot discard dirty edits
+PASS: failed note transfer keeps note and durable Todos unchanged
+PASS: retry stores note exactly once after recovery
+PASS: invalid Todo data is not overwritten by note transfer
+PASS: session notes create no persisted note file
+PASS: app calendar and startup notifications use injected isolated database
+PASS: radial opens calendar and reads isolated event
+PASS: calendar view loads event: weekButton
+PASS: calendar view loads event: monthButton
+PASS: calendar view loads event: dayButton
+PASS: linear opens merged calendar
+PASS: tray reuses existing calendar
+PASS: v1 to v2 migration preserves existing work item
+PASS: notification service defers while suppression is enabled
+PASS: immediate check presents due local event after suppression clears
+PASS: repeated check does not duplicate recorded notification
+PASS: notification key remains deduplicated after provider reopen
+PASS: WPF notification bubble displays isolated event
+PASS: notification close button dismisses bubble
+PASS: quiet mode blocks new notification bubble
+PASS: recursive input deduplicated; same names at different paths preserved
+PASS: deterministic result independent of input order
+PASS: invalid, network, device, ADS, missing paths excluded
+PASS: cancelled scan never reports completion
+PASS: bounded enumeration reports incomplete scope
+PASS: session merge does not duplicate overlapping registrations
+PASS: incomplete scan cannot mutate session
+PASS: blocked ancestor never traversed: ReparsePoint
+PASS: blocked ancestor never traversed: Offline
+PASS: blocked ancestor never traversed: 4194304
+PASS: access denial visible, not empty success
+PASS: enumeration error retains partial evidence and scope warning
+PASS: cancellation during enumeration stops scan
+PASS: document launch targets exact validated original
+PASS: location launch targets original parent with structured argument
+PASS: dropped executables/scripts/shortcuts not executed
+PASS: UI requires scope confirmation before session registration
+PASS: complete preview enables registration
+PASS: folder drill-down preserves structure
+PASS: document selection enables open original
+PASS: unsafe format offers location only
+PASS: close hides without clearing session
+PASS: real WPF storage layout rendered
+PASS: excluded preview exposes reasons and cannot be registered
+PASS: discard preview preserves previous session
+PASS: inventory keeps 4x4 slots and all items across pages
+PASS: next inventory page
+PASS: selection reaches final page without losing entries
+PASS: square slots and inert empty cells
+PASS: square inventory survives minimum window size
+PASS: navigation resets page
+PASS: slow filesystem leaves dispatcher responsive
+PASS: hide does not cancel scan
+PASS: UI explicit cancellation disables commit
+PASS: all original names, directories and contents unchanged; no sidecars
+PASS: removed original revalidated before shell launch
+PASS: overlapping path/case deduplication; distinct same-name and same-content originals preserved
+PASS: recursive category plus PDF/Word/image/other filters ignore extension case
+PASS: uncategorized includes only material with no effective classification
+PASS: fresh repository restores categories, multiple registration relationships and children
+PASS: remove from one category preserves other category and warehouse registration
+PASS: explicit category reassignment clears its prior exclusion
+PASS: global file exclusion persists after restart and ancestor registration
+PASS: explicit file registration restores an excluded item
+PASS: folder removal preserves separately registered descendants only
+PASS: ancestor discovery cannot resurrect removed folder scope
+PASS: category rename persists with stable relationships
+PASS: category deletion preserves registration and becomes uncategorized
+PASS: failed commit emits failure only and preserves both memory and durable bytes
+PASS: real Windows destination lock preserves last committed data
+PASS: writer process terminated after flush and before atomic replacement
+PASS: abrupt writer exit leaves committed document untouched
+PASS: restart ignores incomplete staging file and commits normally
+PASS: stale app instance cannot overwrite another instance
+PASS: WPF save completes asynchronously
+PASS: real WPF create action shows success only after durable commit
+PASS: WPF save completes asynchronously
+PASS: WPF category assignment and category filter are connected
+PASS: WPF save completes asynchronously
+PASS: WPF remove-from-category preserves warehouse item
+PASS: WPF save completes asynchronously
+PASS: WPF rename action persists category identity
+PASS: WPF filter retains 4x4 inventory and recursive results
+PASS: minimum-size WPF scroll layout preserves readable square slots
+PASS: WPF failed save retains retryable preview and never displays success
+PASS: WPF retry persists preview and then reports success
+PASS: storage destination inside an original scope is rejected before creating metadata
+PASS: corrupt load locks writes and preserves diagnostic evidence
+PASS: T07 original paths, names, hashes, directory/file timestamps and surrounding entries unchanged: zero sidecars
+PASS: on: receipt/scan do not imply registration
+PASS: receipt and scan have distinct state contract
+PASS: existing pet bubble reflects real pending scan
+PASS: partial preview reports actual counts and keeps item reasons
+PASS: controlled IO boundary reached
+PASS: blocked durable write cannot publish registration success
+PASS: scan cancel is disabled while atomic save is underway
+PASS: warehouse hide leaves pending data operation running
+PASS: on: success reported after durable registration with partial exclusion and reasons
+PASS: on: durable recursive category result restored
+PASS: on: identical durable bytes across presentation modes
+PASS: partial saved result does not pretend all inputs registered
+PASS: registration cue expires without holding up data work
+PASS: on: failed save preserves data and never emits completion
+PASS: off: receipt/scan do not imply registration
+PASS: receipt and scan have distinct state contract
+PASS: off: optional reaction suppressed
+PASS: partial preview reports actual counts and keeps item reasons
+PASS: controlled IO boundary reached
+PASS: blocked durable write cannot publish registration success
+PASS: scan cancel is disabled while atomic save is underway
+PASS: warehouse hide leaves pending data operation running
+PASS: off: success reported after durable registration with partial exclusion and reasons
+PASS: off: durable recursive category result restored
+PASS: off: identical durable bytes across presentation modes
+PASS: suppressed results are not replayed on restore
+PASS: off: failed save preserves data and never emits completion
+PASS: observer-error: receipt/scan do not imply registration
+PASS: receipt and scan have distinct state contract
+PASS: existing pet bubble reflects real pending scan
+PASS: partial preview reports actual counts and keeps item reasons
+PASS: controlled IO boundary reached
+PASS: blocked durable write cannot publish registration success
+PASS: scan cancel is disabled while atomic save is underway
+PASS: warehouse hide leaves pending data operation running
+PASS: observer-error: success reported after durable registration with partial exclusion and reasons
+PASS: observer-error: durable recursive category result restored
+PASS: observer-error: identical durable bytes across presentation modes
+PASS: presentation and legacy save observer exceptions cannot turn commit into failure
+PASS: observer-error: failed save preserves data and never emits completion
+PASS: hidden: receipt/scan do not imply registration
+PASS: receipt and scan have distinct state contract
+PASS: hidden: optional reaction suppressed
+PASS: partial preview reports actual counts and keeps item reasons
+PASS: controlled IO boundary reached
+PASS: blocked durable write cannot publish registration success
+PASS: scan cancel is disabled while atomic save is underway
+PASS: warehouse hide leaves pending data operation running
+PASS: hidden: success reported after durable registration with partial exclusion and reasons
+PASS: hidden: durable recursive category result restored
+PASS: hidden: identical durable bytes across presentation modes
+PASS: suppressed results are not replayed on restore
+PASS: hidden: failed save preserves data and never emits completion
+PASS: quiet: receipt/scan do not imply registration
+PASS: receipt and scan have distinct state contract
+PASS: quiet: optional reaction suppressed
+PASS: partial preview reports actual counts and keeps item reasons
+PASS: controlled IO boundary reached
+PASS: blocked durable write cannot publish registration success
+PASS: scan cancel is disabled while atomic save is underway
+PASS: warehouse hide leaves pending data operation running
+PASS: quiet: success reported after durable registration with partial exclusion and reasons
+PASS: quiet: durable recursive category result restored
+PASS: quiet: identical durable bytes across presentation modes
+PASS: suppressed results are not replayed on restore
+PASS: quiet: failed save preserves data and never emits completion
+PASS: hiding warehouse does not cancel scan
+PASS: explicit scan cancellation reports no registration and disables save
+PASS: discarded preview is not registered or described as saved
+PASS: unexpected scan failure has an error state, not a completion cue
+PASS: actual window shutdown cancels scan independently of hide
+PASS: large bounded scan shows unqueried scope without percentage or success
+PASS: 10000 consecutive events coalesce to latest actual result without animation backlog
+PASS: enabling quiet mode immediately clears active storage reaction
+PASS: queued presentation is discarded on hide and not replayed
+PASS: T09 connection-state presentation contract needs no refresh engine
+PASS: real WPF settings switch disables only storage reactions
+PASS: T09 refresh state uses non-completion checking cue
+PASS: timer notification replaces the active storage cue
+PASS: storage feedback and activity refresh preserve the timer notification
+PASS: timer badge remains visible during storage feedback
+PASS: storage feedback resumes after timer notification dismissal
+PASS: storage cue retains its two-second lifetime after a timer notification
+PASS: closed character detaches presentation observer
+PASS: T08 original paths, names, contents, timestamps and surrounding entries unchanged: zero source writes
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: refresh detects added descendant and changed metadata
+PASS: new children inherit category while per-item category exclusions persist
+PASS: refresh does not resurrect unregistered descendant
+PASS: unchanged repeated refresh yields deterministic deduplicated items
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: moved and deleted originals retain old paths and confirmation-needed status
+PASS: restart restores refresh time and unresolved paths
+PASS: relink preview exposes both paths without mutating data
+PASS: cancelled relink preserves durable links
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: explicit selected file connection preserves effective classification
+PASS: old path cannot silently return after explicit reconnection
+PASS: missing parent keeps folder identity and does not infer child deletion
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: folder reconnection preserves separate descendant registration and category exclusions
+PASS: mapped global exclusions survive folder relink, refresh and restart
+PASS: explicit registration restores excluded material after reconnection
+PASS: duplicate destination preview exposes source and destination category relationships
+PASS: unapproved overlap cannot overwrite existing links
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: confirmed overlap preserves both classifications and a single visible item
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: denied ancestor preserves last child metadata with unqueried reason
+PASS: restored access is recovered by explicit refresh
+PASS: partial enumeration does not erase unobserved child information
+PASS: scan limit preserves unqueried prior entries
+PASS: mid-refresh cancellation leaves all committed data and timestamps unchanged
+PASS: refresh save failure retains last memory and durable snapshot
+PASS: changed destination invalidates relink preview before commit
+PASS: stale registration revision cannot apply old connection preview
+PASS: relink save failure preserves original connection
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: closed warehouse has no watcher or background refresh
+PASS: opening existing warehouse refreshes new child and displays check time
+PASS: WPF async operation completed
+PASS: real WPF missing item shows reason and offers explicit new-location action
+PASS: WPF explicit-path preview requires apply action
+PASS: relink preview scroll layout keeps readable inventory cells
+PASS: WPF connection cancel preserves durable state
+PASS: WPF async operation completed
+PASS: WPF apply completes only after selected connection is saved
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: reconnected data and old-path exclusion survive restart
+PASS: fresh process loads stored registrations and runs offline refresh
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: separate process restart preserves explicit connection and old-path exclusion
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: T08 observer presence does not change refresh results
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: T08 observer presence does not change refresh results
+PASS: T09 app operation changed zero original paths/content/timestamps/sidecars
+PASS: relink unions inherited and item-specific exclusions instead of reviving a removed category
+PASS: Timer UI zero defaults
+PASS: Timer UI letters blocked at input boundary
+PASS: Timer UI invalid paste blocked
+PASS: Timer UI focus selects existing digits
+PASS: Timer UI Enter commits and formats
+PASS: Timer UI commit updates display
+PASS: Timer UI empty commit becomes zero
+PASS: Timer UI minutes bounded
+PASS: Timer UI OFF preserves disabled long break
+PASS: Timer UI ON restores long break editing
+PASS: Timer UI quick add carries minutes
+PASS: Timer UI quick add saturates at max
+Timer UI render: C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\pomodoro-preview.png
+PASS: Timer UI general tab has independent time
+Timer UI render: C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\timer-preview.png
+PASS: Pomodoro zero focus rejected
+PASS: Pomodoro repeat range enforced
+PASS: Pomodoro start accepted
+PASS: Pomodoro duplicate start rejected
+PASS: Pomodoro focus to break
+PASS: Pomodoro break to next focus
+PASS: Pomodoro last focus goes directly to long break
+PASS: Pomodoro complete exactly once
+PASS: Pomodoro pause keeps subsecond remainder
+PASS: Pomodoro paused session blocks duplicate start
+PASS: Pomodoro paused clock does not elapse
+PASS: Pomodoro resume does not round or double subtract
+PASS: Pomodoro zero repeats and long break OFF finishes after one focus
+PASS: Pomodoro zero long break skipped
+PASS: Pomodoro large clock jump catches up without drift and skips zero breaks
+PASS: Pomodoro maximum repeat batch finishes
+PASS: Pomodoro stop is not completion
+PASS: Pomodoro pause after deadline cannot revive completed session
+PASS: Pomodoro UI zero focus does not start
+PASS: Pomodoro UI start commits input and locks settings
+PASS: Pomodoro UI pause stops ticker
+PASS: Pomodoro display rounds remaining time upwards
+PASS: Pomodoro closing view keeps execution alive
+PASS: Pomodoro reopen uses same window and session
+Timer UI render: C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\pomodoro-running.png
+PASS: Pomodoro completion updates view and stops ticker
+Timer UI render: C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\pomodoro-completed.png
+PASS: Pomodoro restart preserves settings
+PASS: Pomodoro UI stop returns to configuration
+PASS: Pomodoro dispose closes window and stops ticker
+PASS: Pomodoro native Windows clock advances through the actual dispatcher
+PASS: Countdown invalid durations rejected
+PASS: Countdown one second starts only once
+PASS: Countdown subsecond remainder kept
+PASS: Countdown pause holds time and blocks restart
+PASS: Countdown no rounding on resume
+PASS: Countdown completion exactly once
+PASS: Countdown maximum duration accepted
+PASS: Countdown large elapsed jump completes
+PASS: Countdown stop does not complete
+PASS: Countdown late pause cannot revive completion
+PASS: Countdown focus blocks countdown start
+PASS: Countdown paused focus blocks countdown start
+PASS: Countdown countdown blocks focus start
+PASS: Countdown paused countdown blocks focus start
+PASS: Countdown zero UI duration rejected
+PASS: Countdown UI start commits and locks settings/reset/other tab
+PASS: Countdown quick add cannot edit active timer
+PASS: Countdown UI pause freezes countdown
+Timer UI render: C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\countdown-paused.png
+PASS: Countdown close/reopen keeps same countdown
+Timer UI render: C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\countdown-running.png
+PASS: Countdown UI completion stops ticker
+Timer UI render: C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\countdown-completed.png
+PASS: Countdown restart keeps configured duration
+PASS: Countdown stop returns to configured time
+PASS: Countdown reset clears configured time
+PASS: Countdown switch back can start focus
+PASS: Countdown disposed session blocks starts
+PASS: Countdown real one-second countdown completes
+PASS: Timer integration missing settings starts at zero
+PASS: Timer integration all settings round trip including OFF duration
+PASS: Timer integration latest queued save wins
+PASS: Timer integration corrupt settings fall back with warning
+PASS: Timer integration stored ranges normalized
+PASS: Timer integration write failure reported without crashing
+PASS: Timer integration saved settings hydrate both tabs
+PASS: Timer integration close commits active edit before saving
+PASS: Timer integration restart restores settings without starting clocks
+PASS: Timer integration one notice per actual focus/break/long-break/completion transition
+PASS: Timer integration pause/resume/cancel do not fake completion
+PASS: Timer integration countdown notification once
+PASS: Timer integration character displays text bubble
+PASS: Timer integration notification does not steal focus
+PASS: Timer integration notification native window is passive and click-through
+PASS: Timer integration DND suppresses notices
+PASS: Timer integration open menu suppresses notices
+PASS: Timer integration hidden character suppresses notices
+PASS: Timer integration text bubble expires using existing bubble timer
+PASS: Timer integration catalog exposes real timer
+PASS: Timer integration timer panel has no native caption or taskbar entry
+PASS: Timer integration radial timer entry opens real window
+PASS: Timer integration repeated menu open uses single view
+PASS: Timer integration back returns to tools menu
+PASS: Timer integration linear entry reopens same timer
+PASS: Timer integration tray entry opens timer
+Timer UI render: C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\timer-final-pomodoro.png
+Timer UI render: C:\Users\dlaxo\OneDrive\바탕 화면\sw\Desktop Agent\tests\DesktopAgent.SmokeTests\bin\Release\net10.0-windows\timer-final-countdown.png
+PASS: Timer integration duck badge shows countdown
+PASS: Timer integration duck badge ticks with panel hidden
+PASS: Timer integration badge is passive and click-through
+PASS: Timer integration badge fits below duck near screen edge
+PASS: Timer integration paused badge keeps exact display
+PASS: Timer integration badge hides with duck
+PASS: Timer integration badge restores with duck
+PASS: Timer integration menu hides badge
+PASS: Timer integration DND hides badge
+PASS: Timer integration stop clears badge
+PASS: Timer integration duck badge also shows focus time
+PASS: Timer integration actual app countdown completion reaches character
+PASS: Timer integration completion clears badge
+PASS: application shutdown returned (tray disposed).
