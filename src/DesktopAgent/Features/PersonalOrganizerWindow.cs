@@ -31,6 +31,7 @@ internal sealed class PersonalOrganizerWindow : Window
     private bool allowClose;
     private bool closing;
     private bool reportingError;
+    private readonly HashSet<TodoItem> scheduleDrafts = new();
     private string view = "목록";
     private readonly TextBlock saveStatus = new() { Text = "불러오는 중", FontSize = 11, Margin = new Thickness(12, 2, 4, 2) };
     private readonly StackPanel rows = new();
@@ -95,10 +96,10 @@ internal sealed class PersonalOrganizerWindow : Window
         DockPanel.SetDock(tabs, Dock.Top); body.Children.Add(tabs);
         foreach (var name in new[] { "목록", "보관함", "휴지통" }) {
             var tab = new Button { Content = name, Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(2) };
-            tab.Click += (_, _) => { view = name; Render(); }; tabs.Children.Add(tab);
+            tab.Click += (_, _) => { if (view == name || !ConfirmScheduleDiscard()) return; view = name; Render(); }; tabs.Children.Add(tab);
         }
         var reload = new Button { Content = "새로 읽기", Padding = new Thickness(5), Margin = new Thickness(2) };
-        reload.Click += async (_, _) => { if (!dirty || ConfirmReload(this)) await ReloadAsync(true); };
+        reload.Click += async (_, _) => { if ((!dirty && scheduleDrafts.Count == 0) || ConfirmReload(this)) await ReloadAsync(true); };
         tabs.Children.Add(reload);
         DockPanel.SetDock(saveStatus, Dock.Bottom); body.Children.Add(saveStatus);
         body.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -180,13 +181,46 @@ internal sealed class PersonalOrganizerWindow : Window
             ToolTip = "할 일 삭제" };
         Grid.SetColumn(remove, 3);
         line.Children.Add(remove);
-        var dateEditor = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed,
+        var dateEditor = new StackPanel { Visibility = Visibility.Collapsed,
             Margin = new Thickness(35, 0, 0, 5) };
         holder.Children.Add(dateEditor);
-        var picker = new DatePicker { Width = 135, SelectedDate = item?.DueDate };
-        dateEditor.Children.Add(picker);
+        var zone = item is null ? TimeZoneInfo.Local : TodoSchedule.Zone(item);
+        var localDue = item?.DueAt is DateTimeOffset instant ? TimeZoneInfo.ConvertTime(instant, zone).DateTime : item?.DueDate;
+        var dateLine = new StackPanel { Orientation = Orientation.Horizontal };
+        dateEditor.Children.Add(dateLine);
+        var picker = new DatePicker { Width = 135, SelectedDate = localDue?.Date };
+        dateLine.Children.Add(picker);
         var clearDate = new Button { Content = "기한 지우기", Margin = new Thickness(5, 0, 0, 0) };
-        dateEditor.Children.Add(clearDate);
+        dateLine.Children.Add(clearDate);
+        var timed = new CheckBox { Content = "시간 지정", IsChecked = item?.DueAt is not null, Margin = new Thickness(0, 5, 0, 3) };
+        dateEditor.Children.Add(timed);
+        var time = new TextBox { Text = item?.DueAt is not null ? localDue!.Value.ToString("HH:mm") : "09:00", Width = 65, HorizontalAlignment = HorizontalAlignment.Left,
+            ToolTip = "24시간제 HH:mm", MaxLength = 5, IsEnabled = timed.IsChecked == true };
+        dateEditor.Children.Add(time);
+        var zoneLabel = new TextBlock { Text = zone.DisplayName, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3) };
+        dateEditor.Children.Add(zoneLabel);
+        var remind = new CheckBox { Content = "알림 켜기 (오늘 안내에도 포함)", IsChecked = item?.ReminderEnabled == true, IsEnabled = timed.IsChecked == true };
+        dateEditor.Children.Add(remind);
+        var lead = new ComboBox { Width = 110, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4),
+            ItemsSource = new[] { "10분 전", "기한 시각" }, SelectedIndex = item?.DueAt is not null && item.RemindAt == item.DueAt ? 1 : 0 };
+        dateEditor.Children.Add(lead);
+        var scheduleStatus = new TextBlock { Text = "시간·알림 변경 후 적용을 눌러주세요.", FontSize = 11, TextWrapping = TextWrapping.Wrap };
+        var apply = new Button { Content = "시간·알림 적용", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 3, 6, 3) };
+        dateEditor.Children.Add(apply); dateEditor.Children.Add(scheduleStatus);
+        void ToggleTime() {
+            time.IsEnabled = timed.IsChecked == true; remind.IsEnabled = time.IsEnabled;
+            if (!time.IsEnabled) remind.IsChecked = false;
+        }
+        void MarkSchedule() {
+            if (item is null || rendering) return;
+            scheduleDrafts.Add(item);
+            scheduleStatus.Text = "적용 전 · 시간·알림 적용을 눌러주세요.";
+        }
+        timed.Checked += (_, _) => { ToggleTime(); MarkSchedule(); };
+        timed.Unchecked += (_, _) => { ToggleTime(); MarkSchedule(); };
+        time.TextChanged += (_, _) => MarkSchedule();
+        remind.Checked += (_, _) => MarkSchedule(); remind.Unchecked += (_, _) => MarkSchedule();
+        lead.SelectionChanged += (_, _) => MarkSchedule();
         var divider = new Border { Height = 2, Background = Rule, Margin = new Thickness(35, 4, 0, 0) };
         holder.Children.Add(divider);
         void AddActions() {
@@ -194,6 +228,7 @@ internal sealed class PersonalOrganizerWindow : Window
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(35, 1, 0, 2) };
             var archive = new Button { Content = item.Deleted ? "목록으로 복원" : item.Archived ? "목록으로 이동" : "보관", Padding = new Thickness(6, 2, 6, 2) };
             archive.Click += (_, _) => {
+                if (!ConfirmScheduleDiscard()) return;
                 if (item.Deleted || item.Archived) { item.Deleted = false; item.Archived = false; }
                 else item.Archived = true;
                 ScheduleSave(); Render();
@@ -210,7 +245,9 @@ internal sealed class PersonalOrganizerWindow : Window
             remove.ToolTip = "휴지통으로 이동";
             AddActions();
             date.Visibility = item is null ? Visibility.Hidden : Visibility.Visible;
-            date.Content = item?.DueDate is DateTime due ? due.ToString("MM/dd") : "기한";
+            date.Content = item?.DueAt is DateTimeOffset at ? TimeZoneInfo.ConvertTime(at, zone).ToString("MM/dd\nHH:mm") : item?.DueDate is DateTime due ? due.ToString("MM/dd") : "기한";
+            date.Height = item?.DueAt is null ? 27 : 36;
+            date.ToolTip = item?.DueAt is null ? "기한 설정" : $"{zone.DisplayName}\n알림 {(item.ReminderEnabled ? "켜짐" : "꺼짐")}";
             text.TextDecorations = complete ? TextDecorations.Strikethrough : null;
             text.Foreground = complete ? Muted : Ink;
             hint.Visibility = item is null && text.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -233,13 +270,30 @@ internal sealed class PersonalOrganizerWindow : Window
         };
         check.Click += (_, _) => { if (item is null) return; item.Completed = !item.Completed;
             UpdateRow(); UpdateCount(); ScheduleSave(); };
-        remove.Click += (_, _) => { if (item is null) return; item.Deleted = true;
-            rows.Children.Remove(holder); UpdateCount(); ScheduleSave(); };
+        remove.Click += (_, _) => { if (item is null || !ConfirmScheduleDiscard()) return; item.Deleted = true;
+            ScheduleSave(); Render(); };
         date.Click += (_, _) => { if (item is not null) dateEditor.Visibility = dateEditor.Visibility == Visibility.Visible
             ? Visibility.Collapsed : Visibility.Visible; };
+        apply.Click += (_, _) => {
+            if (item is null) return;
+            try {
+                TodoSchedule.Apply(item, picker.SelectedDate, timed.IsChecked == true ? time.Text : null,
+                    remind.IsChecked == true, lead.SelectedIndex == 1 ? 0 : 10, zone);
+                scheduleDrafts.Remove(item);
+                scheduleStatus.Text = "적용됨 · 아래 저장 상태를 확인하세요.";
+                UpdateRow(); ScheduleSave();
+            } catch (ArgumentException ex) { scheduleStatus.Text = ex.Message; }
+        };
         picker.SelectedDateChanged += (_, _) => { if (item is null || rendering) return;
+            if (timed.IsChecked == true || item.DueAt is not null) { MarkSchedule(); return; }
             item.DueDate = picker.SelectedDate; UpdateRow(); ScheduleSave(); };
-        clearDate.Click += (_, _) => picker.SelectedDate = null;
+        clearDate.Click += (_, _) => {
+            if (item is null) return;
+            TodoSchedule.Apply(item, null, null, false, 10, zone);
+            timed.IsChecked = false; remind.IsChecked = false; picker.SelectedDate = null;
+            scheduleDrafts.Remove(item);
+            scheduleStatus.Text = "기한·알림 해제됨"; UpdateRow(); ScheduleSave();
+        };
     }
 
     private void UpdateCount()
@@ -277,6 +331,7 @@ internal sealed class PersonalOrganizerWindow : Window
 
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (!allowClose && !ConfirmScheduleDiscard()) { e.Cancel = true; return; }
         if (allowClose || (!dirty && saveGate.CurrentCount > 0)) return;
         e.Cancel = true;
         if (closing) return;
@@ -290,12 +345,14 @@ internal sealed class PersonalOrganizerWindow : Window
     internal async Task ReloadAsync(bool discard = false)
     {
         await saveGate.WaitAsync();
-        if (dirty && !discard) { saveGate.Release(); return; }
+        if ((dirty || scheduleDrafts.Count > 0) && !discard) { saveGate.Release(); return; }
         var version = editVersion;
         try
         {
             var loaded = await store.LoadAsync();
             if (editVersion != version) return;
+            if (!discard && scheduleDrafts.Count > 0) return;
+            scheduleDrafts.Clear();
             baseline = loaded;
             tasks.Clear();
             tasks.AddRange(JsonSerializer.Deserialize<List<TodoItem>>(JsonSerializer.Serialize(loaded.Items))!);
@@ -308,6 +365,16 @@ internal sealed class PersonalOrganizerWindow : Window
     }
 
     private static readonly HashSet<Task<bool>> pendingTransfers = new();
+    internal static Func<Window, bool> ConfirmUnappliedSchedule = owner => MessageBox.Show(owner,
+        "아직 적용하지 않은 시간·알림 변경이 있습니다. 이 변경을 버리고 계속할까요?", "적용 전 변경", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
+    private bool ConfirmScheduleDiscard()
+    {
+        if (scheduleDrafts.Count == 0) return true;
+        if (!ConfirmUnappliedSchedule(this)) return false;
+        scheduleDrafts.Clear();
+        Render(); // A cancelled exit or failed save must not leave discarded draft values on screen.
+        return true;
+    }
     private void ShowError(string message)
     {
         reportingError = true;
@@ -353,6 +420,7 @@ internal sealed class PersonalOrganizerWindow : Window
         catch { return false; } // The originating memo displays the error and remains open.
         var window = current;
         if (window is null) return true;
+        if (!window.ConfirmScheduleDiscard()) return false;
         window.saveTimer.Stop();
         var wasEnabled = window.IsEnabled;
         window.IsEnabled = false;

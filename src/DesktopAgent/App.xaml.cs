@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using Microsoft.Win32;
 using System.Windows.Forms.Integration;
@@ -31,6 +32,7 @@ public partial class App : Application
     private CharacterWindow? character;
     private LocalNotificationService? notifications;
     private Features.Timer.PomodoroSession? timerSession;
+    private bool characterHidden = true;
     private System.Action? updateTimerBadge;
     public string? TimerSettingsPath { get; set; }
 
@@ -58,9 +60,10 @@ public partial class App : Application
             localWorkItems,
             localWorkItems,
             new CharacterNotificationPresenter(mainCharacter),
-            () => mainCharacter.IsNotificationSuppressed);
+            () => mainCharacter.IsNotificationSuppressed || Volatile.Read(ref characterHidden));
         notifications = localNotifications;
         mainCharacter.NotificationSuppressionChanged += OnNotificationSuppressionChanged;
+        mainCharacter.IsVisibleChanged += OnCharacterVisibilityChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         mainCharacter.MouseRightButtonUp += (_, args) =>
         {
@@ -112,7 +115,10 @@ public partial class App : Application
     {
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         if (character is not null)
+        {
             character.NotificationSuppressionChanged -= OnNotificationSuppressionChanged;
+            character.IsVisibleChanged -= OnCharacterVisibilityChanged;
+        }
         recording?.Shutdown();
         FeatureCatalog.ConfigureRecording(null);
         calendar?.Close();
@@ -139,6 +145,13 @@ public partial class App : Application
     {
         if (character is { IsNotificationSuppressed: false })
             notifications?.RequestImmediateCheck();
+    }
+
+    private void OnCharacterVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        bool hidden = !(bool)e.NewValue;
+        Volatile.Write(ref characterHidden, hidden);
+        if (!hidden) notifications?.RequestImmediateCheck();
     }
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)

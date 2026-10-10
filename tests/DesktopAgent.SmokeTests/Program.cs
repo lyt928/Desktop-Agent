@@ -80,7 +80,7 @@ internal static class Program
                 }
                 if (args.Length == 1 && args[0] == "--todo-only")
                 {
-                    await TodoStoreTests.RunAsync(); await OrganizerTests.RunAsync();
+                    await TodoStoreTests.RunAsync(); await OrganizerTests.RunAsync(); await TodoScheduleTests.RunAsync();
                     noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck(); result = 0; return;
                 }
                 WeatherApiSettingsTests.Run();
@@ -170,6 +170,7 @@ internal static class Program
                 await MenuTests.RunAsync(window);
                 await TodoStoreTests.RunAsync();
                 await OrganizerTests.RunAsync();
+                await TodoScheduleTests.RunAsync();
                 await CalendarMergeTests.RunAsync(window);
                 await StorageTests.RunAsync();
                 await StoragePersistenceTests.RunAsync();

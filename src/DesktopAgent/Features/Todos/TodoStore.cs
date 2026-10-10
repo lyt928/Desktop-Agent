@@ -104,6 +104,8 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
         Validate(items);
         foreach (var item in items)
         {
+            item.ReminderEnabled = false;
+            item.RemindAt = null;
             using var collision = db.CreateCommand(); collision.Transaction = transaction;
             collision.CommandText = "SELECT count(*) FROM work_items WHERE id=$id";
             collision.Parameters.AddWithValue("$id", item.Id.ToString("D"));
@@ -123,7 +125,7 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
         using var command = db.CreateCommand(); command.Transaction = transaction;
         command.CommandText = """
             SELECT w.id,w.title,w.due_date,w.status,v.completed,v.archived,v.deleted,
-                   w.updated_at_utc,w.body,w.due_at_utc,w.remind_at_utc,v.active_status
+                   w.updated_at_utc,w.body,w.due_at_utc,w.remind_at_utc,v.active_status,w.time_zone_id
             FROM work_items w LEFT JOIN todo_view_state v ON v.item_id=w.id
             WHERE w.type='todo' ORDER BY w.created_at_utc,w.id
             """;
@@ -136,6 +138,11 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
             items.Add(new TodoItem {
                 Id = Guid.Parse(reader.GetString(0)), Title = reader.GetString(1),
                 DueDate = reader.IsDBNull(2) ? null : DateOnly.Parse(reader.GetString(2)).ToDateTime(TimeOnly.MinValue),
+                DueAt = reader.IsDBNull(9) ? null : DateTimeOffset.Parse(reader.GetString(9), System.Globalization.CultureInfo.InvariantCulture),
+                RemindAt = reader.IsDBNull(10) ? null : DateTimeOffset.Parse(reader.GetString(10), System.Globalization.CultureInfo.InvariantCulture),
+                TimeZoneId = reader.IsDBNull(12) ? null : reader.GetString(12),
+                ReminderEnabled = !reader.IsDBNull(9) && (reader.GetString(3) == "confirmed" ||
+                    (reader.GetString(3) is "done" or "cancelled" && !reader.IsDBNull(11) && reader.GetString(11) == "confirmed")),
                 Completed = reader.GetString(3) == "done" || (reader.GetString(3) == "cancelled" && !reader.IsDBNull(4) && reader.GetInt64(4) != 0),
                 Archived = !reader.IsDBNull(5) && reader.GetInt64(5) != 0,
                 Deleted = !reader.IsDBNull(6) && reader.GetInt64(6) != 0
@@ -154,17 +161,21 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
         // Preserve the previous active state for items originating in other consumers.
         command.CommandText = "SELECT CASE WHEN w.status IN ('pending','confirmed') THEN w.status ELSE COALESCE(v.active_status,'pending') END FROM work_items w LEFT JOIN todo_view_state v ON v.item_id=w.id WHERE w.id=$id";
         var active = command.ExecuteScalar() as string ?? "pending";
+        if (old is null || old.DueDate != item.DueDate || old.DueAt != item.DueAt || old.ReminderEnabled != item.ReminderEnabled || old.RemindAt != item.RemindAt)
+            active = item.ReminderEnabled ? "confirmed" : "pending";
+        command.Parameters.AddWithValue("$due_at", item.DueAt is DateTimeOffset dueAt ? dueAt.ToUniversalTime().ToString("O") : DBNull.Value);
+        command.Parameters.AddWithValue("$remind_at", item.RemindAt is DateTimeOffset remindAt ? remindAt.ToUniversalTime().ToString("O") : DBNull.Value);
+        command.Parameters.AddWithValue("$zone", (object?)item.TimeZoneId ?? DBNull.Value);
         command.Parameters.AddWithValue("$status", item.Deleted || item.Archived ? "cancelled" : item.Completed ? "done" : active);
         if (old is null)
             command.CommandText = """
-                INSERT INTO work_items(id,type,title,all_day,due_date,status,source,created_at_utc,updated_at_utc)
-                VALUES($id,'todo',$title,0,$due,$status,'manual',$now,$now)
+                INSERT INTO work_items(id,type,title,all_day,due_date,due_at_utc,remind_at_utc,time_zone_id,status,source,created_at_utc,updated_at_utc)
+                VALUES($id,'todo',$title,0,$due,$due_at,$remind_at,$zone,$status,'manual',$now,$now)
                 """;
         else
         {
-            // A date change is explicit; unrelated edits retain timed due/reminder data.
-            command.CommandText = "UPDATE work_items SET title=$title,status=$status,updated_at_utc=$now" +
-                (old.DueDate != item.DueDate ? ",due_date=$due,due_at_utc=NULL" : "") + " WHERE id=$id AND type='todo'";
+            command.CommandText = "UPDATE work_items SET title=$title,status=$status,updated_at_utc=$now," +
+                "due_date=$due,due_at_utc=$due_at,remind_at_utc=$remind_at,time_zone_id=$zone WHERE id=$id AND type='todo'";
         }
         if (command.ExecuteNonQuery() != 1) throw new IOException("할 일 저장 대상이 변경되었습니다.");
         command.Parameters.AddWithValue("$completed", item.Completed ? 1 : 0);
@@ -182,5 +193,7 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
     {
         if (items.Any(x => x is null || x.Id == Guid.Empty || string.IsNullOrWhiteSpace(x.Title)) || items.Select(x => x.Id).Distinct().Count() != items.Count)
             throw new InvalidDataException("빈 제목 또는 중복/잘못된 ID가 있습니다. 내용을 확인하세요.");
+        if (items.Any(x => (x.DueDate is not null && x.DueAt is not null) || (x.ReminderEnabled && x.DueAt is null)))
+            throw new InvalidDataException("날짜 기한과 시각 기한을 동시에 지정할 수 없으며 알림에는 시각 기한이 필요합니다.");
     }
 }

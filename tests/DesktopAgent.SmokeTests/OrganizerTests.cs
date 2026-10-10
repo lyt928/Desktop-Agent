@@ -93,6 +93,36 @@ internal static class OrganizerTests
             Check((await store.LoadAsync()).Items[0].DueDate==new DateTime(2026,10,15),"T17 UI date-only due persists without time conversion");
             ClickNamed(todo,"기한 지우기"); await todo.PersistAsync();
             Check((await store.LoadAsync()).Items[0].DueDate is null,"T17 UI clears date-only due");
+            picker.SelectedDate=new DateTime(2026,10,15);
+            var timed=Visuals<CheckBox>(todo).First(x=>Equals(x.Content,"시간 지정")); timed.IsChecked=true;
+            var clock=Visuals<TextBox>(todo).First(x=>x.MaxLength==5); clock.Text="15:00";
+            var reminder=Visuals<CheckBox>(todo).First(x=>Equals(x.Content,"알림 켜기 (오늘 안내에도 포함)"));
+            Check(reminder.IsChecked!=true,"T17 schedule UI keeps reminder off until explicitly selected");
+            await todo.ReloadAsync();
+            Check(clock.Text=="15:00"&&clock.IsVisible,"T17 schedule unapplied time survives automatic reload");
+            var oldUnapplied=PersonalOrganizerWindow.ConfirmUnappliedSchedule;
+            PersonalOrganizerWindow.ConfirmUnappliedSchedule=_=>false;
+            try { Check(!await PersonalOrganizerWindow.FlushForShutdownAsync()&&todo.IsVisible,"T17 schedule exit can cancel discarding unapplied edits"); }
+            finally { PersonalOrganizerWindow.ConfirmUnappliedSchedule=oldUnapplied; }
+            reminder.IsChecked=true; ClickNamed(todo,"시간·알림 적용"); await todo.PersistAsync();
+            var scheduled=(await store.LoadAsync()).Items[0];
+            Check(scheduled.DueAt is not null&&scheduled.ReminderEnabled&&scheduled.RemindAt==scheduled.DueAt.Value.AddMinutes(-10),"T17 schedule UI applies local time and ten-minute reminder");
+            clock.Text="99:99"; ClickNamed(todo,"시간·알림 적용"); await todo.PersistAsync();
+            Check((await store.LoadAsync()).Items[0].DueAt==scheduled.DueAt,"T17 schedule UI rejects malformed time without changing saved schedule");
+            clock.Text="15:00"; Visuals<ComboBox>(todo).First(x=>x.Items.Count==2).SelectedIndex=1;
+            ClickNamed(todo,"시간·알림 적용"); await todo.PersistAsync();
+            Check((await store.LoadAsync()).Items[0].RemindAt==scheduled.DueAt,"T17 schedule UI selects on-time reminder");
+            await Preview(todo,Environment.GetEnvironmentVariable("DESKTOP_AGENT_TODO_PREVIEW") is string schedulePath?schedulePath+".schedule.png":null);
+            ClickNamed(todo,"기한 지우기"); await todo.PersistAsync();
+            Check((await store.LoadAsync()).Items[0].DueAt is null&&!(await store.LoadAsync()).Items[0].ReminderEnabled,"T17 schedule UI clear removes time and reminder together");
+            timed.IsChecked=true; clock.Text="16:00";
+            PersonalOrganizerWindow.ConfirmUnappliedSchedule=_=>true;
+            try {
+                Check(await PersonalOrganizerWindow.FlushForShutdownAsync(),"T17 schedule explicit discard allows exit preparation");
+                todo.UpdateLayout();
+                Check(Visuals<CheckBox>(todo).First(x=>Equals(x.Content,"시간 지정")).IsChecked!=true&&(await store.LoadAsync()).Items[0].DueAt is null,
+                    "T17 schedule discarded draft resets controls without saving it");
+            } finally { PersonalOrganizerWindow.ConfirmUnappliedSchedule=oldUnapplied; }
             Click((Button)Line(todo,0).Children[2]);
             await Task.Delay(450); Check((await store.LoadAsync()).Items.Count==2,"T17 edits automatically save in shared SQLite");
             await Preview(todo,Environment.GetEnvironmentVariable("DESKTOP_AGENT_TODO_PREVIEW"));
@@ -104,7 +134,14 @@ internal static class OrganizerTests
             Check(Entry(todo,0).Text=="첫 번째 할 일","T17 archive separates completed task from active list");
             await Preview(todo,Environment.GetEnvironmentVariable("DESKTOP_AGENT_TODO_PREVIEW") is string p?p+".archive.png":null);
             ClickNamed(todo,"목록으로 이동"); await todo.PersistAsync(); ClickNamed(todo,"목록");
-            Click((Button)Line(todo,0).Children[3]); await todo.PersistAsync(); ClickNamed(todo,"휴지통"); todo.UpdateLayout();
+            todo.UpdateLayout();
+            Visuals<CheckBox>(todo).First(x=>Equals(x.Content,"시간 지정")).IsChecked=true;
+            PersonalOrganizerWindow.ConfirmUnappliedSchedule=_=>true;
+            try { Click((Button)Line(todo,0).Children[3]); }
+            finally { PersonalOrganizerWindow.ConfirmUnappliedSchedule=oldUnapplied; }
+            await todo.PersistAsync();
+            Check(Entry(todo,0).Text=="두 번째 할 일","T17 schedule trash after discarding a draft removes the active row");
+            ClickNamed(todo,"휴지통"); todo.UpdateLayout();
             Check(Entry(todo,0).Text=="첫 번째 할 일","T17 deletion retains content in trash");
             await Preview(todo,Environment.GetEnvironmentVariable("DESKTOP_AGENT_TODO_PREVIEW") is string q?q+".trash.png":null);
             ClickNamed(todo,"목록으로 복원"); await todo.PersistAsync(); ClickNamed(todo,"목록");
