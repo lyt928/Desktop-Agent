@@ -1,6 +1,0 @@
-# No Python packages are required by this project.
-# This is a Windows x64 .NET 10 WPF application, not a Python application.
-# Required SDK: .NET SDK 10.0.401 x64 (pinned in global.json).
-# WPF and Windows Forms are provided by the .NET SDK; no external NuGet packages.
-# pip install -r requirements.txt does not install the .NET SDK.
-# See README.md for SDK installation, then run: ./scripts/dev.ps1 build
