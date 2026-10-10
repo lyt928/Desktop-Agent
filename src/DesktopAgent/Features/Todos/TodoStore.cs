@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using DesktopAgent.Common.Events;
+using Microsoft.Data.Sqlite;
+
+namespace DesktopAgent.Features.Todos;
+
+internal sealed record TodoSnapshot(List<TodoItem> Items, string Version);
+
+// Uses the shared database and work_items records; only view state and migration receipts are Todo-specific.
+internal sealed class TodoStore(LocalProvider provider, string legacyPath)
+{
+    internal Action? BeforeCommit { get; set; }
+    private SqliteConnection Open()
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder {
+            DataSource = provider.DatabasePath, DefaultTimeout = 2 }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;";
+        command.ExecuteNonQuery();
+        return connection;
+    }
+
+    public async Task<TodoSnapshot> LoadAsync()
+    {
+        await provider.InitializeAsync().ConfigureAwait(false);
+        return await Task.Run(() => {
+            using var db = Open();
+            using var transaction = db.BeginTransaction();
+            EnsureSchema(db, transaction);
+            Migrate(db, transaction);
+            var snapshot = Read(db, transaction);
+            transaction.Commit();
+            return snapshot;
+        }).ConfigureAwait(false);
+    }
+
+    public async Task<TodoSnapshot> SaveAsync(TodoSnapshot baseline, List<TodoItem> edited)
+    {
+        Validate(edited);
+        await provider.InitializeAsync().ConfigureAwait(false);
+        return await Task.Run(() => {
+            using var db = Open();
+            using var transaction = db.BeginTransaction();
+            EnsureSchema(db, transaction);
+            var current = Read(db, transaction);
+            if (current.Version != baseline.Version)
+                throw new IOException("다른 창이나 앱에서 목록이 변경되었습니다. 편집을 복사해 둔 뒤 '새로 읽기'로 최신 목록을 확인하세요.");
+            if (baseline.Items.Any(old => edited.All(item => item.Id != old.Id)))
+                throw new InvalidOperationException("할 일은 영구 삭제할 수 없습니다. 휴지통으로 옮겨주세요.");
+            foreach (var item in edited)
+            {
+                var old = baseline.Items.SingleOrDefault(x => x.Id == item.Id);
+                if (old is null || JsonSerializer.Serialize(old) != JsonSerializer.Serialize(item))
+                    Write(db, transaction, item, old);
+            }
+            BeforeCommit?.Invoke();
+            var saved = Read(db, transaction);
+            transaction.Commit();
+            return saved;
+        }).ConfigureAwait(false);
+    }
+
+    private static void EnsureSchema(SqliteConnection db, SqliteTransaction transaction)
+    {
+        using var command = db.CreateCommand(); command.Transaction = transaction;
+        command.CommandText = """
+            CREATE TABLE IF NOT EXISTS todo_view_state (
+                item_id TEXT PRIMARY KEY REFERENCES work_items(id) ON DELETE CASCADE,
+                completed INTEGER NOT NULL, archived INTEGER NOT NULL, deleted INTEGER NOT NULL,
+                active_status TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS todo_migrations (name TEXT PRIMARY KEY, source_hash TEXT NOT NULL);
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    private void Migrate(SqliteConnection db, SqliteTransaction transaction)
+    {
+        using var receipt = db.CreateCommand(); receipt.Transaction = transaction;
+        receipt.CommandText = "SELECT count(*) FROM todo_migrations WHERE name='legacy-json-v1'";
+        if ((long)receipt.ExecuteScalar()! != 0) return;
+        // The source is retained byte-for-byte. Invalid input never creates a successful receipt.
+        byte[]? bytes = File.Exists(legacyPath) ? File.ReadAllBytes(legacyPath) : null;
+        var items = new List<TodoItem>();
+        if (bytes is not null)
+        {
+            using var json = JsonDocument.Parse(bytes);
+            if (json.RootElement.ValueKind != JsonValueKind.Array)
+                throw new InvalidDataException("기존 할 일 파일이 목록 형식이 아닙니다. 원본을 보존했습니다.");
+            foreach (var element in json.RootElement.EnumerateArray())
+            {
+                if (!element.TryGetProperty("Id", out var id) || !id.TryGetGuid(out var guid) || guid == Guid.Empty)
+                    throw new InvalidDataException("기존 할 일의 ID가 올바르지 않습니다. 원본을 보존했습니다.");
+                items.Add(element.Deserialize<TodoItem>() ?? throw new InvalidDataException("빈 할 일 자료입니다."));
+            }
+        }
+        Validate(items);
+        foreach (var item in items)
+        {
+            using var collision = db.CreateCommand(); collision.Transaction = transaction;
+            collision.CommandText = "SELECT count(*) FROM work_items WHERE id=$id";
+            collision.Parameters.AddWithValue("$id", item.Id.ToString("D"));
+            if ((long)collision.ExecuteScalar()! != 0)
+                throw new IOException("기존 자료와 저장소의 ID가 충돌합니다. 덮어쓰지 않았습니다.");
+            Write(db, transaction, item, null);
+        }
+        using var mark = db.CreateCommand(); mark.Transaction = transaction;
+        mark.CommandText = "INSERT INTO todo_migrations VALUES ('legacy-json-v1', $hash)";
+        mark.Parameters.AddWithValue("$hash", bytes is null ? "absent" : Convert.ToHexString(SHA256.HashData(bytes)));
+        mark.ExecuteNonQuery();
+        BeforeCommit?.Invoke();
+    }
+
+    private static TodoSnapshot Read(SqliteConnection db, SqliteTransaction transaction)
+    {
+        using var command = db.CreateCommand(); command.Transaction = transaction;
+        command.CommandText = """
+            SELECT w.id,w.title,w.due_date,w.status,v.completed,v.archived,v.deleted,
+                   w.updated_at_utc,w.body,w.due_at_utc,w.remind_at_utc,v.active_status
+            FROM work_items w LEFT JOIN todo_view_state v ON v.item_id=w.id
+            WHERE w.type='todo' ORDER BY w.created_at_utc,w.id
+            """;
+        using var reader = command.ExecuteReader();
+        var items = new List<TodoItem>(); var signature = new StringBuilder();
+        while (reader.Read())
+        {
+            var raw = new object[reader.FieldCount]; reader.GetValues(raw);
+            signature.Append(JsonSerializer.Serialize(raw));
+            items.Add(new TodoItem {
+                Id = Guid.Parse(reader.GetString(0)), Title = reader.GetString(1),
+                DueDate = reader.IsDBNull(2) ? null : DateOnly.Parse(reader.GetString(2)).ToDateTime(TimeOnly.MinValue),
+                Completed = reader.GetString(3) == "done" || (reader.GetString(3) == "cancelled" && !reader.IsDBNull(4) && reader.GetInt64(4) != 0),
+                Archived = !reader.IsDBNull(5) && reader.GetInt64(5) != 0,
+                Deleted = !reader.IsDBNull(6) && reader.GetInt64(6) != 0
+            });
+        }
+        return new(items, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature.ToString()))));
+    }
+
+    private static void Write(SqliteConnection db, SqliteTransaction transaction, TodoItem item, TodoItem? old)
+    {
+        using var command = db.CreateCommand(); command.Transaction = transaction;
+        command.Parameters.AddWithValue("$id", item.Id.ToString("D"));
+        command.Parameters.AddWithValue("$title", item.Title);
+        command.Parameters.AddWithValue("$due", item.DueDate is DateTime date ? date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : DBNull.Value);
+        command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+        // Preserve the previous active state for items originating in other consumers.
+        command.CommandText = "SELECT CASE WHEN w.status IN ('pending','confirmed') THEN w.status ELSE COALESCE(v.active_status,'pending') END FROM work_items w LEFT JOIN todo_view_state v ON v.item_id=w.id WHERE w.id=$id";
+        var active = command.ExecuteScalar() as string ?? "pending";
+        command.Parameters.AddWithValue("$status", item.Deleted || item.Archived ? "cancelled" : item.Completed ? "done" : active);
+        if (old is null)
+            command.CommandText = """
+                INSERT INTO work_items(id,type,title,all_day,due_date,status,source,created_at_utc,updated_at_utc)
+                VALUES($id,'todo',$title,0,$due,$status,'manual',$now,$now)
+                """;
+        else
+        {
+            // A date change is explicit; unrelated edits retain timed due/reminder data.
+            command.CommandText = "UPDATE work_items SET title=$title,status=$status,updated_at_utc=$now" +
+                (old.DueDate != item.DueDate ? ",due_date=$due,due_at_utc=NULL" : "") + " WHERE id=$id AND type='todo'";
+        }
+        if (command.ExecuteNonQuery() != 1) throw new IOException("할 일 저장 대상이 변경되었습니다.");
+        command.Parameters.AddWithValue("$completed", item.Completed ? 1 : 0);
+        command.Parameters.AddWithValue("$archived", item.Archived ? 1 : 0);
+        command.Parameters.AddWithValue("$deleted", item.Deleted ? 1 : 0);
+        command.Parameters.AddWithValue("$active", active);
+        command.CommandText = """
+            INSERT INTO todo_view_state VALUES($id,$completed,$archived,$deleted,$active)
+            ON CONFLICT(item_id) DO UPDATE SET completed=$completed,archived=$archived,deleted=$deleted,active_status=$active
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    private static void Validate(List<TodoItem> items)
+    {
+        if (items.Any(x => x is null || x.Id == Guid.Empty || string.IsNullOrWhiteSpace(x.Title)) || items.Select(x => x.Id).Distinct().Count() != items.Count)
+            throw new InvalidDataException("빈 제목 또는 중복/잘못된 ID가 있습니다. 내용을 확인하세요.");
+    }
+}

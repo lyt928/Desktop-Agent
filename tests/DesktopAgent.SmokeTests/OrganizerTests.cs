@@ -2,133 +2,151 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DesktopAgent;
+using DesktopAgent.Common.Events;
 using DesktopAgent.Common.Navigation;
+using DesktopAgent.Features;
+using DesktopAgent.Features.Todos;
 
 internal static class OrganizerTests
 {
+    private static StackPanel Rows(Window w) => (StackPanel)w.GetType().GetField("rows", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(w)!;
+    private static Grid Line(Window w, int i) => (Grid)((StackPanel)Rows(w).Children[i]).Children[0];
+    private static TextBox Entry(Window w, int i) => ((Grid)Line(w,i).Children[1]).Children.OfType<TextBox>().Single();
+    private static void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    private static System.Collections.Generic.IEnumerable<T> Visuals<T>(DependencyObject root) where T : DependencyObject {
+        for (int i=0; i<VisualTreeHelper.GetChildrenCount(root); i++) {
+            var child=VisualTreeHelper.GetChild(root,i); if(child is T found) yield return found;
+            foreach(var nested in Visuals<T>(child)) yield return nested;
+        }
+    }
+    private static void ClickNamed(Window window, string label) => Click(Visuals<Button>(window).First(x => Equals(x.Content,label)));
+    private static async Task<PersonalOrganizerWindow> OpenTodo() {
+        PersonalOrganizerWindow.OpenTodos();
+        var window=Application.Current.Windows.OfType<PersonalOrganizerWindow>().Single();
+        await window.Ready; await window.ReloadAsync(); window.UpdateLayout(); return window;
+    }
+    private static async Task CloseTodo(PersonalOrganizerWindow window) { await window.PersistAsync(); window.Close(); await Task.Delay(30); }
+    private static async Task Preview(Window window, string? path) {
+        if (string.IsNullOrEmpty(path)) return;
+        // Force a complete retained-mode repaint when capturing another tab of the same HWND.
+        foreach (var element in Visuals<UIElement>(window)) element.InvalidateVisual();
+        window.InvalidateVisual();
+        await window.Dispatcher.InvokeAsync(() => window.UpdateLayout(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        window.UpdateLayout(); var image=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);
+        var drawing=new DrawingVisual();
+        using (var context=drawing.RenderOpen()) context.DrawRectangle(new VisualBrush((Visual)window.Content),null,new Rect(0,0,window.ActualWidth,window.ActualHeight));
+        image.Render(drawing); var encoder=new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
+        using var stream=File.Create(path); encoder.Save(stream);
+    }
     public static async Task RunAsync()
     {
         CheckStickyNoteCards();
-        await CheckTodoWindow();
-        await CheckIntegrationAndFailures();
-    }
-
-    private static async Task CheckIntegrationAndFailures()
-    {
-        const BindingFlags fields = BindingFlags.Static | BindingFlags.NonPublic;
-        var store = typeof(App).Assembly.GetType("DesktopAgent.Features.LocalStore")!;
-        var folder = store.GetField("Folder", fields)!;
-        var todoType = typeof(App).Assembly.GetType("DesktopAgent.Features.PersonalOrganizerWindow")!;
-        var noteType = typeof(App).Assembly.GetType("DesktopAgent.Features.StickyNotes.StickyNoteWindow")!;
-        var todoError = todoType.GetField("ReportError", fields)!;
-        var noteError = noteType.GetField("ReportError", fields)!;
-        var oldFolder = folder.GetValue(null);
-        var oldTodoError = todoError.GetValue(null);
-        var oldNoteError = noteError.GetValue(null);
-        var root = Path.Combine(Path.GetTempPath(), "DesktopAgent-Organizer-" + Guid.NewGuid());
-        Directory.CreateDirectory(root);
-        var errors = 0;
-        Action<Window, string> capture = (_, _) => errors++;
-        folder.SetValue(null, root);
-        todoError.SetValue(null, capture);
-        noteError.SetValue(null, capture);
-        Window Todo() => Application.Current.Windows.Cast<Window>().Single(x => x.GetType() == todoType);
-        Window Note() => Application.Current.Windows.Cast<Window>().Single(x => x.GetType() == noteType);
-        void Open(string id) => FeatureCatalog.Groups.SelectMany(x => x.Entries).Single(x => x.Id == id).Open!();
-        TextBox Entry(Window w, int index) {
-            var rows = (StackPanel)todoType.GetField("rows", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(w)!;
-            return ((Grid)((Grid)((StackPanel)rows.Children[index]).Children[0]).Children[1]).Children.OfType<TextBox>().Single();
-        }
-        TextBox Editor(Window w) => (TextBox)noteType.GetField("editor", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(w)!;
-        void Move(Window w) => noteType.GetMethod("MoveToTodo", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(w, null);
-        var file = Path.Combine(root, "todos.json");
-        var blockedTemp = file + ".tmp";
-        try
-        {
-            var character = (CharacterWindow)Application.Current.MainWindow;
-            var work = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
-            var center = new System.Drawing.Point(work.Left + work.Width / 2, work.Top + work.Height / 2);
-            foreach (var id in new[] { "Todos", "StickyNotes" })
-            {
-                var radial = new RadialMenuWindow(character, () => { }, () => { }, center);
-                radial.Open(); await Task.Delay(50);
-                ((Button)radial.FindName("Category_Schedule")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                ((Button)radial.FindName("Feature_" + id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var opened = id == "Todos" ? Todo() : Note();
-                Check(!radial.IsVisible && opened.IsVisible, "radial dispatches " + id);
-                opened.Close();
-                var linear = new LinearMenuWindow(character, () => { }, () => { }, center);
-                linear.Open(); await Task.Delay(50);
-                ((Button)linear.FindName("Category_Schedule")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                ((Button)linear.FindName("Feature_" + id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                opened = id == "Todos" ? Todo() : Note();
-                Check(!linear.IsVisible && opened.IsVisible, "linear dispatches " + id);
-                opened.Close();
-                var tray = typeof(App).GetField("tray", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Application.Current)!;
-                var menu = (System.Windows.Forms.ContextMenuStrip)tray.GetType().GetField("menu", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
-                ((System.Windows.Forms.ToolStripMenuItem)menu.Items["Category_Schedule"]!).DropDownItems["Feature_" + id]!.PerformClick();
-                opened = id == "Todos" ? Todo() : Note();
-                Check(opened.IsVisible, "tray dispatches " + id);
-                opened.Close();
+        var root=Path.Combine(Path.GetTempPath(),"DesktopAgent-T17-UI-"+Guid.NewGuid()); Directory.CreateDirectory(root);
+        var store=new TodoStore(new LocalProvider(Path.Combine(root,"events.db")),Path.Combine(root,"todos.json"));
+        var oldFactory=PersonalOrganizerWindow.CreateStore; var oldError=PersonalOrganizerWindow.ReportError;
+        var oldConfirm=PersonalOrganizerWindow.ConfirmReload;
+        var noteType=typeof(App).Assembly.GetType("DesktopAgent.Features.StickyNotes.StickyNoteWindow")!;
+        var noteError=noteType.GetField("ReportError",BindingFlags.Static|BindingFlags.NonPublic)!;
+        var oldNoteError=noteError.GetValue(null); int errors=0;
+        PersonalOrganizerWindow.CreateStore=()=>store;
+        PersonalOrganizerWindow.ReportError=(_,_)=>errors++;
+        noteError.SetValue(null,(Action<Window,string>)((_,_)=>errors++));
+        PersonalOrganizerWindow.ConfirmReload=_=>true;
+        PersonalOrganizerWindow? todo=null;
+        Window Note() { FeatureCatalog.Groups.SelectMany(x=>x.Entries).Single(x=>x.Id=="StickyNotes").Open!(); return Application.Current.Windows.Cast<Window>().Single(x=>x.GetType()==noteType); }
+        TextBox Editor(Window w)=>(TextBox)noteType.GetField("editor",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(w)!;
+        Task Move(Window w)=>(Task)noteType.GetMethod("MoveToTodo",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(w,null)!;
+        try {
+            var character=(CharacterWindow)Application.Current.MainWindow;
+            var work=System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+            var center=new System.Drawing.Point(work.Left+work.Width/2,work.Top+work.Height/2);
+            foreach(var id in new[]{"Todos","StickyNotes"}) {
+                var radial=new RadialMenuWindow(character,()=>{},()=>{},center); radial.Open(); await Task.Delay(50);
+                Click((Button)radial.FindName("Category_Schedule")); Click((Button)radial.FindName("Feature_"+id));
+                var opened=Application.Current.Windows.Cast<Window>().Single(w=>id=="Todos"?w is PersonalOrganizerWindow:w.GetType()==noteType);
+                if(opened is PersonalOrganizerWindow t) { await t.Ready; await CloseTodo(t); } else opened.Close();
+                Check(!radial.IsVisible&&!opened.IsVisible,"radial dispatches "+id);
+                var linear=new LinearMenuWindow(character,()=>{},()=>{},center); linear.Open(); await Task.Delay(50);
+                Click((Button)linear.FindName("Category_Schedule")); Click((Button)linear.FindName("Feature_"+id));
+                opened=Application.Current.Windows.Cast<Window>().Single(w=>id=="Todos"?w is PersonalOrganizerWindow:w.GetType()==noteType);
+                if(opened is PersonalOrganizerWindow t2) { await t2.Ready; await CloseTodo(t2); } else opened.Close();
+                Check(!linear.IsVisible&&!opened.IsVisible,"linear dispatches "+id);
+                var tray=typeof(App).GetField("tray",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(Application.Current)!;
+                var menu=(System.Windows.Forms.ContextMenuStrip)tray.GetType().GetField("menu",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(tray)!;
+                ((System.Windows.Forms.ToolStripMenuItem)menu.Items["Category_Schedule"]!).DropDownItems["Feature_"+id]!.PerformClick();
+                opened=Application.Current.Windows.Cast<Window>().Single(w=>id=="Todos"?w is PersonalOrganizerWindow:w.GetType()==noteType);
+                Check(opened.IsVisible,"tray dispatches "+id);
+                if(opened is PersonalOrganizerWindow t3) { await t3.Ready; await CloseTodo(t3); } else opened.Close();
             }
-            Open("Todos"); var todo = Todo();
-            Entry(todo, 0).Text = "기존 할 일";
-            todo.Close(); Open("Todos"); todo = Todo();
-            Check(Entry(todo, 0).Text == "기존 할 일", "Todo reloads persisted content after reopening");
-            Open("Todos");
-            Check(ReferenceEquals(todo, Todo()), "repeated Todo open reuses one editor");
-            Open("StickyNotes"); var note = Note();
-            Editor(note).Text = "   \n  ";
-            var errorsBeforeEmpty = errors;
-            var beforeEmpty = File.ReadAllText(file);
-            Move(note);
-            Check(note.IsVisible && errors == errorsBeforeEmpty + 1 && File.ReadAllText(file) == beforeEmpty,
-                "T30 empty transfer keeps note open and Todos unchanged");
-            Editor(note).Text = "메모에서 추가";
-            Entry(todo, 0).Text = "아직 저장 대기 중인 수정";
-            Move(note);
-            using (var saved = JsonDocument.Parse(File.ReadAllText(file)))
-                Check(!note.IsVisible && saved.RootElement.GetArrayLength() == 2 &&
-                    saved.RootElement[0].GetProperty("Title").GetString() == "아직 저장 대기 중인 수정" &&
-                    Entry(todo, 1).Text == "메모에서 추가", "note transfer preserves pending edits and updates open Todo");
-            var before = File.ReadAllText(file);
-            Directory.CreateDirectory(blockedTemp);
-            Entry(todo, 0).Text = "실패 후 복구할 편집";
-            await Task.Delay(450);
-            todoType.GetMethod("ReloadIfChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(todo, null);
-            todo.Close();
-            Check(errors > 0 && todo.IsVisible && Entry(todo, 0).Text == "실패 후 복구할 편집" && File.ReadAllText(file) == before,
-                "save failure preserves editor and disk; close and reload cannot discard dirty edits");
-            Open("StickyNotes"); note = Note(); Editor(note).Text = "실패 시 남아 있는 메모";
-            Move(note);
-            Check(note.IsVisible && Editor(note).Text == "실패 시 남아 있는 메모" && File.ReadAllText(file) == before,
-                "failed note transfer keeps note and durable Todos unchanged");
-            Directory.Delete(blockedTemp);
-            Move(note);
-            Check(!note.IsVisible && Entry(todo, 2).Text == "실패 시 남아 있는 메모", "retry stores note exactly once after recovery");
-            todo.Close();
-            File.WriteAllText(file, "invalid isolated fixture");
-            Open("StickyNotes"); note = Note(); Editor(note).Text = "손상 파일 보존"; Move(note);
-            Check(note.IsVisible && File.ReadAllText(file) == "invalid isolated fixture", "invalid Todo data is not overwritten by note transfer");
-            note.Close();
-            Check(!File.Exists(Path.Combine(root, "sticky-notes.json")), "session notes create no persisted note file");
-        }
-        finally
-        {
-            if (Directory.Exists(blockedTemp)) Directory.Delete(blockedTemp);
-            foreach (var window in Application.Current.Windows.Cast<Window>().Where(x => x.GetType() == todoType || x.GetType() == noteType).ToArray()) window.Close();
-            folder.SetValue(null, oldFolder);
-            todoError.SetValue(null, oldTodoError);
-            noteError.SetValue(null, oldNoteError);
+            todo=await OpenTodo(); Entry(todo,0).Text="첫 번째 할 일"; Entry(todo,1).Text="두 번째 할 일";
+            Click((Button)Line(todo,0).Children[0]);
+            Check(Entry(todo,0).TextDecorations?.Count>0,"checked Todo is struck through in same window");
+            Click((Button)Line(todo,0).Children[2]);
+            var picker=Visuals<DatePicker>(todo).First(); picker.SelectedDate=new DateTime(2026,10,15);
+            await todo.PersistAsync();
+            Check((await store.LoadAsync()).Items[0].DueDate==new DateTime(2026,10,15),"T17 UI date-only due persists without time conversion");
+            ClickNamed(todo,"기한 지우기"); await todo.PersistAsync();
+            Check((await store.LoadAsync()).Items[0].DueDate is null,"T17 UI clears date-only due");
+            Click((Button)Line(todo,0).Children[2]);
+            await Task.Delay(450); Check((await store.LoadAsync()).Items.Count==2,"T17 edits automatically save in shared SQLite");
+            await Preview(todo,Environment.GetEnvironmentVariable("DESKTOP_AGENT_TODO_PREVIEW"));
+            await CloseTodo(todo); todo=await OpenTodo();
+            Check(Entry(todo,0).Text=="첫 번째 할 일","Todo reloads persisted content after reopening");
+            PersonalOrganizerWindow.OpenTodos(); Check(Application.Current.Windows.OfType<PersonalOrganizerWindow>().Count()==1,"repeated Todo open reuses one editor");
+            await todo.ReloadAsync();
+            ClickNamed(todo,"보관"); await todo.PersistAsync(); ClickNamed(todo,"보관함"); todo.UpdateLayout();
+            Check(Entry(todo,0).Text=="첫 번째 할 일","T17 archive separates completed task from active list");
+            await Preview(todo,Environment.GetEnvironmentVariable("DESKTOP_AGENT_TODO_PREVIEW") is string p?p+".archive.png":null);
+            ClickNamed(todo,"목록으로 이동"); await todo.PersistAsync(); ClickNamed(todo,"목록");
+            Click((Button)Line(todo,0).Children[3]); await todo.PersistAsync(); ClickNamed(todo,"휴지통"); todo.UpdateLayout();
+            Check(Entry(todo,0).Text=="첫 번째 할 일","T17 deletion retains content in trash");
+            await Preview(todo,Environment.GetEnvironmentVariable("DESKTOP_AGENT_TODO_PREVIEW") is string q?q+".trash.png":null);
+            ClickNamed(todo,"목록으로 복원"); await todo.PersistAsync(); ClickNamed(todo,"목록");
+            Check((await store.LoadAsync()).Items.Count==2&&!((await store.LoadAsync()).Items[0].Deleted),"T17 restore keeps original task identity and count");
+            var note=Note(); Editor(note).Text="  \n "; await Move(note);
+            Check(note.IsVisible&&(await store.LoadAsync()).Items.Count==2,"T30 empty transfer keeps note and store unchanged");
+            Editor(note).Text="첫 줄\n두 번째 줄"; Entry(todo,0).Text="아직 저장 대기 중인 수정"; await Move(note);
+            Check(!note.IsVisible&&(await store.LoadAsync()).Items.Count==3&&Entry(todo,0).Text=="아직 저장 대기 중인 수정","T17 note transfer flushes pending edits and preserves multiline text");
+            var before=(await store.LoadAsync()).Version;
+            store.BeforeCommit=()=>throw new IOException("isolated write failure");
+            Entry(todo,0).Text="실패 후 복구할 편집";
+            Check(!await PersonalOrganizerWindow.FlushForShutdownAsync(),"T17 shutdown preparation rejects unsaved write failure");
+            todo.Close(); await Task.Delay(100);
+            Check(todo.IsVisible&&Entry(todo,0).Text=="실패 후 복구할 편집"&&errors>0,"T17 failed close preserves editor");
+            note=Note(); Editor(note).Text="실패 시 남아 있는 메모"; await Move(note);
+            Check(note.IsVisible&&Editor(note).Text=="실패 시 남아 있는 메모"&&(await store.LoadAsync()).Version==before,"failed note transfer preserves note and database");
+            store.BeforeCommit=null; await Move(note);
+            Check(!note.IsVisible&&(await store.LoadAsync()).Items.Count==4,"retry stores note exactly once after recovery");
+            Entry(todo,0).Text="종료 전 마지막 편집";
+            Check(await PersonalOrganizerWindow.FlushForShutdownAsync()&&(await store.LoadAsync()).Items[0].Title=="종료 전 마지막 편집","T17 shutdown preparation waits for last edit commit");
+            var stale=await store.LoadAsync();
+            var external=System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.List<TodoItem>>(System.Text.Json.JsonSerializer.Serialize(stale.Items))!;
+            external[0].Title="다른 창에서 저장"; await store.SaveAsync(stale,external);
+            Entry(todo,0).Text="덮어쓰면 안 되는 로컬 편집";
+            Check(!await todo.PersistAsync()&&Entry(todo,0).Text=="덮어쓰면 안 되는 로컬 편집","T17 UI conflict preserves local edit");
+            await todo.ReloadAsync(true);
+            Check(Entry(todo,0).Text=="다른 창에서 저장","T17 explicit reload recovers latest committed version");
+            var transferId=Guid.NewGuid();
+            await PersonalOrganizerWindow.AppendNoteAsync("중복 방지",transferId);
+            await PersonalOrganizerWindow.AppendNoteAsync("중복 방지",transferId);
+            Check((await store.LoadAsync()).Items.Count(x=>x.Id==transferId)==1,"T17 repeated memo transfer ID commits once");
+            await CloseTodo(todo); todo=null;
+            Check(!File.Exists(Path.Combine(root,"todos.json")),"T17 new writes do not recreate legacy JSON");
+        } finally {
+            store.BeforeCommit=null;
+            if(todo is not null) await CloseTodo(todo);
+            foreach(var note in Application.Current.Windows.Cast<Window>().Where(x=>x.GetType()==noteType).ToArray()) note.Close();
+            PersonalOrganizerWindow.CreateStore=oldFactory; PersonalOrganizerWindow.ReportError=oldError;
+            PersonalOrganizerWindow.ConfirmReload=oldConfirm; noteError.SetValue(null,oldNoteError);
         }
     }
+    private static void Check(bool passed,string message) { if(!passed) throw new InvalidOperationException(message); Console.WriteLine("PASS: "+message); }
     private static void CheckStickyNoteCards()
     {
         var feature = FeatureCatalog.Groups.SelectMany(x => x.Entries).Single(x => x.Id == "StickyNotes");
@@ -180,78 +198,7 @@ internal static class OrganizerTests
         var reopened = Application.Current.Windows.Cast<Window>().Single(x => x.Title == "스티커 메모");
         var freshEditor = (TextBox)reopened.GetType().GetField("editor", flags)!.GetValue(reopened)!;
         Check(freshEditor.Text.Length == 0, "closed note is discarded from session");
-        var store = typeof(App).Assembly.GetType("DesktopAgent.Features.LocalStore")!;
-        var folderField = store.GetField("Folder", BindingFlags.Static | BindingFlags.NonPublic)!;
-        var oldFolder = folderField.GetValue(null);
-        var testFolder = Path.Combine(Path.GetTempPath(), "DesktopAgent-Transfer-Smoke-" + Guid.NewGuid());
-        folderField.SetValue(null, testFolder);
-        try
-        {
-            freshEditor.Text = "첫 줄\n두 번째 줄";
-            var notePaper = (Border)reopened.GetType().GetField("paper", flags)!.GetValue(reopened)!;
-            var footer = ((DockPanel)notePaper.Child).Children.OfType<DockPanel>().Last();
-            footer.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var file = Path.Combine(testFolder, "todos.json");
-            using var json = JsonDocument.Parse(File.ReadAllText(file));
-            Check(!reopened.IsVisible && json.RootElement.GetArrayLength() == 1 &&
-                json.RootElement[0].GetProperty("Title").GetString() == "첫 줄\n두 번째 줄",
-                "moving note stores complete Todo once and closes note");
-        }
-        finally { folderField.SetValue(null, oldFolder); if (reopened.IsVisible) reopened.Close(); }
-    }
-
-    private static async Task CheckTodoWindow()
-    {
-        var store = typeof(App).Assembly.GetType("DesktopAgent.Features.LocalStore")!;
-        var folderField = store.GetField("Folder", BindingFlags.Static | BindingFlags.NonPublic)!;
-        var oldFolder = folderField.GetValue(null);
-        var testFolder = Path.Combine(Path.GetTempPath(), "DesktopAgent-Todo-Smoke-" + Guid.NewGuid());
-        folderField.SetValue(null, testFolder);
-        Window? window = null;
-        try
-        {
-            FeatureCatalog.Groups.SelectMany(x => x.Entries).Single(x => x.Id == "Todos").Open!();
-            window = Application.Current.Windows.Cast<Window>().Single(x => x.Title == "오리의 할 일");
-            var rows = (StackPanel)window.GetType().GetField("rows", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(window)!;
-            TextBox Entry(int index) => ((Grid)((Grid)((StackPanel)rows.Children[index]).Children[0]).Children[1])
-                .Children.OfType<TextBox>().Single();
-            Entry(0).Text = "첫 번째 할 일";
-            Entry(1).Text = "두 번째 할 일";
-            var firstLine = (Grid)((StackPanel)rows.Children[0]).Children[0];
-            ((Button)firstLine.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(Entry(0).TextDecorations is not null && Entry(0).TextDecorations.Count > 0,
-                "checked Todo is struck through in the same window");
-            var preview = Environment.GetEnvironmentVariable("DESKTOP_AGENT_TODO_PREVIEW");
-            if (!string.IsNullOrEmpty(preview))
-            {
-                window.UpdateLayout();
-                var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight,
-                    96, 96, PixelFormats.Pbgra32);
-                image.Render(window);
-                var encoder = new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(image));
-                using var stream = File.Create(preview);
-                encoder.Save(stream);
-            }
-            await Task.Delay(450);
-            var file = Path.Combine(testFolder, "todos.json");
-            using (var json = JsonDocument.Parse(File.ReadAllText(file)))
-                Check(json.RootElement.GetArrayLength() == 2 &&
-                    json.RootElement[0].GetProperty("Completed").GetBoolean(),
-                    "inline Todo edits and check state are automatically saved");
-            var secondLine = (Grid)((StackPanel)rows.Children[1]).Children[0];
-            ((Button)secondLine.Children[3]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Task.Delay(450);
-            using (var json = JsonDocument.Parse(File.ReadAllText(file)))
-                Check(json.RootElement.GetArrayLength() == 1, "Todo deletes inline without a save button");
-        }
-        finally { window?.Close(); folderField.SetValue(null, oldFolder); }
-    }
-    private static void Check(bool passed, string message)
-    {
-        if (!passed) throw new InvalidOperationException(message);
-        Console.WriteLine("PASS: " + message);
+        reopened.Close();
     }
 
     // Leave a real note open until App.Shutdown; Program verifies closure after Run returns.

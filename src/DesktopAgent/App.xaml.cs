@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using Microsoft.Win32;
 using System.Windows.Forms.Integration;
@@ -52,7 +53,7 @@ public partial class App : Application
                 recording.Show(); await recording.InitializeAsync();
             } else { recording.Show(); recording.Activate(); }
         });
-        tray = new TrayController(mainCharacter, Shutdown);
+        tray = new TrayController(mainCharacter, RequestShutdown);
         var localNotifications = new LocalNotificationService(
             localWorkItems,
             localWorkItems,
@@ -90,6 +91,20 @@ public partial class App : Application
         if (System.Array.IndexOf(e.Args, "--timer-preview") >= 0)
         {
             timerSession.ShowWindow();
+        }
+    }
+
+    private bool exitRequested;
+    private async void RequestShutdown()
+    {
+        if (exitRequested) return;
+        exitRequested = true;
+        var enabledWindows = Windows.Cast<Window>().Where(w => w.IsEnabled).ToArray();
+        foreach (var window in enabledWindows) window.IsEnabled = false;
+        try { if (await Features.PersonalOrganizerWindow.FlushForShutdownAsync()) Shutdown(); }
+        finally {
+            foreach (var window in enabledWindows) if (window.IsVisible) window.IsEnabled = true;
+            exitRequested = false;
         }
     }
 

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Threading.Tasks;
 using DesktopAgent.Features.Todos;
 
 namespace DesktopAgent.Features.StickyNotes;
@@ -20,6 +21,8 @@ internal sealed class StickyNoteWindow : Window
     private readonly TextBox editor = new();
     private readonly Border paper = new();
     private readonly Button pin;
+    private readonly Guid transferId = Guid.NewGuid();
+    private bool transferring;
 
     private StickyNoteWindow()
     {
@@ -85,7 +88,7 @@ internal sealed class StickyNoteWindow : Window
         var move = new Button { Content = "✓  할 일로 옮기기", Padding = new Thickness(10, 3, 10, 3),
             HorizontalAlignment = HorizontalAlignment.Right, Background = Brushes.White,
             BorderBrush = ColorBrush("#B7AA84"), ToolTip = "Todo에 저장한 뒤 이 메모를 닫습니다." };
-        move.Click += (_, _) => MoveToTodo();
+        move.Click += async (_, _) => await MoveToTodo();
         footer.Children.Add(move);
 
         editor.AcceptsReturn = true;
@@ -110,8 +113,9 @@ internal sealed class StickyNoteWindow : Window
 
     public static void OpenNew() => new StickyNoteWindow().Show();
 
-    private void MoveToTodo()
+    private async Task MoveToTodo()
     {
+        if (transferring) return;
         var content = editor.Text.Trim();
         if (content.Length == 0)
         {
@@ -121,12 +125,14 @@ internal sealed class StickyNoteWindow : Window
         }
         try
         {
-            if (PersonalOrganizerWindow.AppendNote(content)) Close();
+            transferring = true; IsEnabled = false;
+            if (await PersonalOrganizerWindow.AppendNoteAsync(content, transferId)) Close();
         }
         catch (Exception ex)
         {
             ReportError(this, "할 일로 옮기지 못했습니다. 메모는 그대로 남아 있습니다.\n" + ex.Message);
         }
+        finally { transferring = false; IsEnabled = true; }
     }
 
     private void TogglePin()

@@ -14,6 +14,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0].StartsWith("--todo-")) return TodoStoreTests.ProcessCommand(args[0], args[1]);
         if (args.Length == 3 && args[0] == "--recording-management-crash")
             return RecordingManagementTests.Crash(args[1], args[2]);
         if (args.Length == 2 && args[0] == "--recording-crash")
@@ -76,6 +77,11 @@ internal static class Program
                 if (args.Length == 1 && args[0] == "--recording-only")
                 {
                     await RecordingTests.RunAsync(); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--todo-only")
+                {
+                    await TodoStoreTests.RunAsync(); await OrganizerTests.RunAsync();
+                    noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck(); result = 0; return;
                 }
                 WeatherApiSettingsTests.Run();
                 var window = (CharacterWindow)application.MainWindow;
@@ -162,6 +168,7 @@ internal static class Program
                     Forms.Application.RemoveMessageFilter(filter);
                 }
                 await MenuTests.RunAsync(window);
+                await TodoStoreTests.RunAsync();
                 await OrganizerTests.RunAsync();
                 await CalendarMergeTests.RunAsync(window);
                 await StorageTests.RunAsync();
