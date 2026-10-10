@@ -27,13 +27,13 @@
 | 실시간 음성 번역 | 채륜 | T20 | 입력·언어 선택 → 원문/번역 자막 → 중단 | Features/Translation |
 | Todo list | 조정현진 | T17 | 할 일·기한 입력 → 저장 → 완료/보관 | Features/Todos |
 | 스티커 메모 | 조정현진 | T30 | 임시 메모 → 고정/수정 → 닫기 시 폐기; 필요한 내용만 Todo로 옮기기 | Features/StickyNotes |
-| 일정 등록 자동화 | 이지현 | T24 | 채팅/음성/붙여넣기/회의록 요약 → 일정 추출 → 캐릭터 확인 → SQLite 등록 → 알림 | Features/ScheduleAutomation |
+| 일정 등록 자동화 | 이지헌 | T24 | 채팅/음성/붙여넣기/회의록 요약 → 일정 추출 → 캐릭터 확인 → SQLite 등록 → 알림 | Features/ScheduleAutomation |
 | 펫 창고 | 임연택 | T06~T09 | 원본 유지 등록 → 분류/모아보기 → 갱신/연결 관리 | Features/FileOrganization |
 | 채팅 | 미배정 | T14 | 대화/요청 → 답변 또는 확인할 작업 초안 | Features/Chat |
 | 데일리 관심사 및 뉴스 | 이재완 | T15 | 관심사·시각 → 출처와 발행일이 있는 소식 | Features/News |
 | 날씨 안내 | 채륜 | T25 | 지역 → 출처·예보 시각·날씨 | Features/Weather |
 | 타이머 | 이재완 | T26 | 시간 설정 → 시작/일시정지/취소 → 종료 알림 | Features/Timer |
-| 리소스 모니터링 | 이지현 | T27 | 표시 열기 → 지표·단위·갱신 시각 | Features/ResourceMonitor |
+| 리소스 모니터링 | 이지헌 | T27 | 표시 열기 → 지표·단위·갱신 시각 | Features/ResourceMonitor |
 | 캐릭터 상호작용 추가 | 임연택 | T29 | 합의한 직접 입력 → 짧은 반응 | Character, Assets/Character |
 
 보완 기반: T23 캘린더·일정 저장은 기존 T17에서 분리(담당 미정), T18 공통 알림(미정), T11~T12 외부 서비스·비용 기반(미정), T22 공통 메뉴(임연택), T31 전체 기능 품질 통합(미정). ‘메뉴 통합’ 배정을 서비스·캘린더·전체 QA 담당 배정으로 확대하지 않는다.

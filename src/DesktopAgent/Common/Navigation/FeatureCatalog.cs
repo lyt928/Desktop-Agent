@@ -32,6 +32,8 @@ public static class FeatureCatalog
     public static Action? OpenTimer { private get; set; }
     private static Action? calendarOpen;
     private static Action? recordingOpen;
+    private static Action? chatOpen;
+    public static void ConfigureChat(Action? open) { chatOpen=open; Groups=BuildGroups(); }
     public static void ConfigureRecording(Action? open) { recordingOpen = open; Groups = BuildGroups(); }
 
     public static IReadOnlyList<FeatureGroup> Groups { get; private set; } = BuildGroups();
@@ -54,11 +56,11 @@ public static class FeatureCatalog
                 : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
             new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
             new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew),
-            new FeatureEntry("ScheduleAutomation", "일정 등록 자동화") })),
+            new FeatureEntry("ScheduleAutomation", "일정 등록 · 모형",chatOpen is null?FeatureAvailability.Planned:FeatureAvailability.Available,chatOpen) })),
         new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {
             new FeatureEntry("StorageOpen", "창고 열기 · 파일/폴더 추가", FeatureAvailability.Available,
                 () => ((App)System.Windows.Application.Current).Storage.Show()) })),
-        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅 열기") })),
+        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅 열기 · 모형",chatOpen is null?FeatureAvailability.Planned:FeatureAvailability.Available,chatOpen) })),
         new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
             new FeatureEntry("News", "데일리 관심사·뉴스"),
             new FeatureEntry("Weather", "날씨 안내", FeatureAvailability.Available, () => {
