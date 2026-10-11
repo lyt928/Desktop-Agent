@@ -11,6 +11,15 @@ internal static class NativeWindow
     private const long ToolWindow = 0x80;
     private const long NoActivate = 0x08000000;
 
+    public static void SetMenuPassive(IntPtr handle, bool passive)
+    {
+        var style=GetWindowLongPtr(handle,ExtendedStyle).ToInt64() | ToolWindow;
+        style=passive ? style | NoActivate | 0x20L : style & ~(NoActivate | 0x20L);
+        Marshal.SetLastPInvokeError(0);
+        var previous=SetWindowLongPtr(handle,ExtendedStyle,new IntPtr(style));
+        if(previous==IntPtr.Zero&&Marshal.GetLastPInvokeError()!=0)throw new Win32Exception(Marshal.GetLastPInvokeError());
+    }
+
     public static void Configure(IntPtr handle, bool clickThrough = false)
     {
         var style = GetWindowLongPtr(handle, ExtendedStyle).ToInt64();
