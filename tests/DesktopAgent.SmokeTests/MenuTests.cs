@@ -167,37 +167,15 @@ internal static class MenuTests
             foreach (var feature in group.Entries)
                 Check(category.DropDownItems["Feature_" + feature.Id]!.Enabled == feature.CanOpen, "tray availability: " + feature.Id);
         }
-        var showMenu = tray.GetType().GetMethod("ShowMenu")!;
-        var oldCursor = Forms.Cursor.Position;
-        try
-        {
-            Forms.Cursor.Position = center;
-            showMenu.Invoke(tray, null);
-            await Task.Delay(100);
-            var liveRadial = (RadialMenuWindow)tray.GetType().GetField("radial", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(tray)!;
-            Check(liveRadial.IsVisible && !character.IsVisible,
-                "tray opens one-duck radial");
-            Click(liveRadial, "Linear");
-            await Task.Delay(100);
-            var liveLinear = (LinearMenuWindow)tray.GetType().GetField("linear", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(tray)!;
-            Check(liveLinear.IsVisible && character.IsVisible, "tray switches to vertical and restores duck");
-            Click(liveLinear, "Settings");
-            await Task.Delay(100);
-            var liveSettings = (SettingsWindow)tray.GetType().GetField("settings", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(tray)!;
-            Check(liveSettings.IsVisible, "vertical opens feature settings");
-            liveSettings.Close();
-            showMenu.Invoke(tray, null);
-            await Task.Delay(100);
-            var repeatLinear = (LinearMenuWindow)tray.GetType().GetField("linear", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(tray)!;
-            Check(repeatLinear.IsVisible, "vertical preference remains in menu switch");
-            repeatLinear.Close();
-        }
-        finally { Forms.Cursor.Position = oldCursor; }
-
+        tray.GetType().GetMethod("ShowMenu")!.Invoke(tray, null);
+        var glass = System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<GlassMenuWindow>(Application.Current.Windows));
+        await GlassMenuTests.WaitReady(glass);
+        Check(glass.IsVisible && character.IsVisible, "tray opens glass menu beside real character");
+        await glass.EvaluateScriptAsync("document.querySelector('#settings').click()");
+        await Task.Delay(150);
+        var liveSettings = (SettingsWindow)tray.GetType().GetField("settings", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
+        Check(liveSettings.IsVisible && character.IsVisible, "glass opens existing settings and restores character");
+        liveSettings.Close();
         var storageRadial = new RadialMenuWindow(character, () => { }, () => { }, center);
         storageRadial.Open(); await Task.Delay(50);
         Click(storageRadial, "Category_Files"); Click(storageRadial, "Feature_StorageOpen");

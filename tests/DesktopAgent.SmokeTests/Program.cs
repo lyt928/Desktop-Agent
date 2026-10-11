@@ -66,6 +66,7 @@ internal static class Program
         { RecordingRoot = Path.Combine(Path.GetTempPath(), "DesktopAgent-RecordingAppTests-" + Guid.NewGuid().ToString("N")), TimerSettingsPath = Path.Combine(Path.GetTempPath(), "DesktopAgent.TimerTests",
             Guid.NewGuid().ToString("N"), "app-settings.json") };
         application.ChatRoot = Path.Combine(Path.GetTempPath(),"DesktopAgent-ChatTests-"+Guid.NewGuid());
+        application.MenuProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-MenuTests-"+Guid.NewGuid());
         application.InitializeComponent();
         int result = 1;
         Func<bool>? noteShutdownCheck = null;
@@ -75,6 +76,12 @@ internal static class Program
             timer.Stop();
             try
             {
+                if (args.Length == 1 && args[0] == "--glass-only")
+                {
+                    var pet = (CharacterWindow)application.MainWindow;
+                    await pet.AssetLoad;
+                    await GlassMenuTests.RunAsync(pet); result = 0; return;
+                }
                 if (args.Length == 1 && args[0] == "--chat-only")
                 {
                     await ChatTests.RunAsync(); await ScheduleAutomationTests.RunAsync(); result = 0; return;
@@ -173,6 +180,7 @@ internal static class Program
                     Forms.Application.RemoveMessageFilter(filter);
                 }
                 await MenuTests.RunAsync(window);
+                await GlassMenuTests.RunAsync(window);
                 await ChatTests.RunAsync();
                 await ScheduleAutomationTests.RunAsync();
                 await TodoStoreTests.RunAsync();

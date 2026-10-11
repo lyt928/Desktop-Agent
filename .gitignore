@@ -3,5 +3,6 @@
 **/bin/
 **/obj/
 /.vs/
+**/node_modules/
 # Weather API credentials; weather-api.example.json remains versioned
 weather-api.local.json

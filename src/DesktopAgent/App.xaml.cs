@@ -17,6 +17,7 @@ namespace DesktopAgent;
 public partial class App : Application
 {
     private TrayController? tray;
+    public string? MenuProfilePath { get; set; }
     private Features.Recording.RecordingWindow? recording;
     public string? RecordingRoot { get; set; }
     public string ChatRoot { get; set; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopAgent","chat-mock");
@@ -80,6 +81,7 @@ public partial class App : Application
             args.Handled = true;
         };
         mainCharacter.Show();
+        _=tray.PrepareMenuAsync();
         localNotifications.Start();
         var store = new Features.Timer.TimerSettingsStore(TimerSettingsPath ?? Features.Timer.TimerSettingsStore.DefaultPath);
         var preferences = await store.LoadAsync();

@@ -13,7 +13,7 @@ try {
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
     $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
     if ($Action -eq 'start') {
-        $app = Join-Path $projectRoot 'src/DesktopAgent/bin/Release/net10.0-windows/DesktopAgent.exe'
+        $app = Join-Path $projectRoot 'src/DesktopAgent/bin/Release/net10.0-windows10.0.19041.0/DesktopAgent.exe'
         if (-not (Test-Path -LiteralPath $app)) {
             throw '실행 파일이 없습니다. 먼저 ./scripts/dev.ps1 build를 실행하세요.'
         }
@@ -27,9 +27,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Build failed (exit $LASTEXITCODE)." }
     if ($Action -eq 'run') {
         # Use the apphost EXE so the Windows DPI manifest is applied.
-        & ./src/DesktopAgent/bin/Release/net10.0-windows/DesktopAgent.exe
+        & ./src/DesktopAgent/bin/Release/net10.0-windows10.0.19041.0/DesktopAgent.exe
     } elseif ($Action -eq 'test') {
-        & ./tests/DesktopAgent.SmokeTests/bin/Release/net10.0-windows/DesktopAgent.SmokeTests.exe
+        & ./tests/DesktopAgent.SmokeTests/bin/Release/net10.0-windows10.0.19041.0/DesktopAgent.SmokeTests.exe
         if ($LASTEXITCODE -ne 0) { throw "Smoke test failed (exit $LASTEXITCODE)." }
     }
 } finally {
