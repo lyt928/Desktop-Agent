@@ -111,9 +111,11 @@ internal static class TimerIntegrationTests
         Check(Application.Current.Windows.OfType<TimerWindow>().Count(w => w.IsVisible) == 1, "repeated menu open uses single view");
         Click(timerView.BackButton);
         await Task.Delay(50);
-        var backMenu = Application.Current.Windows.OfType<LinearMenuWindow>().Single(w => w.IsVisible);
-        Check(((Button)backMenu.FindName("Feature_Timer")).IsVisible, "back returns to tools menu");
-        Click((Button)backMenu.FindName("Feature_Timer"));
+        var backMenu = Application.Current.Windows.OfType<GlassMenuWindow>().Single(w => w.IsVisible);
+        await GlassMenuTests.WaitReady(backMenu);
+        Check(await backMenu.EvaluateScriptAsync("document.querySelector('[data-id=Timer]')!==null") == "true", "back returns to glass tools menu");
+        await backMenu.EvaluateScriptAsync("document.querySelector('[data-id=Timer]').click()");
+        await Task.Delay(150);
         Check(timerView.IsVisible && !backMenu.IsVisible, "linear entry reopens same timer");
         timerView.Close();
         var tray = typeof(App).GetField("tray", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Application.Current)!;

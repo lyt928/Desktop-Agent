@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="tailwind.css">
+  <link rel="stylesheet" href="menu.css">
+  <title>메뉴</title>
+</head>
+<body data-view="closed" inert>
+  <main id="root" class="relative h-full w-full select-none" aria-label="기능 메뉴">
+    <div id="ring" aria-hidden="true"></div>
+    <nav id="groups" aria-label="기능 분류"></nav>
+    <footer class="absolute flex items-center justify-center gap-2" aria-label="메뉴 설정">
+      <button id="pet" aria-label="캐릭터 설정">캐릭터</button>
+      <button id="palette" aria-label="색상 변경"></button>
+      <button id="settings">설정</button>
+      <button id="close" aria-label="메뉴 닫기"></button>
+    </footer>
+  </main>
+  <section id="panel" class="absolute flex flex-col" hidden aria-labelledby="heading">
+    <header class="flex items-center gap-3"><button id="back" aria-label="뒤로"></button><h1 id="heading" class="text-lg font-medium"></h1></header>
+    <div id="entries" class="flex flex-col gap-2 overflow-y-auto"></div>
+  </section>
+  <p id="error" role="status" hidden></p>
+  <script src="menu.js"></script>
+</body>
+</html>

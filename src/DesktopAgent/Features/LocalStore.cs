@@ -7,6 +7,7 @@ namespace DesktopAgent.Features;
 
 internal static class LocalStore
 {
+    internal static string LegacyTodoPath => Path.Combine(Folder, "todos.json");
     private static string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent");
 
