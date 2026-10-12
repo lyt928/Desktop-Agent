@@ -48,6 +48,7 @@ public partial class RadialMenuWindow : Window
             Canvas.SetLeft(button, positions[i].Item1 - 7);
             Canvas.SetTop(button, positions[i].Item2);
             button.Click += (_, _) => {
+                if (group.DirectEntry is { } direct) { Close(); direct.Open!(); return; }
                 RootMenu.Visibility = Visibility.Collapsed;
                 featurePanel.Visibility = Visibility.Visible;
                 featurePanel.ShowGroup(group, Close);

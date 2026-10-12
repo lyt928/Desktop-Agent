@@ -69,6 +69,12 @@ internal sealed class TrayController : IDisposable
         foreach (var group in FeatureCatalog.Groups)
         {
             var category = new ToolStripMenuItem(group.Label) { Name = "Category_" + group.Id };
+            if (group.DirectEntry is { } direct)
+            {
+                category.Click += (_, _) => { menu.Close(); direct.Open!(); };
+                menu.Items.Add(category);
+                continue;
+            }
             foreach (var feature in group.Entries)
             {
                 var item = new ToolStripMenuItem(feature.CanOpen ? feature.Label : feature.Label + " · " + feature.Status)

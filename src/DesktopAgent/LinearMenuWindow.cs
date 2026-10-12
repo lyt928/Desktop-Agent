@@ -54,12 +54,13 @@ public sealed class LinearMenuWindow : Window
         panel.RegisterBack();
         pages.Children.Add(panel);
         void ShowCategory(FeatureGroup group) {
+            if (group.DirectEntry is { } direct) { Close(); direct.Open!(); return; }
             rootScroll.Visibility = Visibility.Collapsed; panel.Visibility = Visibility.Visible; panel.ShowGroup(group, Close);
         }
         stack.Children.Add(new TextBlock { Text = "오리 메뉴", FontFamily = new FontFamily("Consolas"),
             FontWeight = FontWeights.Bold, Foreground = UiSkin.Foreground, Margin = new Thickness(4, 2, 0, 8) });
         foreach (var group in FeatureCatalog.Groups)
-            Add("Category_" + group.Id, group.Label + "  ›", () => ShowCategory(group), false);
+            Add("Category_" + group.Id, group.Label + (group.DirectEntry is null ? "  ›" : ""), () => ShowCategory(group), false);
         Add("CharacterMenu", "캐릭터  ›", () => {
             rootScroll.Visibility = Visibility.Collapsed; panel.Visibility = Visibility.Visible; panel.ShowCharacter(character, Close);
         }, false);

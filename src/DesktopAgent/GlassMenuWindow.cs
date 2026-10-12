@@ -192,7 +192,7 @@ public sealed class GlassMenuWindow : Window
             new{id="hide",type="hide",label="숨기기",enabled=true,status=""},
             new{id="restore",type="restore",label="주 화면으로 가져오기",enabled=true,status=""},
             new{id="exit",type="exit",label="앱 종료",enabled=true,status=""}};
-        Post(new{type,generation,origin,layout,initialGroup,controls,groups=FeatureCatalog.Groups.Select(g=>new{id=g.Id,label=g.Label,
+        Post(new{type,generation,origin,layout,initialGroup,controls,groups=FeatureCatalog.Groups.Select(g=>new{id=g.Id,label=g.Label,directFeatureId=g.DirectEntry?.Id,
             entries=g.Entries.Select(f=>new{id=f.Id,label=f.Label,enabled=f.CanOpen,status=f.CanOpen?"":f.Status})})});
     }
 

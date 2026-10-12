@@ -2,7 +2,7 @@
 
 현재 카드 상태가 DONE 또는 CLOSED인 작업을 보관합니다. CLOSED는 사용자 요청으로 작업을 종료한 상태이며 전체 기능 완료를 뜻하지 않습니다. 상세 합의·증거·미검증 항목과 기존 상태는 각 카드에 그대로 남아 있습니다.
 
-- DONE: [UI01](UI01.md), [UI02](UI02.md), [T01](T01.md), [T02](T02.md), [T03](T03.md), [T04](T04.md), [T05](T05.md), [T06](T06.md), [T07](T07.md), [T08](T08.md), [T09](T09.md), [T11](T11.md), [T17](T17.md), [T21](T21.md), [T22](T22.md), [T23](T23.md), [T26](T26.md), [T30](T30.md), [CLEAN-01](CLEAN-01.md)
+- DONE: [UI01](UI01.md), [UI02](UI02.md), [UI03](UI03.md), [T01](T01.md), [T02](T02.md), [T03](T03.md), [T04](T04.md), [T05](T05.md), [T06](T06.md), [T07](T07.md), [T08](T08.md), [T09](T09.md), [T11](T11.md), [T17](T17.md), [T21](T21.md), [T22](T22.md), [T23](T23.md), [T26](T26.md), [T30](T30.md), [CLEAN-01](CLEAN-01.md)
 - CLOSED: [T10](T10.md)
 
 진행·대기 작업은 `docs/tasks/`, 전체 순서·담당·선행 조건은 [TASKS](../../TASKS.md), 다음 행동은 [STATUS](../STATUS.md)를 확인합니다. 재개 시에도 TASKS에 연결된 카드가 원본이며 기존 합의와 증거를 재사용합니다.

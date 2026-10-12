@@ -107,7 +107,12 @@ function panel(title,entries){
     motion(document.querySelector('footer'),{opacity:'0',transform:'translateY(4px)'},120);
     $('back').focus();
 }
-function showGroup(id){const group=model?.groups.find(g=>g.id===id);if(group)panel(group.label,group.entries);}
+function showGroup(id){
+    if(!awake||view!=='root')return;
+    const group=model?.groups.find(g=>g.id===id);if(!group)return;
+    if(group.directFeatureId){send('feature',group.directFeatureId);return;}
+    panel(group.label,group.entries);
+}
 function closeMenu(generation){
     const ticket=++epoch;awake=false;view='closed';document.body.dataset.view=view;document.body.inert=true;
     const all=[motion($('ring'),{opacity:'0',transform:folded($('ring'))},170),
