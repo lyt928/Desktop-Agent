@@ -1,5 +1,5 @@
 # 공동개발 작업 목록
-갱신: 2026-10-12. UI03 채팅·펫 창고 바로 열기 완료. 기존 기능 카드 상태·담당·선행 조건은 유지합니다.
+갱신: 2026-10-12. UI05 흰 광원 제거·실제 배경 블러·제목 겹침 수정 완료 — Release 경고/오류0, 전체1,075 PASS·최종 창고79 PASS. 기존 기능 카드 상태·담당·선행 조건은 유지합니다.
 
 현재 진행 요약과 다음 행동은 [STATUS](docs/STATUS.md), 상세 합의와 검증 증거는 각 작업 카드를 확인합니다. 이전 단계별 보고는 [아카이브](docs/archive/2026-10-11/README.md)에 보관했습니다.
 
@@ -21,6 +21,8 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 | [UI01](docs/task_done/UI01.md) | 연결형 유리 링 웹 메뉴 통합 | Codex | DONE | 사용자 구조·메뉴 방향 확정 |
 | [UI02](docs/task_done/UI02.md) | 메뉴 준비·캐릭터 연속성·전환 모션 개선 | Codex | DONE | UI01·가장자리 선형 메뉴 사용자 확정 |
 | [UI03](docs/task_done/UI03.md) | 채팅·펫 창고 바로 열기 | Codex | DONE | UI02·두 항목 직접 진입 사용자 확정 |
+| [UI04](docs/task_done/UI04.md) | 느리고 선명한 메뉴 펼침 모션 | Codex | DONE | UI03·부드러운 탄성 사용자 확정 |
+| [UI05](docs/task_done/UI05.md) | 펫 창고 UI 개선 | Codex | DONE | 광원 제거·실제 블러·제목 겹침 정정 완료 |
 | [T01](docs/task_done/T01.md) | 기술 검증과 앱 골격 | Codex | DONE | 없음 |
 | [T02](docs/task_done/T02.md) | 캐릭터 에셋과 표시 크기 | Codex | DONE | T01 |
 | [T03](docs/task_done/T03.md) | 배회와 직접 상호작용 | Codex | DONE | T02 DONE — D11에 따라 임시 캐릭터로 계속 개발 승인 |

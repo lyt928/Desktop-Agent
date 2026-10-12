@@ -67,6 +67,7 @@ internal static class Program
             Guid.NewGuid().ToString("N"), "app-settings.json") };
         application.ChatRoot = Path.Combine(Path.GetTempPath(),"DesktopAgent-ChatTests-"+Guid.NewGuid());
         application.MenuProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-MenuTests-"+Guid.NewGuid());
+        application.StorageWebProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-StorageWebTests-"+Guid.NewGuid());
         application.InitializeComponent();
         int result = 1;
         Func<bool>? noteShutdownCheck = null;
@@ -81,6 +82,16 @@ internal static class Program
                     var pet = (CharacterWindow)application.MainWindow;
                     await pet.AssetLoad;
                     await GlassMenuTests.RunAsync(pet); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--warehouse-only")
+                {
+                    await StorageTests.RunAsync(); await StoragePersistenceTests.RunAsync();
+                    await StorageFeedbackTests.RunAsync(); await StorageRefreshTests.RunAsync();
+                    await StorageGlassTests.RunAsync(); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--warehouse-web-only")
+                {
+                    await StorageGlassTests.RunAsync(); result = 0; return;
                 }
                 if (args.Length == 1 && args[0] == "--chat-only")
                 {
@@ -191,6 +202,7 @@ internal static class Program
                 await StoragePersistenceTests.RunAsync();
                 await StorageFeedbackTests.RunAsync();
                 await StorageRefreshTests.RunAsync();
+                await StorageGlassTests.RunAsync();
                 await TimerUiTests.RunAsync();
                 await PomodoroTests.RunAsync();
                 await CountdownTests.RunAsync();

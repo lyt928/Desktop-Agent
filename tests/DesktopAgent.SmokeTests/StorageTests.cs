@@ -129,22 +129,19 @@ internal static class StorageTests
         finally { window.AllowClose = true; window.Close(); }
         var pages = new StorageSession();
         // UI-only model fixtures: no file is opened or created for pagination.
-        pages.Add(new ScanResult(Enumerable.Range(0, 33).Select(i => new StorageItem(Path.Combine(root, $"자료-{i:00}.pdf"), false)).ToArray(), false, false));
+        pages.Add(new ScanResult(Enumerable.Range(0, 97).Select(i => new StorageItem(Path.Combine(root, $"자료-{i:00}.pdf"), false)).ToArray(), false, false));
         var paged = new StorageWindow(pages);
         paged.Show(); paged.UpdateLayout();
         try
         {
-            Check(paged.SlotCount == 16 && paged.VisibleItems.Count == 33, "inventory keeps 4x4 slots and all items across pages");
+            Check(paged.SlotCount == 48 && paged.VisibleItems.Count == 97, "inventory keeps 48 slots and all items across pages");
             ((Button)paged.FindName("NextPage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(paged.CurrentPage == 1, "next inventory page");
-            paged.SelectItem(Path.Combine(root, "자료-32.pdf")); paged.UpdateLayout();
+            paged.SelectItem(Path.Combine(root, "자료-96.pdf")); paged.UpdateLayout();
             Check(paged.CurrentPage == 2 && !((Button)paged.FindName("NextPage")).IsEnabled, "selection reaches final page without losing entries");
-            var slots = (ListBox)paged.FindName("InventorySlots");
-            var first = (ListBoxItem)slots.ItemContainerGenerator.ContainerFromIndex(0);
-            var empty = (ListBoxItem)slots.ItemContainerGenerator.ContainerFromIndex(1);
-            Check(Math.Abs(first.ActualWidth - first.ActualHeight) < 0.1 && !empty.IsEnabled, "square slots and inert empty cells");
+            await StorageGlassTests.CheckLayoutAsync(paged, "square slots and inert empty cells");
             paged.Width = 620; paged.Height = 620; paged.UpdateLayout();
-            Check(Math.Abs(first.ActualWidth - first.ActualHeight) < 0.1, "square inventory survives minimum window size");
+            await StorageGlassTests.CheckLayoutAsync(paged, "square inventory survives minimum window size");
             paged.Browse(null);
             Check(paged.CurrentPage == 0, "navigation resets page");
         }

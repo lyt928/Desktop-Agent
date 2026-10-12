@@ -76,7 +76,7 @@ internal static class GlassMenuTests
         });
         Console.WriteLine("MENU timing first nontransparent WPF frame from prepared open: "+clock.ElapsedMilliseconds+" ms");
     }
-    private static void Scene(GlassMenuWindow menu,CharacterWindow character,string path)
+    private static BitmapSource Scene(GlassMenuWindow menu,CharacterWindow character,string path)
     {
         // Render only our own WPF visuals; this is not a desktop screenshot.
         var m=Bounds(menu);var p=Bounds(character);var all=RectD.Union(m,p);
@@ -85,7 +85,30 @@ internal static class GlassMenuTests
             dc.DrawImage(Render(menu),new Rect(m.X-all.X,m.Y-all.Y,m.Width,m.Height));
             dc.DrawImage(Render(character),new Rect(p.X-all.X,p.Y-all.Y,p.Width,p.Height));
         }
-        var b=new RenderTargetBitmap(all.Width,all.Height,96,96,PixelFormats.Pbgra32);b.Render(visual);Save(b,path);
+        var b=new RenderTargetBitmap(all.Width,all.Height,96,96,PixelFormats.Pbgra32);b.Render(visual);Save(b,path);return b;
+    }
+    private static async Task OpeningEvidence(GlassMenuWindow menu,CharacterWindow character,string output,string mode)
+    {
+        menu.Dismiss(false);menu.Open();await View(menu,"root");
+        await menu.EvaluateScriptAsync("window.opening=[...running.values()].map(r=>r.animation);opening.forEach(a=>{a.pause();a.currentTime=0})");
+        var frames=new System.Collections.Generic.List<BitmapSource>();
+        var times=new[]{100,280,440,700};
+        foreach(int time in times){
+            await menu.EvaluateScriptAsync($"opening.forEach(a=>a.currentTime={time})");await Task.Delay(70);
+            frames.Add(Scene(menu,character,Path.Combine(output,$"opening-{mode}-{time}.png")));
+            if(time==280){
+                Check(await menu.EvaluateScriptAsync("getComputedStyle(document.querySelector('.group')).transform!=='none'&&Number(getComputedStyle(document.querySelector('.group')).opacity)>.1")=="true","opening movement remains visible at 280ms "+mode);
+                Check(await menu.EvaluateScriptAsync("!document.querySelector('#root').inert")=="true","opening keeps feature selection available "+mode);
+            }
+        }
+        var visual=new DrawingVisual();using(var dc=visual.RenderOpen()){
+            for(int i=0;i<frames.Count;i++)dc.DrawImage(frames[i],new Rect(i*frames[0].PixelWidth*.5,0,frames[i].PixelWidth*.5,frames[i].PixelHeight*.5));
+        }
+        var strip=new RenderTargetBitmap(frames[0].PixelWidth*2,(int)Math.Ceiling(frames[0].PixelHeight*.5),96,96,PixelFormats.Pbgra32);strip.Render(visual);
+        Save(strip,Path.Combine(output,$"opening-{mode}-sequence.png"));
+        await menu.EvaluateScriptAsync("opening.forEach(a=>a.play())");await Settled(menu);
+        Check(await menu.EvaluateScriptAsync("[...document.querySelectorAll('.group')].every(b=>getComputedStyle(b).transform==='none'&&getComputedStyle(b).opacity==='1')")=="true","opening settles without lingering motion "+mode);
+        Console.WriteLine("MENU opening rendered samples "+mode+": "+string.Join(",",times)+"ms (paused timeline; not wall-clock frame rate)");
     }
     private static void PlacementTests()
     {
@@ -186,6 +209,7 @@ internal static class GlassMenuTests
             var bmp=Render(menu);var pixels=new byte[bmp.PixelWidth*bmp.PixelHeight*4];bmp.CopyPixels(pixels,bmp.PixelWidth*4,0);
             Check(pixels[3]==0&&Enumerable.Range(0,pixels.Length/4).Count(i=>pixels[i*4+3]>0&&pixels[i*4+3]<255)>1000,"WPF transparent margin and glass alpha");
             Save(bmp,Path.Combine(output,"wpf.png"));Scene(menu,character,Path.Combine(output,"root-scene.png"));
+            await OpeningEvidence(menu,character,output,"ring");
             foreach(var group in FeatureCatalog.Groups){
                 if(group.DirectEntry is not null){await DirectGroup(menu,group);continue;}
                 await menu.EvaluateScriptAsync($"document.querySelector('[data-group={group.Id}]').click()");await View(menu,"detail");
@@ -226,6 +250,7 @@ internal static class GlassMenuTests
             Check(await menu.EvaluateScriptAsync("[...document.querySelectorAll('.group')].every((b,i,a)=>i===0||(b.offsetLeft===a[0].offsetLeft&&b.offsetTop>a[i-1].offsetTop))")=="true","linear menu has one column in catalog order (layout excludes hover translation)");
             Check(await menu.EvaluateScriptAsync("JSON.stringify(['backgroundImage','borderColor','fontFamily'].map(k=>getComputedStyle(document.querySelector('.group'))[k]))")==material,"linear mode preserves ring glass material and typography");
             Scene(menu,character,Path.Combine(output,"corner-scene.png"));Scene(menu,character,Path.Combine(output,"linear-scene.png"));
+            await OpeningEvidence(menu,character,output,"linear");
             var linearRoot=await ElementBounds(menu,"root");
             foreach(var group in FeatureCatalog.Groups){
                 if(group.DirectEntry is not null){await DirectGroup(menu,group);continue;}

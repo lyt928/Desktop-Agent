@@ -18,6 +18,7 @@ public partial class App : Application
 {
     private TrayController? tray;
     public string? MenuProfilePath { get; set; }
+    public string? StorageWebProfilePath { get; set; }
     private Features.Recording.RecordingWindow? recording;
     public string? RecordingRoot { get; set; }
     public string ChatRoot { get; set; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopAgent","chat-mock");
