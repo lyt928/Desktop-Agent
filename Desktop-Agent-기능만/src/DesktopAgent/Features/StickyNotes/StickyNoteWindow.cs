@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using DesktopAgent.Features.Todos;
@@ -27,7 +28,7 @@ internal sealed class StickyNoteWindow : Window
         Height = 290;
         MinWidth = 210;
         MinHeight = 190;
-        WindowStyle = WindowStyle.SingleBorderWindow;
+        WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.CanResizeWithGrip;
         ShowInTaskbar = true;
         Background = Brushes.White;
@@ -43,9 +44,18 @@ internal sealed class StickyNoteWindow : Window
         Content = paper;
         var layout = new DockPanel();
         paper.Child = layout;
-        var bar = new DockPanel { Height = 38, LastChildFill = false, Margin = new Thickness(8, 4, 5, 0) };
+        var grip = new Border { Height = 14, Background = Brushes.Transparent };
+        DockPanel.SetDock(grip, Dock.Top);
+        layout.Children.Add(grip);
+        grip.PreviewMouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
+        var bar = new DockPanel { Height = 38, LastChildFill = false, Margin = new Thickness(8, 4, 5, 0), Background = Brushes.Transparent };
         DockPanel.SetDock(bar, Dock.Top);
         layout.Children.Add(bar);
+        bar.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount != 1 || IsInButton(e.OriginalSource as DependencyObject, bar)) return;
+            DragMove();
+        };
         var newButton = IconButton("+", "새 메모 (Ctrl+N)", OpenNew);
         DockPanel.SetDock(newButton, Dock.Left);
         bar.Children.Add(newButton);
@@ -128,6 +138,14 @@ internal sealed class StickyNoteWindow : Window
         Topmost = !Topmost;
         pin.Content = Topmost ? "◆" : "◇";
         pin.ToolTip = Topmost ? "항상 위 해제" : "항상 위에 표시";
+    }
+
+    private static bool IsInButton(DependencyObject? source, DependencyObject stop)
+    {
+        for (var node = source; node is not null && node != stop;
+             node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+            if (node is ButtonBase) return true;
+        return false;
     }
 
     private static SolidColorBrush ColorBrush(string hex) =>

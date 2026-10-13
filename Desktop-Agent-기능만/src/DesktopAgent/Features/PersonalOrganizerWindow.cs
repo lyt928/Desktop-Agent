@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DesktopAgent.Features.Todos;
@@ -28,7 +29,7 @@ internal sealed class PersonalOrganizerWindow : Window
         Height = 520;
         MinWidth = 340;
         MinHeight = 300;
-        WindowStyle = WindowStyle.SingleBorderWindow;
+        WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.CanResizeWithGrip;
         ShowInTaskbar = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -49,10 +50,16 @@ internal sealed class PersonalOrganizerWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
         Grid.SetRow(clip, 0);
         layout.Children.Add(clip);
+        clip.PreviewMouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
 
-        var header = new DockPanel { Margin = new Thickness(9, 2, 8, 2), LastChildFill = true };
+        var header = new DockPanel { Margin = new Thickness(9, 2, 8, 2), LastChildFill = true, Background = Brushes.Transparent };
         Grid.SetRow(header, 1);
         layout.Children.Add(header);
+        header.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount != 1 || IsInButton(e.OriginalSource as DependencyObject, header)) return;
+            DragMove();
+        };
         var close = HeaderButton("×", "닫기", Close);
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
@@ -236,6 +243,14 @@ internal sealed class PersonalOrganizerWindow : Window
         Topmost = !Topmost;
         pin.Content = Topmost ? "◆" : "◇";
         pin.ToolTip = Topmost ? "항상 위 해제" : "항상 위에 표시";
+    }
+
+    private static bool IsInButton(DependencyObject? source, DependencyObject stop)
+    {
+        for (var node = source; node is not null && node != stop;
+             node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+            if (node is ButtonBase) return true;
+        return false;
     }
 
     private static Button HeaderButton(string label, string tip, Action action)
