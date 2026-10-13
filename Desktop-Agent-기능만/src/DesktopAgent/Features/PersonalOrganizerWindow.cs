@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DesktopAgent.Features.Todos;
@@ -29,7 +28,7 @@ internal sealed class PersonalOrganizerWindow : Window
         Height = 520;
         MinWidth = 340;
         MinHeight = 300;
-        WindowStyle = WindowStyle.None;
+        WindowStyle = WindowStyle.SingleBorderWindow;
         ResizeMode = ResizeMode.CanResizeWithGrip;
         ShowInTaskbar = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -54,7 +53,6 @@ internal sealed class PersonalOrganizerWindow : Window
         var header = new DockPanel { Margin = new Thickness(9, 2, 8, 2), LastChildFill = true };
         Grid.SetRow(header, 1);
         layout.Children.Add(header);
-        header.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
         var close = HeaderButton("×", "닫기", Close);
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);

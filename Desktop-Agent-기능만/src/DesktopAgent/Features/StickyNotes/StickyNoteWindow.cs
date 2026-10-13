@@ -27,7 +27,7 @@ internal sealed class StickyNoteWindow : Window
         Height = 290;
         MinWidth = 210;
         MinHeight = 190;
-        WindowStyle = WindowStyle.None;
+        WindowStyle = WindowStyle.SingleBorderWindow;
         ResizeMode = ResizeMode.CanResizeWithGrip;
         ShowInTaskbar = true;
         Background = Brushes.White;
@@ -46,10 +46,6 @@ internal sealed class StickyNoteWindow : Window
         var bar = new DockPanel { Height = 38, LastChildFill = false, Margin = new Thickness(8, 4, 5, 0) };
         DockPanel.SetDock(bar, Dock.Top);
         layout.Children.Add(bar);
-        bar.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.OriginalSource is not Button && e.ClickCount == 1) DragMove();
-        };
         var newButton = IconButton("+", "새 메모 (Ctrl+N)", OpenNew);
         DockPanel.SetDock(newButton, Dock.Left);
         bar.Children.Add(newButton);
