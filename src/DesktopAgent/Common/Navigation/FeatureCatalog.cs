@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
+using DesktopAgent.Features;
+using DesktopAgent.Features.StickyNotes;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
-using DesktopAgent.Views; // CityInputDialog가 있는 네임스페이스 추가
+using DesktopAgent.Views;
+using DesktopAgent.Services;
 
 namespace DesktopAgent.Common.Navigation;
 
@@ -27,40 +30,90 @@ public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<Feature
 
 public static class FeatureCatalog
 {
-    public static IReadOnlyList<FeatureGroup> Groups { get; } = Array.AsReadOnly(new[]
+    public static Action? OpenTimer { private get; set; }
+    private static Action? calendarOpen;
+    private static Action? recordingOpen;
+    private static Action? chatOpen;
+    public static void ConfigureChat(Action? open) { chatOpen = open; Groups = BuildGroups(); }
+    public static void ConfigureRecording(Action? open) { recordingOpen = open; Groups = BuildGroups(); }
+
+    public static IReadOnlyList<FeatureGroup> Groups { get; private set; } = BuildGroups();
+
+    public static void ConfigureCalendar(Action open)
+    {
+        calendarOpen = open ?? throw new ArgumentNullException(nameof(open));
+        Groups = BuildGroups();
+    }
+
+    private static IReadOnlyList<FeatureGroup> BuildGroups() => Array.AsReadOnly(new[]
     {
         new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
-            new FeatureEntry("RecordingSummary", "회의록 녹음·요약"),
+            new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),
             new FeatureEntry("WatchTogether", "같이보기"),
-            new FeatureEntry("Translation", "실시간 음성 번역") })),
+            new FeatureEntry("Translation", "실시간 음성 번역", FeatureAvailability.Available, () => {
+                Application.Current.Dispatcher.Invoke(() => {
+                    var mainWindow = Application.Current.MainWindow;
+
+                    var subtitleWindow = new SubtitleWindow();
+                    subtitleWindow.Owner = mainWindow;
+
+                    if (mainWindow != null)
+                    {
+                        subtitleWindow.WindowStartupLocation = WindowStartupLocation.Manual;
+                        subtitleWindow.Loaded += (s, e) => {
+                            subtitleWindow.Left = mainWindow.Left + (mainWindow.Width / 2) - (subtitleWindow.ActualWidth / 2);
+                            subtitleWindow.Top = mainWindow.Top + mainWindow.Height + 10;
+                        };
+                    }
+
+                    subtitleWindow.Show();
+
+                    var speechService = new SpeechService();
+                    speechService.OnSpeechRecognized += (sender, recognizedText) => {
+                        Application.Current.Dispatcher.Invoke(() => {
+                            subtitleWindow.SubtitleTextBlock.Text = recognizedText;
+                        });
+                    };
+
+                    speechService.StartListening();
+
+                    subtitleWindow.Closed += (s, e) => {
+                        speechService.StopListening();
+                    };
+                });
+            })
+        })),
+
         new FeatureGroup("Schedule", "일정·메모", Array.AsReadOnly(new[] {
-            new FeatureEntry("Calendar", "캘린더"), new FeatureEntry("Todos", "Todo list"),
-            new FeatureEntry("StickyNotes", "스티커 메모"),
-            new FeatureEntry("ScheduleAutomation", "일정 등록 자동화") })),
+            calendarOpen is null
+                ? new FeatureEntry("Calendar", "캘린더")
+                : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
+            new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
+            new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew),
+            new FeatureEntry("ScheduleAutomation", "일정 등록 · 모형", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
+
         new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {
             new FeatureEntry("StorageOpen", "창고 열기 · 파일/폴더 추가", FeatureAvailability.Available,
                 () => ((App)System.Windows.Application.Current).Storage.Show()) })),
-        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅 열기") })),
+
+        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅 열기 · 모형", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
+
         new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
             new FeatureEntry("News", "데일리 관심사·뉴스"),
             new FeatureEntry("Weather", "날씨 안내", FeatureAvailability.Available, () => {
-                // UI 스레드에서 커스텀 입력 창 띄우기
                 Application.Current.Dispatcher.Invoke(() => {
                     var mainWindow = Application.Current.MainWindow;
-                    
-                    // 1. 커스텀 입력 창 생성 및 표시
+
                     var inputDialog = new CityInputDialog();
                     inputDialog.Owner = mainWindow;
 
                     bool? result = inputDialog.ShowDialog();
 
-                    // 취소했거나 빈 값이면 중단
                     if (result != true || string.IsNullOrWhiteSpace(inputDialog.InputCity))
                         return;
 
                     string cityName = inputDialog.InputCity.Trim();
 
-                    // 2. 기상청 격자 좌표(nx, ny) 매핑 테이블
                     var coords = cityName switch
                     {
                         "서울" => (nx: "60", ny: "127"),
@@ -72,17 +125,16 @@ public static class FeatureCatalog
                         "울산" => (nx: "102", ny: "84"),
                         "화성" => (nx: "60", ny: "120"),
                         "제주" => (nx: "52", ny: "38"),
-                        _      => (nx: "60", ny: "127") // 기본값: 서울
+                        _      => (nx: "60", ny: "127")
                     };
 
                     Task.Run(async () => {
                         try
                         {
-                            // 🔑 공공데이터포털에서 발급받은 기상청 API 인증키 입력
                             string apiKey = DesktopAgent.Features.Weather.WeatherApiSettings.Read();
 
                             string baseDate = DateTime.Now.ToString("yyyyMMdd");
-                            string baseTime = "0500"; // 단기예보 발표 시각 (05:00 기준)
+                            string baseTime = "0500";
 
                             string url = $"https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?" +
                                          $"serviceKey={Uri.EscapeDataString(apiKey)}&numOfRows=1000&pageNo=1&dataType=JSON" +
@@ -98,7 +150,6 @@ public static class FeatureCatalog
                                 .GetProperty("items")
                                 .GetProperty("item");
 
-                            // 날짜별 기온 및 하늘 상태를 담기 위한 임시 구조체
                             var dailyData = new Dictionary<string, (double minTemp, double maxTemp, string skyCondition)>();
 
                             foreach (var item in items.EnumerateArray())
@@ -109,7 +160,6 @@ public static class FeatureCatalog
 
                                 if (fcstDate.Length == 8)
                                 {
-                                    // 날짜 포맷 변환 (YYYYMMDD -> MM-DD)
                                     string dateKey = $"{fcstDate.Substring(4, 2)}-{fcstDate.Substring(6, 2)}";
 
                                     if (!dailyData.ContainsKey(dateKey))
@@ -126,7 +176,6 @@ public static class FeatureCatalog
                                     }
                                     else if (category == "SKY")
                                     {
-                                        // 기상청 SKY 코드: 1(맑음), 3(구름많음), 4(흐림)
                                         string sky = fcstValue switch
                                         {
                                             "1" => "맑음",
@@ -155,7 +204,6 @@ public static class FeatureCatalog
                                 }
                             }
 
-                            // UI 스레드에서 창 띄우기
                             Application.Current.Dispatcher.Invoke(() => {
                                 var weatherWindow = new WeatherWindow(cityName, weatherList);
                                 weatherWindow.Owner = mainWindow;
@@ -182,8 +230,10 @@ public static class FeatureCatalog
                 });
             })
         })),
+
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
-            new FeatureEntry("Timer", "타이머"), new FeatureEntry("Resources", "리소스 모니터링") }))
+            new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
+            new FeatureEntry("Resources", "리소스 모니터링") }))
     });
 
     public static FeatureEntry CharacterInteraction { get; } = new("CharacterInteraction", "캐릭터 상호작용 추가");
