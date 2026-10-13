@@ -1,0 +1,12 @@
+<Window x:Class="DesktopAgent.Views.SubtitleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SubtitleWindow" Height="80" Width="400"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" WindowStartupLocation="Manual">
+    <Border Background="#CC000000" CornerRadius="12" Padding="15,10" Margin="10">
+        <TextBlock x:Name="SubtitleTextBlock" Text="음성 인식을 대기 중입니다..." 
+                   Foreground="White" FontSize="14" FontWeight="SemiBold"
+                   TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+</Window>
