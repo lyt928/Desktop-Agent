@@ -165,12 +165,29 @@ public partial class App : Application
     private void OpenChat()
     {
         if(chat is null) {
-            chat=new Features.Chat.ChatWindow(()=>Features.Chat.ChatSession.CreateAsync(ChatRoot));
+            chat=new Features.Chat.ChatWindow(
+                ()=>Features.Chat.ChatSession.CreateAsync(ChatRoot),
+                new Features.ScheduleAutomation.LocalRuleExtractor(), WorkItems);
             chat.CanForgetDrafts=()=>scheduleRegistration?.Busy!=true;
             chat.ForgetDrafts=()=> { scheduleReview?.Close(); scheduleRegistration=null; };
-            chat.ReviewRequested=draft=> {
-                if(scheduleRegistration?.Draft.SourceRef!=draft.SourceRef)
-                    scheduleRegistration=new Features.ScheduleAutomation.ScheduleRegistration(draft,WorkItems);
+            chat.ManualCalendarRequested=()=>OpenCalendar(character!);
+            chat.RegisterRequested=async extraction=> {
+                if(extraction.Draft is not { } draft) return (false,"일정 초안을 찾지 못했어요.");
+                if(scheduleRegistration?.Draft.SourceRef!=draft.SourceRef || scheduleRegistration.Cancelled)
+                    scheduleRegistration=new Features.ScheduleAutomation.ScheduleRegistration(extraction,WorkItems);
+                var registration=scheduleRegistration;
+                bool saved=await registration.SaveAsync(
+                    draft.Summary,
+                    draft.Date.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),
+                    draft.StartTime?.ToString("HH:mm",System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                    draft.EndTime?.ToString("HH:mm",System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                    draft.AllDay);
+                return (saved,registration.Notice);
+            };
+            chat.ReviewRequested=extraction=> {
+                if(extraction.Draft is not { } draft) return;
+                if(scheduleRegistration?.Draft.SourceRef!=draft.SourceRef || scheduleRegistration.Cancelled)
+                    scheduleRegistration=new Features.ScheduleAutomation.ScheduleRegistration(extraction,WorkItems);
                 if(scheduleReview is null) {
                     scheduleReview=new Features.ScheduleAutomation.ScheduleReviewWindow(scheduleRegistration) { Owner=chat,WindowStartupLocation=WindowStartupLocation.CenterOwner };
                     scheduleReview.Closed+=(_,_)=>scheduleReview=null;

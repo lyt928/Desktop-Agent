@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using DesktopAgent.Common.Events;
-using DesktopAgent.Common.Services;
+using DesktopAgent.Features.Calendar;
 
 namespace DesktopAgent.Features.ScheduleAutomation;
 
@@ -12,52 +12,192 @@ internal sealed class ScheduleRegistration
 {
     private readonly IWorkItemProvider provider;
     private WorkItem? attempt;
-    public ScheduleDraft Draft { get; }
+
+    public EventExtractionResult Extraction { get; }
+    public CalendarEventDraft Draft { get; }
     public Guid Id { get; }
     public bool Busy { get; private set; }
     public bool Saved { get; private set; }
     public bool Cancelled { get; private set; }
     public bool Frozen => attempt is not null;
-    public string DisplayTitle => attempt?.Title??Draft.Title;
-    public DateTimeOffset? DisplayStart => attempt?.StartAt??Draft.Start;
-    public DateTimeOffset? DisplayEnd => attempt?.EndAt??Draft.End;
-    public string Notice { get; private set; }="모형 후보 · 등록 전입니다. 제목과 날짜·시간을 확인하세요.";
-    public ScheduleRegistration(ScheduleDraft draft,IWorkItemProvider provider)
+    public string DisplayTitle => attempt?.Title ?? Draft.Summary;
+    public DateOnly DisplayDate => attempt is { AllDay: true, StartDate: not null }
+        ? attempt.StartDate.Value
+        : attempt?.StartAt is DateTimeOffset start
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(start, FindZone()).DateTime)
+            : Draft.Date;
+    public TimeOnly? DisplayStartTime => attempt?.AllDay == true
+        ? null
+        : attempt?.StartAt is DateTimeOffset start
+            ? TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(start, FindZone()).DateTime)
+            : Draft.StartTime;
+    public TimeOnly? DisplayEndTime => attempt?.EndAt is DateTimeOffset end
+        ? TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(end, FindZone()).DateTime)
+        : Draft.EndTime;
+    public bool DisplayAllDay => attempt?.AllDay ?? Draft.AllDay;
+    public string Notice { get; private set; }
+
+    public ScheduleRegistration(EventExtractionResult extraction, IWorkItemProvider provider)
     {
-        Draft=draft; this.provider=provider;
-        Id=new Guid(SHA256.HashData(Encoding.UTF8.GetBytes("chat-schedule:"+draft.SourceRef)).AsSpan(0,16));
+        Extraction = extraction ?? throw new ArgumentNullException(nameof(extraction));
+        Draft = extraction.Draft ?? throw new ArgumentException("A registration needs an extracted draft.", nameof(extraction));
+        this.provider = provider ?? throw new ArgumentNullException(nameof(provider));
+        string sourceRef = string.IsNullOrWhiteSpace(Draft.SourceRef)
+            ? Guid.NewGuid().ToString("N")
+            : Draft.SourceRef;
+        Id = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes("chat-schedule:" + sourceRef)).AsSpan(0, 16));
+        Notice = "등록 전입니다.";
     }
-    public void Cancel() { if(Busy||Saved) return; Cancelled=true; Notice=Frozen ? "확인 창을 닫았습니다. 저장 결과가 불확실하면 캘린더에서 확인하세요." : "등록하지 않고 취소했습니다."; }
-    public async Task<bool> SaveAsync(string title,string start,string end)
+
+    public void Cancel()
     {
-        if(Busy||Cancelled) return false;
-        if(Saved) return true;
-        if(attempt is null) {
-            if(Draft.TimeZone!="Asia/Seoul" || !AiRequestIds.TryGetIssuedAt(Draft.SourceRef,out _) || string.IsNullOrWhiteSpace(title)||title.Trim().Length>300 || !Parse(start,out var from)||!Parse(end,out var to)||to<=from) {
-                Notice="제목과 서울 날짜·시각(yyyy-MM-dd HH:mm)을 입력하세요. 종료는 시작보다 뒤여야 합니다."; return false;
+        if (Busy || Saved) return;
+        Cancelled = true;
+        Notice = Frozen
+            ? "확인 창을 닫았습니다. 저장 결과가 불확실하면 캘린더에서 확인하세요."
+            : "등록하지 않고 취소했습니다.";
+    }
+
+    public async Task<bool> SaveAsync(string title, string date, string start, string end, bool allDay)
+    {
+        if (Busy || Cancelled) return false;
+        if (Saved) return true;
+        if (attempt is null)
+        {
+            if (!TryCreateAttempt(title, date, start, end, allDay, out var candidate, out var error))
+            {
+                Notice = error;
+                return false;
             }
-            attempt=new WorkItem { Id=Id,Type=WorkItemType.Event,Title=title.Trim(),StartAt=from,EndAt=to,TimeZoneId="Asia/Seoul",Source=WorkItemSource.Chat,Status=WorkItemStatus.Confirmed,RemindAt=from.AddMinutes(-10) };
+            attempt = candidate;
         }
-        Busy=true; Notice="로컬에 저장 중입니다.";
-        try {
+
+        Busy = true;
+        Notice = "로컬에 저장 중입니다.";
+        try
+        {
             await provider.InitializeAsync();
-            var stored=await provider.GetAsync(Id);
-            if(stored is null) { await provider.CreateAsync(attempt); stored=await provider.GetAsync(Id); }
-            if(stored is null||!Matches(stored,attempt)) { Notice="같은 번호의 다른 기록을 발견했습니다. 덮어쓰지 않았습니다."; return false; }
-            Saved=true; Notice="로컬 캘린더에 등록했습니다. 시작 10분 전 알림이 적용됩니다."; return true;
-        } catch(Exception) {
-            Notice="저장 결과를 확인하지 못했습니다. 입력을 유지합니다. 재시도하면 같은 번호로 확인하며 중복 등록하지 않습니다."; return false;
-        } finally { Busy=false; }
+            var stored = await provider.GetAsync(Id);
+            if (stored is null)
+            {
+                await provider.CreateAsync(attempt);
+                stored = await provider.GetAsync(Id);
+            }
+            if (stored is null || !Matches(stored, attempt))
+            {
+                Notice = "같은 번호의 다른 기록을 발견했습니다. 덮어쓰지 않았습니다.";
+                return false;
+            }
+            Saved = true;
+            Notice = "로컬 캘린더에 등록했습니다." +
+                (attempt.AllDay ? " 종일 일정으로 저장했습니다." : " 시작 10분 전 알림이 적용됩니다.");
+            return true;
+        }
+        catch (Exception)
+        {
+            Notice = "저장 결과를 확인하지 못했습니다. 입력을 유지합니다. 재시도하면 같은 번호로 확인하며 중복 등록하지 않습니다.";
+            return false;
+        }
+        finally { Busy = false; }
     }
-    private static bool Parse(string text,out DateTimeOffset instant)
+
+    private bool TryCreateAttempt(string title, string dateText, string startText, string endText,
+        bool allDay, out WorkItem candidate, out string error)
     {
-        instant=default;
-        if(!DateTime.TryParseExact(text,"yyyy-MM-dd HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var local)) return false;
-        var zone=TimeZoneInfo.FindSystemTimeZoneById("Asia/Seoul");
-        local=DateTime.SpecifyKind(local,DateTimeKind.Unspecified);
-        if(zone.IsInvalidTime(local)||zone.IsAmbiguousTime(local)) return false;
-        try { instant=new DateTimeOffset(local,zone.GetUtcOffset(local)); return instant> DateTimeOffset.MinValue.AddDays(1); }
-        catch(ArgumentException) { return false; }
+        candidate = null!;
+        if (Draft.TimeZoneId != "Asia/Seoul" ||
+            string.IsNullOrWhiteSpace(title) || title.Trim().Length > 300 ||
+            !DateOnly.TryParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var date))
+        {
+            error = "제목과 서울 날짜(yyyy-MM-dd)를 입력하세요.";
+            return false;
+        }
+
+        if (!CalendarEventDraft.TryGetTimeZone(Draft.TimeZoneId, out var zone))
+        {
+            error = "시간대를 확인하지 못했습니다. 캘린더에서 직접 등록해 주세요.";
+            return false;
+        }
+
+        if (allDay)
+        {
+            candidate = new WorkItem
+            {
+                Id = Id, Type = WorkItemType.Event, Title = title.Trim(),
+                AllDay = true, StartDate = date, EndDateExclusive = date.AddDays(1),
+                TimeZoneId = Draft.TimeZoneId, Source = WorkItemSource.Chat,
+                Status = WorkItemStatus.Confirmed
+            };
+            error = string.Empty;
+            return true;
+        }
+
+        if (!TimeOnly.TryParseExact(startText, "HH:mm", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var start) ||
+            !TryResolve(date, start, zone, out var startAt))
+        {
+            error = "시작 시각을 서울 시간 HH:mm 형식으로 입력하세요.";
+            return false;
+        }
+
+        DateTimeOffset? endAt = null;
+        if (!string.IsNullOrWhiteSpace(endText))
+        {
+            if (!TimeOnly.TryParseExact(endText, "HH:mm", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var end) || !TryResolve(date, end, zone, out var resolvedEnd))
+            {
+                error = "종료 시각을 HH:mm 형식으로 입력하거나 비워 두세요.";
+                return false;
+            }
+            if (resolvedEnd <= startAt)
+            {
+                error = "종료는 시작 시각보다 뒤여야 합니다.";
+                return false;
+            }
+            endAt = resolvedEnd;
+        }
+
+        candidate = new WorkItem
+        {
+            Id = Id, Type = WorkItemType.Event, Title = title.Trim(),
+            StartAt = startAt, EndAt = endAt, TimeZoneId = Draft.TimeZoneId,
+            Source = WorkItemSource.Chat, Status = WorkItemStatus.Confirmed,
+            RemindAt = startAt.AddMinutes(-10)
+        };
+        error = string.Empty;
+        return true;
     }
-    private static bool Matches(WorkItem a,WorkItem b) => a.Id==b.Id&&a.Title==b.Title&&a.StartAt==b.StartAt&&a.EndAt==b.EndAt&&a.RemindAt==b.RemindAt&&a.TimeZoneId==b.TimeZoneId&&a.Source==b.Source&&a.Type==b.Type&&a.Status==b.Status&&!a.AllDay&&a.Body is null&&a.Location is null&&a.RecurrenceRule is null;
+
+    private static bool TryResolve(DateOnly date, TimeOnly time, TimeZoneInfo zone,
+        out DateTimeOffset instant)
+    {
+        var local = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Unspecified);
+        if (zone.IsInvalidTime(local) || zone.IsAmbiguousTime(local))
+        {
+            instant = default;
+            return false;
+        }
+        try
+        {
+            instant = new DateTimeOffset(local, zone.GetUtcOffset(local));
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            instant = default;
+            return false;
+        }
+    }
+
+    private TimeZoneInfo FindZone() => TimeZoneInfo.FindSystemTimeZoneById(Draft.TimeZoneId);
+
+    private static bool Matches(WorkItem actual, WorkItem expected) =>
+        actual.Id == expected.Id && actual.Type == expected.Type && actual.Title == expected.Title &&
+        actual.StartAt == expected.StartAt && actual.EndAt == expected.EndAt &&
+        actual.AllDay == expected.AllDay && actual.StartDate == expected.StartDate &&
+        actual.EndDateExclusive == expected.EndDateExclusive && actual.RemindAt == expected.RemindAt &&
+        actual.TimeZoneId == expected.TimeZoneId && actual.Source == expected.Source &&
+        actual.Status == expected.Status && actual.Body is null && actual.Location is null &&
+        actual.RecurrenceRule is null;
 }

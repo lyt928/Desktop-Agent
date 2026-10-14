@@ -56,7 +56,7 @@ public static class FeatureCatalog
                 : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
             new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
             new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew),
-            new FeatureEntry("ScheduleAutomation", "일정 등록 · 모형",chatOpen is null?FeatureAvailability.Planned:FeatureAvailability.Available,chatOpen) })),
+            new FeatureEntry("ScheduleAutomation", "일정 등록",chatOpen is null?FeatureAvailability.Planned:FeatureAvailability.Available,chatOpen) })),
         new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {
             new FeatureEntry("StorageOpen", "창고 열기 · 파일/폴더 추가", FeatureAvailability.Available,
                 () => ((App)System.Windows.Application.Current).Storage.Show()) })),

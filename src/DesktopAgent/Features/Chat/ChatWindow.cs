@@ -1,89 +1,737 @@
 using System;
-using System.Text;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using DesktopAgent.Character;
+using DesktopAgent.Common.Events;
 using DesktopAgent.Common.Services;
+using DesktopAgent.Features.Calendar;
+using DesktopAgent.Features.ScheduleAutomation;
 
 namespace DesktopAgent.Features.Chat;
 
 internal sealed class ChatWindow : Window
 {
+    private static readonly Brush ChatBackground = BrushFromHex("#B7CAD7");
+    private static readonly Brush UserBubble = BrushFromHex("#FEE500");
+    private static readonly Brush BotBubble = Brushes.White;
+
     private ChatSession? session;
+    private readonly IEventExtractor eventExtractor;
+    private readonly LocalEventDeletionService? deletionService;
     private bool closed;
-    internal readonly TextBox Input = new() { AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,Height=80,MaxLength=8000,Margin=new Thickness(0,8,0,8) };
-    private readonly TextBox transcript = new() { IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
-    private readonly TextBlock status = new() { TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,5) };
-    private readonly Button answer = new() { Content="모형 답변" };
-    private readonly Button draft = new() { Content="일정 초안 만들기" };
-    private readonly Button review = new() { Content="초안 확인" };
-    public Action<ScheduleDraft>? ReviewRequested { get; set; }
+    private bool extracting;
+    private EventExtractionResult? extraction;
+    private ImageSource? avatar;
+    private readonly List<Panel> pendingActionPanels = new();
+
+    internal readonly TextBox Input = new()
+    {
+        AcceptsReturn = true,
+        TextWrapping = TextWrapping.Wrap,
+        MinHeight = 42,
+        MaxHeight = 96,
+        MaxLength = 8000,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        Padding = new Thickness(10, 8, 10, 8),
+        BorderThickness = new Thickness(0),
+        Background = Brushes.White
+    };
+
+    private readonly Button send = new() { Content = "전송", MinWidth = 64, MinHeight = 42 };
+    private readonly Button clear = new() { Content = "대화 지우기", Padding = new Thickness(10, 5, 10, 5) };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DimGray };
+    private readonly StackPanel messages = new();
+    private readonly ScrollViewer conversation = new()
+    {
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        Background = ChatBackground,
+        Padding = new Thickness(12, 10, 12, 10)
+    };
+
+    public Action<EventExtractionResult>? ReviewRequested { get; set; }
+    public Func<EventExtractionResult, Task<(bool Success, string Message)>>? RegisterRequested { get; set; }
+    public Action? ManualCalendarRequested { get; set; }
     public Action? ForgetDrafts { get; set; }
     public Func<bool>? CanForgetDrafts { get; set; }
     internal Task Ready { get; }
-    internal ScheduleDraft? CurrentDraft => session?.Draft;
-    public ChatWindow(Func<Task<ChatSession>> create)
+    internal CalendarEventDraft? CurrentDraft => extraction?.Draft;
+    internal EventExtractionResult? CurrentExtraction => extraction;
+
+    public ChatWindow(Func<Task<ChatSession>> create, IEventExtractor? extractor = null, IWorkItemProvider? workItems = null)
     {
-        Title="채팅 · 로컬 모형"; Width=480; Height=620; MinWidth=400; MinHeight=450;
-        var layout=new DockPanel { Margin=new Thickness(16) }; Content=layout;
-        var header=new TextBlock { Text="모형 · 외부 전송/실제 비용 없음\n서울 시간 기준 · 입력마다 독립 처리 · 예제 외 문장은 정보 확인 필요\n대화는 로컬에 최대 30일 보관합니다.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8) };
-        DockPanel.SetDock(header,Dock.Top); layout.Children.Add(header);
-        var footer=new StackPanel(); DockPanel.SetDock(footer,Dock.Bottom); layout.Children.Add(footer);
-        footer.Children.Add(Input);
-        var buttons=new WrapPanel(); footer.Children.Add(buttons);
-        var example=new Button { Content="예제 넣기" }; example.Click+=(_,_)=>Input.Text=FixedMockAiProvider.ExactSchedule;
-        var cancel=new Button { Content="요청 취소" }; cancel.Click+=(_,_)=> { if(CanForgetDrafts?.Invoke()==false) return; session?.Cancel(); ForgetDrafts?.Invoke(); Update(); };
-        var clear=new Button { Content="대화 지우기" }; clear.Click+=async(_,_)=>await ClearAsync();
-        foreach(var button in new[]{example,answer,draft,review,cancel,clear}) { button.Margin=new Thickness(2); button.Padding=new Thickness(7,5,7,5); buttons.Children.Add(button); }
-        answer.Click+=async(_,_)=>await SendAsync("chat.answer"); draft.Click+=async(_,_)=>await SendAsync("schedule.draft");
-        review.Click+=(_,_)=> { if(session?.Draft is ScheduleDraft candidate) ReviewRequested?.Invoke(candidate); };
-        footer.Children.Add(status); layout.Children.Add(transcript);
-        Closed+=(_,_)=> { closed=true; session?.Dispose(); ForgetDrafts?.Invoke(); };
-        Closing+=(_,e)=> { if(CanForgetDrafts?.Invoke()==false) e.Cancel=true; };
-        Update(); Ready=InitializeAsync(create);
+        eventExtractor = extractor ?? new LocalRuleExtractor();
+        if (workItems is not null) deletionService = new LocalEventDeletionService(workItems, eventExtractor);
+        Title = "일정 도우미";
+        Width = 560;
+        Height = 700;
+        MinWidth = 420;
+        MinHeight = 500;
+        Background = Brushes.White;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+        conversation.Content = messages;
+        var layout = new DockPanel();
+        Content = layout;
+
+        var header = BuildHeader();
+        DockPanel.SetDock(header, Dock.Top);
+        layout.Children.Add(header);
+
+        var composer = BuildComposer();
+        DockPanel.SetDock(composer, Dock.Bottom);
+        layout.Children.Add(composer);
+        layout.Children.Add(conversation);
+
+        AddWelcomeMessage();
+        send.Click += async (_, _) => await SendMessageAsync();
+        clear.Click += async (_, _) => await ClearAsync();
+        Input.PreviewKeyDown += async (_, e) =>
+        {
+            if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
+            {
+                e.Handled = true;
+                await SendMessageAsync();
+            }
+        };
+
+        Closed += (_, _) => { closed = true; session?.Dispose(); ForgetDrafts?.Invoke(); };
+        Closing += (_, e) => { if (CanForgetDrafts?.Invoke() == false) e.Cancel = true; };
+        Update();
+        Ready = InitializeAsync(create);
     }
+
+    private UIElement BuildHeader()
+    {
+        var bar = new Grid { Background = Brushes.White, Margin = new Thickness(0), Height = 62 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition());
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
+        title.Children.Add(new TextBlock { Text = "일정 도우미", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black });
+        title.Children.Add(new TextBlock { Text = "일정 문장을 이 PC에서 처리합니다", FontSize = 11, Foreground = Brushes.Gray, Margin = new Thickness(0, 2, 0, 0) });
+        bar.Children.Add(title);
+        Grid.SetColumn(clear, 1);
+        clear.Margin = new Thickness(0, 0, 16, 0);
+        clear.VerticalAlignment = VerticalAlignment.Center;
+        bar.Children.Add(clear);
+        return new Border { BorderBrush = BrushFromHex("#E5E5E5"), BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
+    }
+
+    private UIElement BuildComposer()
+    {
+        var panel = new StackPanel { Background = BrushFromHex("#F5F5F5") };
+
+        var row = new Grid { Margin = new Thickness(12, 10, 12, 4) };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var inputFrame = new Border
+        {
+            Background = Brushes.White,
+            BorderBrush = BrushFromHex("#DDDDDD"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Child = Input,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        row.Children.Add(inputFrame);
+        Grid.SetColumn(send, 1);
+        send.Background = UserBubble;
+        send.Foreground = Brushes.Black;
+        send.BorderThickness = new Thickness(0);
+        send.FontWeight = FontWeights.SemiBold;
+        send.Padding = new Thickness(12, 6, 12, 6);
+        row.Children.Add(send);
+        panel.Children.Add(row);
+
+        var hint = new TextBlock
+        {
+            Text = "예: 내일 오후 3시 팀 회의 · Enter 전송, Shift+Enter 줄바꿈",
+            FontSize = 11,
+            Foreground = Brushes.Gray,
+            Margin = new Thickness(14, 0, 14, 4)
+        };
+        panel.Children.Add(hint);
+        status.Margin = new Thickness(14, 3, 14, 8);
+        panel.Children.Add(status);
+        return panel;
+    }
+
     private async Task InitializeAsync(Func<Task<ChatSession>> create)
     {
-        try { session=await create(); if(closed) { session.Dispose(); return; } await session.PruneAsync(); await RefreshAsync(); }
-        catch(Exception) { status.Text="모형 저장소를 열지 못했습니다. 창을 닫고 다시 시도하세요."; }
-        Update(false);
-    }
-    private void Update(bool notice=true)
-    {
-        answer.IsEnabled=draft.IsEnabled=Input.IsEnabled=session is not null&&!session.Busy;
-        review.IsEnabled=session?.Draft is not null && ReviewRequested is not null;
-        if(notice) status.Text=session?.Notice??"불러오는 중";
-    }
-    internal async Task SendAsync(string operation)
-    {
-        if(session is null||session.Busy||CanForgetDrafts?.Invoke()==false) return;
-        ForgetDrafts?.Invoke();
-        var pending=session.SendAsync(Input.Text,operation); Update();
-        var result=await pending;
-        if(closed) return;
-        if(result?.Status is AiStatus.Answer or AiStatus.Draft or AiStatus.NeedsInput) Input.Clear();
-        Update(); await RefreshAsync();
-    }
-    internal async Task ClearAsync()
-    {
-        if(session is null||CanForgetDrafts?.Invoke()==false) return;
-        ForgetDrafts?.Invoke();
-        try { await session.ClearAsync(); Input.Clear(); transcript.Clear(); }
-        catch(Exception) { status.Text="대화 삭제에 실패했습니다. 다시 시도하세요."; return; }
+        try
+        {
+            var sessionTask = create();
+            var avatarTask = CharacterAssets.LoadAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Character"));
+            session = await sessionTask;
+            try { avatar = (await avatarTask).Idle; }
+            catch (Exception) { avatar = null; }
+            if (closed) { session.Dispose(); return; }
+            await session.PruneAsync();
+            await RefreshAsync();
+        }
+        catch (Exception)
+        {
+            status.Text = "대화 기록을 열지 못했습니다. 일정 입력은 계속 사용할 수 있어요.";
+        }
         Update();
     }
+
+    private void Update(bool notice = true)
+    {
+        bool canWork = session is not null && !session.Busy && !extracting && CanForgetDrafts?.Invoke() != false;
+        Input.IsEnabled = send.IsEnabled = canWork;
+        clear.IsEnabled = session is not null && !extracting && CanForgetDrafts?.Invoke() != false;
+        if (notice && extraction is null && session is null && status.Text.Length == 0)
+            status.Text = "대화 기록을 불러오는 중이에요.";
+        conversation.ScrollToEnd();
+    }
+
+    // Retained for the existing mock-chat callers; the visible chat composer uses local extraction below.
+    internal async Task SendAsync(string operation)
+    {
+        if (session is null || session.Busy || extracting || CanForgetDrafts?.Invoke() == false) return;
+        var input = Input.Text;
+        var pending = session.SendAsync(input, operation);
+        Update();
+        var result = await pending;
+        if (closed) return;
+        if (result?.Status is AiStatus.Answer or AiStatus.Draft or AiStatus.NeedsInput)
+            Input.Clear();
+        await RefreshAsync();
+        Update();
+    }
+
+    internal async Task SendMessageAsync()
+    {
+        if (session is null || session.Busy || extracting || CanForgetDrafts?.Invoke() == false) return;
+        string input = Input.Text.Trim();
+        if (string.IsNullOrWhiteSpace(input)) return;
+
+        InvalidateCurrentDraft();
+        Input.Clear();
+        AddUserMessage(input);
+        extracting = true;
+        status.Text = "일정 문장을 살펴보고 있어요.";
+        Update(false);
+        try
+        {
+            if (deletionService is not null && LocalEventDeletionService.IsDeleteCommand(input))
+            {
+                var deletion = await deletionService.FindCandidatesAsync(input, DateTimeOffset.Now, "Asia/Seoul");
+                if (closed) return;
+                if (deletion.Status == EventDeletionSearchStatus.CandidatesFound)
+                {
+                    if (deletion.Candidates.Count == 1)
+                        AddDeleteConfirmationCard(deletion.Candidates[0]);
+                    else
+                        AddDeleteChoiceCard(deletion.Candidates);
+                }
+                else
+                    AddBotMessage(deletion.Guidance, ManualCalendarRequested is not null ? AddManualButton : null);
+
+                if (!await session.SaveLocalExchangeAsync(input, deletion.Guidance))
+                    status.Text = "대화 기록 저장에 실패했어요. 삭제 요청 결과는 화면에서 확인할 수 있습니다.";
+                else
+                    status.Text = "로컬 일정만 검색했습니다. 삭제는 확인을 눌러야 진행됩니다.";
+                return;
+            }
+
+            var result = await ExtractTextAsync(input);
+            if (closed) return;
+            extraction = result;
+            string reply;
+            if (result.Draft is { } draft)
+            {
+                reply = $"이 일정으로 등록할까요?\n{FormatDraft(draft)}";
+                AddScheduleCard(result);
+            }
+            else
+            {
+                reply = result.Guidance;
+                AddBotMessage(result.Guidance, ManualCalendarRequested is not null ? AddManualButton : null);
+            }
+
+            if (!await session.SaveLocalExchangeAsync(input, reply))
+                status.Text = "대화 기록 저장에 실패했어요. 화면의 초안은 계속 사용할 수 있습니다.";
+            else
+                status.Text = "로컬 규칙으로 처리 · 외부 전송 없음";
+        }
+        catch (Exception)
+        {
+            if (closed) return;
+            const string reply = "일정 문장을 처리하지 못했어요. 예시를 확인하거나 캘린더에서 직접 입력해 주세요.";
+            extraction = new EventExtractionResult(EventExtractionStatus.NotFound, null,
+                Array.Empty<EventDraftField>(), reply);
+            AddBotMessage(reply, ManualCalendarRequested is not null ? AddManualButton : null);
+            status.Text = "일정 문장을 처리하지 못했어요.";
+        }
+        finally
+        {
+            extracting = false;
+            if (!closed) Update(false);
+        }
+    }
+
+    internal async Task ExtractScheduleAsync()
+    {
+        if (session is null || session.Busy || extracting || CanForgetDrafts?.Invoke() == false) return;
+        InvalidateCurrentDraft();
+        if (string.IsNullOrWhiteSpace(Input.Text))
+        {
+            extraction = new EventExtractionResult(EventExtractionStatus.NotFound, null,
+                Array.Empty<EventDraftField>(), $"날짜나 시간을 찾지 못했어요. 예: ‘{LocalRuleExtractor.ExampleText}’처럼 입력해 주세요.");
+            status.Text = extraction.Guidance;
+            Update(false);
+            return;
+        }
+
+        extracting = true;
+        Update();
+        try
+        {
+            extraction = await ExtractTextAsync(Input.Text);
+            if (closed) return;
+            status.Text = extraction.Guidance;
+        }
+        catch (Exception)
+        {
+            extraction = new EventExtractionResult(EventExtractionStatus.NotFound, null,
+                Array.Empty<EventDraftField>(), "일정 문장을 처리하지 못했어요. 예시를 확인하거나 캘린더에서 직접 입력해 주세요.");
+            status.Text = extraction.Guidance;
+        }
+        finally
+        {
+            extracting = false;
+            if (!closed) Update(false);
+        }
+    }
+
+    private Task<EventExtractionResult> ExtractTextAsync(string input) => eventExtractor.ExtractAsync(
+        new EventExtractionRequest(input, DateTimeOffset.Now, "Asia/Seoul", Guid.NewGuid().ToString("N")));
+
+    private void InvalidateCurrentDraft()
+    {
+        foreach (Panel panel in pendingActionPanels)
+        {
+            panel.Children.Clear();
+            panel.Children.Add(new TextBlock { Text = "새 입력으로 확인을 취소했습니다.", FontSize = 11, Foreground = Brushes.Gray });
+        }
+        pendingActionPanels.Clear();
+        extraction = null;
+        ForgetDrafts?.Invoke();
+    }
+
+    private void AddWelcomeMessage()
+    {
+        messages.Children.Clear();
+        AddBotMessage("안녕하세요! 일정 내용을 말해주시면 초안을 만들게요.\n예: 내일 오후 3시 팀 회의");
+    }
+
+    private void AddUserMessage(string text) => AddBubble(
+        new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Black }, isUser: true);
+
+    private Border AddBotMessage(string text, Action<Panel>? addAction = null)
+    {
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock
+        {
+            Text = "일정 도우미",
+            FontSize = 10,
+            Foreground = Brushes.Gray,
+            Margin = new Thickness(0, 0, 0, 4)
+        });
+        body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Black });
+        addAction?.Invoke(body);
+        return AddBubble(body, isUser: false);
+    }
+
+    private void AddManualButton(Panel panel)
+    {
+        var button = MakeButton("캘린더에서 직접 입력", UserBubble);
+        button.Margin = new Thickness(0, 10, 0, 0);
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        button.Click += (_, _) =>
+        {
+            ManualCalendarRequested?.Invoke();
+            status.Text = "캘린더를 열었습니다. ‘+ 일정 추가’를 눌러 직접 입력하세요.";
+        };
+        panel.Children.Add(button);
+    }
+
+    private void AddScheduleCard(EventExtractionResult result)
+    {
+        if (result.Draft is not { } draft) return;
+        var card = new StackPanel();
+        card.Children.Add(new TextBlock
+        {
+            Text = "일정 초안",
+            FontSize = 10,
+            Foreground = Brushes.Gray,
+            Margin = new Thickness(0, 0, 0, 5)
+        });
+        card.Children.Add(new TextBlock
+        {
+            Text = draft.Summary,
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Brushes.Black
+        });
+        card.Children.Add(new TextBlock
+        {
+            Text = FormatDraft(draft),
+            Margin = new Thickness(0, 4, 0, 0),
+            Foreground = Brushes.Black
+        });
+        if (!string.IsNullOrWhiteSpace(result.Guidance))
+            card.Children.Add(new TextBlock { Text = result.Guidance, TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DarkSlateGray, Margin = new Thickness(0, 6, 0, 0) });
+        if (result.UncertainFields.Count > 0)
+            card.Children.Add(new TextBlock { Text = "한 번 더 확인해 주세요: " + string.Join(" · ", result.UncertainFields.Select(FormatField)), TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DarkOrange, Margin = new Thickness(0, 5, 0, 0) });
+
+        var actions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var register = MakeButton("등록하기", UserBubble);
+        var edit = MakeButton("수정", Brushes.White);
+        var cancel = MakeButton("취소", Brushes.White);
+        register.Margin = edit.Margin = cancel.Margin = new Thickness(0, 0, 6, 0);
+        register.Click += async (_, _) => await RegisterDraftAsync(result, actions);
+        edit.Click += (_, _) =>
+        {
+            ReviewRequested?.Invoke(result);
+            status.Text = "초안 확인 창에서 수정하거나 등록할 수 있어요.";
+        };
+        cancel.Click += (_, _) =>
+        {
+            extraction = null;
+            ForgetDrafts?.Invoke();
+            actions.Children.Clear();
+            actions.Children.Add(new TextBlock { Text = "저장하지 않았어요.", FontSize = 11, Foreground = Brushes.Gray });
+            pendingActionPanels.Remove(actions);
+            status.Text = "일정 초안을 취소했습니다.";
+        };
+        register.IsEnabled = RegisterRequested is not null;
+        edit.IsEnabled = ReviewRequested is not null;
+        actions.Children.Add(register);
+        actions.Children.Add(edit);
+        actions.Children.Add(cancel);
+        card.Children.Add(actions);
+
+        AddBubble(card, isUser: false);
+        pendingActionPanels.Add(actions);
+    }
+
+    private void AddDeleteChoiceCard(IReadOnlyList<WorkItem> candidates)
+    {
+        var actions = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        int visibleCount = Math.Min(candidates.Count, 8);
+        for (int i = 0; i < visibleCount; i++)
+        {
+            WorkItem item = candidates[i];
+            var choose = MakeButton(FormatCalendarItem(item), Brushes.White);
+            choose.HorizontalContentAlignment = HorizontalAlignment.Left;
+            choose.HorizontalAlignment = HorizontalAlignment.Stretch;
+            choose.Margin = new Thickness(0, 0, 0, 5);
+            choose.Click += (_, _) =>
+            {
+                CompleteActionPanel(actions, "삭제할 일정을 선택했습니다.");
+                AddDeleteConfirmationCard(item);
+            };
+            actions.Children.Add(choose);
+        }
+        if (candidates.Count > visibleCount)
+            actions.Children.Add(new TextBlock
+            {
+                Text = $"일정이 {candidates.Count}개라 처음 {visibleCount}개만 표시했어요. 날짜나 제목을 더 구체적으로 말해 주세요.",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 11,
+                Foreground = Brushes.Gray,
+                Margin = new Thickness(0, 3, 0, 0)
+            });
+        AddBotMessage("일정이 여러 개 찾아졌어요. 삭제할 일정을 선택해 주세요.", panel => panel.Children.Add(actions));
+        pendingActionPanels.Add(actions);
+    }
+
+    private void AddDeleteConfirmationCard(WorkItem item)
+    {
+        var actions = new WrapPanel { Margin = new Thickness(0, 9, 0, 0) };
+        var delete = MakeButton("영구 삭제", BrushFromHex("#FFD8D8"));
+        var keep = MakeButton("유지", Brushes.White);
+        delete.Margin = keep.Margin = new Thickness(0, 0, 6, 0);
+        delete.Click += async (_, _) => await DeleteEventAsync(item, actions);
+        keep.Click += async (_, _) =>
+        {
+            CompleteActionPanel(actions, "일정을 유지합니다.");
+            const string reply = "알겠어요. 일정은 삭제하지 않았습니다.";
+            AddBotMessage(reply);
+            if (session is not null) await session.SaveLocalExchangeAsync("일정 삭제 취소", reply);
+        };
+        actions.Children.Add(delete);
+        actions.Children.Add(keep);
+        string prompt = $"‘{item.Title}’ 일정을 완전히 삭제할까요?\n{FormatCalendarItem(item)}\n삭제 후에는 복구할 수 없습니다.";
+        AddBotMessage(prompt, panel => panel.Children.Add(actions));
+        pendingActionPanels.Add(actions);
+    }
+
+    private async Task DeleteEventAsync(WorkItem item, Panel actions)
+    {
+        if (deletionService is null || extracting) return;
+        extracting = true;
+        Update(false);
+        try
+        {
+            EventDeletionStatus result = await deletionService.DeleteConfirmedAsync(item);
+            if (closed) return;
+            string reply = result switch
+            {
+                EventDeletionStatus.Deleted => $"‘{item.Title}’ 일정을 삭제했습니다.",
+                EventDeletionStatus.Changed => "확인하는 동안 일정 내용이 바뀌어 삭제하지 않았어요. 다시 검색해 주세요.",
+                _ => "일정을 찾을 수 없어 삭제하지 않았어요. 캘린더를 새로 확인해 주세요."
+            };
+            CompleteActionPanel(actions, result == EventDeletionStatus.Deleted ? "삭제 완료" : "삭제되지 않았습니다.");
+            AddBotMessage(reply);
+            if (session is not null) await session.SaveLocalExchangeAsync("일정 삭제 확인", reply);
+            status.Text = result == EventDeletionStatus.Deleted ? "일정을 삭제했습니다." : reply;
+        }
+        catch (Exception)
+        {
+            if (closed) return;
+            const string reply = "삭제 결과를 확인하지 못했어요. 중복 동작을 막기 위해 캘린더에서 상태를 확인해 주세요.";
+            CompleteActionPanel(actions, "결과 확인 필요");
+            AddBotMessage(reply);
+            status.Text = reply;
+        }
+        finally
+        {
+            extracting = false;
+            if (!closed) Update(false);
+        }
+    }
+
+    private void CompleteActionPanel(Panel actions, string result)
+    {
+        actions.Children.Clear();
+        actions.Children.Add(new TextBlock { Text = result, FontSize = 11, Foreground = Brushes.Gray });
+        pendingActionPanels.Remove(actions);
+    }
+
+    private async Task RegisterDraftAsync(EventExtractionResult result, Panel actions)
+    {
+        if (RegisterRequested is null || extracting || CanForgetDrafts?.Invoke() == false) return;
+        extracting = true;
+        Update(false);
+        try
+        {
+            var outcome = await RegisterRequested(result);
+            if (closed) return;
+            if (outcome.Success)
+            {
+                actions.Children.Clear();
+                actions.Children.Add(new TextBlock { Text = "등록 완료", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brushes.DarkGreen });
+                pendingActionPanels.Remove(actions);
+                extraction = null;
+            }
+            AddBotMessage(outcome.Message);
+            status.Text = outcome.Success ? "등록을 완료했습니다." : "저장하지 못했습니다. 같은 초안에서 재시도하거나 수정할 수 있어요.";
+        }
+        catch (Exception)
+        {
+            if (closed) return;
+            AddBotMessage("저장 결과를 확인하지 못했어요. 중복 등록을 막기 위해 캘린더에서 먼저 확인해 주세요.");
+            status.Text = "등록 결과를 확인할 수 없습니다.";
+        }
+        finally
+        {
+            extracting = false;
+            if (!closed) Update(false);
+        }
+    }
+
+    private Border AddBubble(object content, bool isUser)
+    {
+        var bubble = new Border
+        {
+            Background = isUser ? UserBubble : BotBubble,
+            CornerRadius = new CornerRadius(13),
+            Padding = new Thickness(12, 9, 12, 9),
+            MaxWidth = 410,
+            Child = content as UIElement,
+            HorizontalAlignment = isUser ? HorizontalAlignment.Right : HorizontalAlignment.Left
+        };
+        var row = new Grid { Margin = new Thickness(0, 5, 0, 5) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = isUser ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = isUser ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
+
+        if (isUser)
+        {
+            Grid.SetColumn(bubble, 1);
+            row.Children.Add(bubble);
+        }
+        else
+        {
+            var avatarView = CreateAvatarView();
+            Grid.SetColumn(avatarView, 0);
+            row.Children.Add(avatarView);
+            Grid.SetColumn(bubble, 1);
+            bubble.Margin = new Thickness(8, 0, 0, 0);
+            row.Children.Add(bubble);
+        }
+
+        messages.Children.Add(row);
+        conversation.ScrollToEnd();
+        return bubble;
+    }
+
+    private UIElement CreateAvatarView()
+    {
+        UIElement face;
+        if (avatar is not null)
+        {
+            face = new Image { Source = avatar, Width = 34, Height = 34, Stretch = Stretch.Uniform };
+        }
+        else
+        {
+            face = new TextBlock { Text = "🦆", FontSize = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        }
+        return new Border
+        {
+            Width = 38,
+            Height = 38,
+            CornerRadius = new CornerRadius(19),
+            Background = Brushes.White,
+            Child = face,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+    }
+
+    private static Button MakeButton(string text, Brush background) => new()
+    {
+        Content = text,
+        Background = background,
+        Foreground = Brushes.Black,
+        BorderBrush = BrushFromHex("#DDDDDD"),
+        BorderThickness = new Thickness(1),
+        Padding = new Thickness(10, 6, 10, 6),
+        Cursor = Cursors.Hand
+    };
+
+    private static string FormatDraft(CalendarEventDraft draft)
+    {
+        string weekday = draft.Date.DayOfWeek switch
+        {
+            DayOfWeek.Monday => "월",
+            DayOfWeek.Tuesday => "화",
+            DayOfWeek.Wednesday => "수",
+            DayOfWeek.Thursday => "목",
+            DayOfWeek.Friday => "금",
+            DayOfWeek.Saturday => "토",
+            _ => "일"
+        };
+        var date = $"{draft.Date.Year}년 {draft.Date.Month}월 {draft.Date.Day}일 ({weekday})";
+        if (draft.AllDay) return date + " · 종일";
+        var time = draft.StartTime!.Value.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (draft.EndTime is { } end) time += "–" + end.ToString("HH:mm", CultureInfo.InvariantCulture);
+        return date + " · " + time;
+    }
+
+    private static string FormatCalendarItem(WorkItem item)
+    {
+        if (item.AllDay && item.StartDate is { } allDayStart)
+        {
+            string range = $"{allDayStart.Year}년 {allDayStart.Month}월 {allDayStart.Day}일 · 종일";
+            if (item.EndDateExclusive is { } allDayEnd && allDayEnd > allDayStart.AddDays(1))
+            {
+                DateOnly inclusiveEnd = allDayEnd.AddDays(-1);
+                range = $"{allDayStart.Month}월 {allDayStart.Day}일–{inclusiveEnd.Month}월 {inclusiveEnd.Day}일 · 종일";
+            }
+            return range;
+        }
+        if (item.StartAt is not { } start) return "날짜·시간 정보 없음";
+        DateTimeOffset localStart = TimeZoneInfo.ConvertTime(start, TimeZoneInfo.Local);
+        string result = localStart.ToString("yyyy년 M월 d일 HH:mm", CultureInfo.GetCultureInfo("ko-KR"));
+        if (item.EndAt is { } end)
+        {
+            DateTimeOffset localEnd = TimeZoneInfo.ConvertTime(end, TimeZoneInfo.Local);
+            result += localEnd.Date == localStart.Date
+                ? "–" + localEnd.ToString("HH:mm", CultureInfo.InvariantCulture)
+                : "–" + localEnd.ToString("M월 d일 HH:mm", CultureInfo.GetCultureInfo("ko-KR"));
+        }
+        return result;
+    }
+
+    private static string FormatField(EventDraftField field) => field switch
+    {
+        EventDraftField.Title => "제목",
+        EventDraftField.Date => "날짜",
+        EventDraftField.Time => "시각",
+        EventDraftField.Meridiem => "오전/오후",
+        EventDraftField.EndTime => "종료 시각",
+        EventDraftField.Recurrence => "반복 여부",
+        _ => field.ToString()
+    };
+
+    internal async Task ClearAsync()
+    {
+        if (session is null || extracting || CanForgetDrafts?.Invoke() == false) return;
+        ForgetDrafts?.Invoke();
+        extraction = null;
+        pendingActionPanels.Clear();
+        try
+        {
+            await session.ClearAsync();
+            Input.Clear();
+            AddWelcomeMessage();
+            status.Text = "대화를 지웠어요. 확정한 일정은 그대로 유지됩니다.";
+        }
+        catch (Exception)
+        {
+            status.Text = "대화 삭제에 실패했습니다. 다시 시도하세요.";
+            return;
+        }
+        Update(false);
+    }
+
     private async Task RefreshAsync()
     {
-        if(session is null) return;
-        try {
-            var rows=await session.ReadAsync(); if(closed) return;
-            var text=new StringBuilder();
-            foreach(var row in rows) {
-                text.AppendLine("나: "+row.Input);
-                text.AppendLine("모형: "+(row.Result.Answer??(row.Result.Status==AiStatus.NeedsInput ? "날짜·시작·종료를 확인해야 합니다. 아직 등록하지 않았습니다." : "일정 후보를 만들었습니다. 등록 여부는 캘린더에서 확인하세요.")));
-                text.AppendLine();
+        if (session is null) return;
+        try
+        {
+            var rows = await session.ReadAsync();
+            if (closed) return;
+            messages.Children.Clear();
+            if (rows.Count == 0)
+            {
+                AddWelcomeMessage();
+                return;
             }
-            transcript.Text=text.ToString(); transcript.ScrollToEnd();
-        } catch(Exception) { status.Text="대화 기록을 읽지 못했습니다."; }
+            foreach (var row in rows)
+            {
+                AddUserMessage(row.Input);
+                string answer = row.Result.Answer ?? (row.Result.Status == AiStatus.NeedsInput
+                    ? "날짜와 시간을 구체적으로 말해 주세요. 아직 등록하지 않았습니다."
+                    : "일정 후보를 만들었습니다. 등록 여부는 대화에서 확인할 수 있어요.");
+                AddBotMessage(answer);
+            }
+        }
+        catch (Exception)
+        {
+            status.Text = "대화 기록을 읽지 못했습니다.";
+            if (messages.Children.Count == 0) AddWelcomeMessage();
+        }
+        conversation.ScrollToEnd();
+    }
+
+    private static Brush BrushFromHex(string value)
+    {
+        var color = (Color)ColorConverter.ConvertFromString(value);
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 }
