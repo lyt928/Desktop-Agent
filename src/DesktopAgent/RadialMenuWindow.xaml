@@ -1,0 +1,20 @@
+<Window x:Class="DesktopAgent.RadialMenuWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Desktop Agent 메뉴" Width="520" Height="416"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
+        Background="Transparent" ShowInTaskbar="False" Topmost="True"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Grid x:Name="MenuRoot">
+      <Canvas x:Name="RootMenu" Width="520" Height="416" Background="Transparent">
+        <Image x:Name="Duck" Canvas.Left="152" Canvas.Top="155" Width="96" Height="96"
+               RenderOptions.BitmapScalingMode="NearestNeighbor" IsHitTestVisible="False"/>
+        <Button x:Name="HideCharacter" Canvas.Left="151" Canvas.Top="254" Width="98" Height="38"
+                Content="숨기기" Click="HideClick"/>
+        <Button x:Name="CharacterMenu" Canvas.Left="405" Canvas.Top="55" Width="104" Height="44" Click="CharacterClick"/>
+        <Button x:Name="Quiet" Canvas.Left="405" Canvas.Top="110" Width="104" Height="44" Click="QuietClick"/>
+        <Button x:Name="Settings" Canvas.Left="405" Canvas.Top="165" Width="104" Height="44" Click="SettingsClick"/>
+        <Button x:Name="Linear" Canvas.Left="405" Canvas.Top="220" Width="104" Height="44" Click="LinearClick"/>
+      </Canvas>
+    </Grid>
+</Window>

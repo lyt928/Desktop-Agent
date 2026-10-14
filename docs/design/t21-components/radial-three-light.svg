@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 384 384" shape-rendering="crispEdges">
+  <g fill="#f9fcff" stroke="#2d3946" stroke-width="6">
+    <path d="M37.85 103 A178 178 0 0 1 346.15 103 L269.94 147 A90 90 0 0 0 114.06 147 Z"/>
+    <path d="M346.15 103 A178 178 0 0 1 192 370 L192 282 A90 90 0 0 0 269.94 147 Z"/>
+    <path d="M192 370 A178 178 0 0 1 37.85 103 L114.06 147 A90 90 0 0 0 192 282 Z"/>
+  </g>
+</svg>

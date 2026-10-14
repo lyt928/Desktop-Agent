@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1180" height="670" viewBox="0 0 1180 670">
+  <defs>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#eef3f7"/><rect width="8" height="8" fill="#e3eaf0"/><rect x="8" y="8" width="8" height="8" fill="#e3eaf0"/></pattern>
+    <style>
+      text { font-family: 'Malgun Gothic', sans-serif; fill: #293746; }
+      .title { font-size: 26px; font-weight: 800; }
+      .section { font-size: 17px; font-weight: 800; }
+      .label { font-size: 15px; font-weight: 700; }
+      .sub { font-size: 13px; fill: #586b7c; }
+      .button { fill: #f9fcff; stroke: #2d3946; stroke-width: 5; }
+      .panel { fill: #f9fcff; stroke: #2d3946; stroke-width: 5; }
+    </style>
+  </defs>
+  <rect width="1180" height="670" fill="#f4f8fb"/>
+  <text x="44" y="53" class="title">T21 · 수정 배치 시안</text>
+  <text x="45" y="81" class="sub">픽셀 윤곽형 · Windows 강조색 사용 · 선택된 기능이 없는 상태 = 기본</text>
+
+  <text x="45" y="127" class="section">원형 메뉴</text>
+  <rect x="38" y="145" width="465" height="450" fill="url(#grid)" stroke="#b4c2cf" stroke-width="2"/>
+  <path d="M 112.8 255 A 170 170 0 0 1 407.2 255 L 333.6 297.5 A 85 85 0 0 0 186.4 297.5 Z" fill="#f9fcff" stroke="#2d3946" stroke-width="7"/>
+  <path d="M 407.2 255 A 170 170 0 0 1 260 510 L 260 425 A 85 85 0 0 0 333.6 297.5 Z" fill="#f9fcff" stroke="#2d3946" stroke-width="7"/>
+  <path d="M 260 510 A 170 170 0 0 1 112.8 255 L 186.4 297.5 A 85 85 0 0 0 260 425 Z" fill="#f9fcff" stroke="#2d3946" stroke-width="7"/>
+  <rect x="195" y="208" width="130" height="43" class="button"/>
+  <text x="260" y="235" class="label" text-anchor="middle">같이 보기</text>
+  <rect x="319" y="382" width="108" height="43" class="button"/>
+  <text x="373" y="409" class="label" text-anchor="middle">집중</text>
+  <rect x="91" y="382" width="116" height="43" class="button"/>
+  <text x="149" y="409" class="label" text-anchor="middle">방해 금지</text>
+  <image x="212" y="304" width="96" height="96" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAL/SURBVHhe7dm7bhNBFAbgCVWKWBFIQSIPgESVxkplF0FoqwiaNODeBT2vQpE+oqEBUVmRKJIyD0GVSESCwkGiMwUaa/d4L7MzZ+Ycz/6fNFIy3rW988+ZvdgYAAAAAAAAAAAAAAAAAIBodmiHJuNpsaJ9HG6uFmqO+xHtgLTUzIQ6tgKuF5/pS14mxZkxyipAzRepEyuAJhLBqF2CYq3/2iRP3BX37G8juTSprYChSJ54k6YlJ2UFUCkqAhUgLHrCrlKu+V1SnhNQAcIQgDAEIAwBCEMAwhCAMAQgDAEIyzqAo+OXlaZR1gFsAwQgDAEIY33Y1PRIuQ88jIOkWBO2FXA536UvdXp1/tcYVIC78bRY0Ua3gW7eAcQyKc42Ws6CA7ic7240cBccABca4lCCVBOANKklT1UAf37cVdqX4jfdJDtqArCXodJurhY7ttHXYvD+kKbLzpBZ+2bxmHYZk+jeIOW1f5n3h8UKIMVg1ymv/V0hNB271bV/mfOGrsbTYuUbAq2AlGFkFQDt86U9gO/fLir9J6czYxz2L1NzEm7z6/4n7cqGc1KhmmZNHTuTbAXEDuD17D3tckKPJdsKyJlzUqF8KsD6evGx8j+30f4+7fKCCthCzkmF6lMBbewsC6mKJwdP11c9od+nDBWwhQYZQOonnm2cSyUU9xLEJfT7lPksQc4bhuIKINTDckm7nO2NRrSrwieAJEuQlsHXKEkA0AwB9PCwXFYaBwQQ6OR0tm4+EIAwBMDE97dkBCBsEAFwnzg5DSIAH3ujUWfj0Gu98tX2O3GKmzOfme86wD53v2WqKuDu9naj5c4rNQ51jye0D/i7+QfatZZFBQyRV2octrECnr84Yh8v9jd01XZiLrMBpQrn2eHh+u/QE6wLLEHCxALwvXXPjdqDd12iUog5ScQqAP6LlmxqtGK6Zq3d/tPk3ry9PjDGYZ8YUAHCkiceC0cFuOh6375Y34wbHdQ+ugZKSwCDX4L6DH4Mgw9AGms5cYu5BAEAAMDA/QOEKWYcGEyysAAAAABJRU5ErkJggg==" style="image-rendering:pixelated"/>
+  <rect x="208" y="414" width="104" height="40" class="button"/>
+  <text x="260" y="440" class="label" text-anchor="middle">숨기기</text>
+  <rect x="441" y="230" width="112" height="45" class="button"/>
+  <text x="497" y="258" class="label" text-anchor="middle">⚙ 설정</text>
+  <rect x="441" y="288" width="112" height="45" class="button"/>
+  <text x="497" y="316" class="label" text-anchor="middle">☷ 세로 메뉴</text>
+  <text x="50" y="618" class="sub">메뉴를 열면 원래 오리 창은 잠시 숨김 → 화면에는 오리 한 마리</text>
+
+  <text x="586" y="127" class="section">세로형 메뉴</text>
+  <rect x="586" y="145" width="213" height="342" class="panel"/>
+  <text x="603" y="177" class="label">오리 메뉴</text>
+  <g class="label" text-anchor="middle">
+    <rect x="601" y="190" width="182" height="40" class="button"/><text x="692" y="216">같이 보기</text>
+    <rect x="601" y="239" width="182" height="40" class="button"/><text x="692" y="265">집중</text>
+    <rect x="601" y="288" width="182" height="40" class="button"/><text x="692" y="314">방해 금지</text>
+    <rect x="601" y="337" width="182" height="40" class="button"/><text x="692" y="363">숨기기</text>
+    <rect x="601" y="386" width="182" height="40" class="button"/><text x="692" y="412">⚙ 설정</text>
+    <rect x="601" y="435" width="182" height="40" class="button"/><text x="692" y="461">◉ 원형 메뉴</text>
+  </g>
+  <path d="M 678 487 L 706 487 L 692 505 Z" fill="#f9fcff" stroke="#2d3946" stroke-width="4"/>
+  <text x="586" y="539" class="sub">선택한 항목을 다시 누르면 해제</text>
+
+  <text x="835" y="127" class="section">설정</text>
+  <rect x="835" y="145" width="302" height="390" class="panel"/>
+  <text x="857" y="181" class="section">설정</text>
+  <text x="857" y="213" class="sub">동반 기능</text>
+  <rect x="854" y="225" width="125" height="43" class="button"/><text x="916" y="252" class="label" text-anchor="middle">같이 보기</text>
+  <rect x="990" y="225" width="125" height="43" class="button"/><text x="1052" y="252" class="label" text-anchor="middle">집중</text>
+  <text x="857" y="298" class="sub">동작과 표시</text>
+  <rect x="854" y="309" width="261" height="43" class="button"/><text x="984" y="337" class="label" text-anchor="middle">방해 금지</text>
+  <rect x="854" y="362" width="125" height="43" class="button"/><text x="916" y="390" class="label" text-anchor="middle">숨기기</text>
+  <rect x="990" y="362" width="125" height="43" class="button"/><text x="1052" y="390" class="label" text-anchor="middle">주 화면으로</text>
+  <rect x="854" y="456" width="261" height="43" class="button"/><text x="984" y="484" class="label" text-anchor="middle">앱 종료</text>
+  <text x="838" y="562" class="sub">메뉴 방식 선택은 설정에서 제거</text>
+  <text x="45" y="652" class="sub">시안: 배치와 동작 제안. 승인 후 UI 코드·이미지 부품을 수정합니다.</text>
+</svg>

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/DesktopAgent/DesktopAgent.csproj" />
+  <Project Path="tests/DesktopAgent.SmokeTests/DesktopAgent.SmokeTests.csproj" />
+</Solution>
