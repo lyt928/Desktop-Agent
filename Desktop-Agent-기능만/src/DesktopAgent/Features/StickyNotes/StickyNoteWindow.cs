@@ -31,7 +31,7 @@ internal sealed class StickyNoteWindow : Window
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.CanResizeWithGrip;
         ShowInTaskbar = true;
-        Background = Brushes.White;
+        Background = ColorBrush(Colors[0].Hex);
         WindowStartupLocation = WindowStartupLocation.Manual;
         var work = SystemParameters.WorkArea;
         var offset = (nextPosition++ % 7) * 28;
@@ -67,7 +67,7 @@ internal sealed class StickyNoteWindow : Window
             var swatch = new Button { Width = 17, Height = 17, Margin = new Thickness(3, 0, 1, 0),
                 Background = ColorBrush(hex), BorderBrush = ColorBrush("#9B968E"),
                 BorderThickness = new Thickness(1), ToolTip = name + "색" };
-            swatch.Click += (_, _) => { paper.Background = ColorBrush(hex); editor.Background = ColorBrush(hex); };
+            swatch.Click += (_, _) => { Background = ColorBrush(hex); paper.Background = ColorBrush(hex); editor.Background = ColorBrush(hex); };
             colors.Children.Add(swatch);
         }
         var close = IconButton("×", "닫기 · 내용 버리기", Close);
