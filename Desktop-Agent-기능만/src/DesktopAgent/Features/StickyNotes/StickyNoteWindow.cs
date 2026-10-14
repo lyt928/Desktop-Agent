@@ -29,7 +29,7 @@ internal sealed class StickyNoteWindow : Window
         MinWidth = 210;
         MinHeight = 190;
         WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.CanResizeWithGrip;
+        ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = true;
         Background = ColorBrush(Colors[0].Hex);
         WindowStartupLocation = WindowStartupLocation.Manual;

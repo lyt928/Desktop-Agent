@@ -30,7 +30,7 @@ internal sealed class PersonalOrganizerWindow : Window
         MinWidth = 340;
         MinHeight = 300;
         WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.CanResizeWithGrip;
+        ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Ink;
