@@ -37,6 +37,7 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 | [T17](docs/task_done/T17.md) | Todo 목록 | 조정현진 | DONE | T05·T22; T32 저장·T18 기본 알림 연결; 재전달/반복은 T18 후속 |
 | [T30](docs/task_done/T30.md) | 스티커 메모 | 조정현진 | DONE · 임시 메모 | T05·T22 충족; 명시적 Todo 전환만 저장 |
 | [T23](docs/task_done/T23.md) | 캘린더 기반·일정 저장 | 미배정 · 일정 기반 담당 | DONE | T05; T32 공통 저장소; 메뉴 통합 T22 |
+| [T33](docs/tasks/T33.md) | Todo 기한과 로컬 캘린더 연결 | mandoo | DOING | T17·T23·T32; UTM 화면 검증 남음 |
 | [T24](docs/tasks/T24.md) | 일정 등록 자동화 | 이지헌 | DOING | T32; T23; T13·T14 입력 계약; T11·T12; T18 |
 | [T28](docs/tasks/T28.md) | 같이보기 기능 확장 | 이재완 | TODO | 입력·세션 계약 합의; 외부/모델 처리 시 T11·T12; 기존 T05 보존 |
 | [T15](docs/tasks/T15.md) | 데일리 관심사 및 뉴스 | 이재완 | TODO | 출처·수집 범위 합의; 실제 AI 요약: T12; 메뉴 통합: T22 |

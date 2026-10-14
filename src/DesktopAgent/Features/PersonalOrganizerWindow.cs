@@ -18,6 +18,7 @@ namespace DesktopAgent.Features;
 internal sealed class PersonalOrganizerWindow : Window
 {
     private static PersonalOrganizerWindow? current;
+    internal static event Action? Saved;
     internal static Action<Window, string> ReportError = (owner, message) => MessageBox.Show(owner, message);
     internal static Func<TodoStore> CreateStore = () => new TodoStore(((App)Application.Current).WorkItems, LocalStore.LegacyTodoPath);
     internal static Func<Window, bool> ConfirmReload = owner => MessageBox.Show(owner,
@@ -265,11 +266,18 @@ internal sealed class PersonalOrganizerWindow : Window
             {
                 if (string.IsNullOrWhiteSpace(text.Text)) return;
                 item = new TodoItem { Title = text.Text };
+                TodoTitleSchedule.ApplyIfUnchanged(item, string.Empty);
                 tasks.Add(item);
                 UpdateRow();
                 AddRow(null);
             }
-            else item.Title = text.Text;
+            else
+            {
+                string previousTitle = item.Title;
+                item.Title = text.Text;
+                TodoTitleSchedule.ApplyIfUnchanged(item, previousTitle);
+                UpdateRow();
+            }
             UpdateCount();
             ScheduleSave();
         };
@@ -326,6 +334,7 @@ internal sealed class PersonalOrganizerWindow : Window
             var copy = JsonSerializer.Deserialize<List<TodoItem>>(JsonSerializer.Serialize(tasks))!;
             saveStatus.Text = "저장 중";
             baseline = await store.SaveAsync(baseline, copy);
+            Saved?.Invoke();
             dirty = editVersion != version;
             saveStatus.Text = dirty ? "저장 대기 중" : "저장됨";
             return true;
