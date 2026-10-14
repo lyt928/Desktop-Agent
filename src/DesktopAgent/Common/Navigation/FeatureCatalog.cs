@@ -25,7 +25,10 @@ public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<Feature
 public static class FeatureCatalog
 {
     public static Action? OpenTimer { private get; set; }
-    public static IReadOnlyList<FeatureGroup> Groups { get; } = Array.AsReadOnly(new[]
+    private static Action? newsOpen;
+    public static void ConfigureNews(Action? open) { newsOpen = open; Groups = BuildGroups(); }
+    public static IReadOnlyList<FeatureGroup> Groups { get; private set; } = BuildGroups();
+    private static IReadOnlyList<FeatureGroup> BuildGroups() => Array.AsReadOnly(new[]
     {
         new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
             new FeatureEntry("RecordingSummary", "회의록 녹음·요약"),
@@ -41,7 +44,8 @@ public static class FeatureCatalog
             new FeatureEntry("FileRules", "반복 정리") })),
         new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅 열기") })),
         new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
-            new FeatureEntry("News", "데일리 관심사·뉴스"), new FeatureEntry("Weather", "날씨 안내") })),
+            new FeatureEntry("News", "데일리 신문", newsOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, newsOpen),
+            new FeatureEntry("Weather", "날씨 안내") })),
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
             new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
             new FeatureEntry("Resources", "리소스 모니터링") }))

@@ -16,6 +16,8 @@ internal static class Program
     {
         var application = new App { TimerSettingsPath = Path.Combine(Path.GetTempPath(), "DesktopAgent.TimerTests",
             Guid.NewGuid().ToString("N"), "app-settings.json") };
+        application.NewsDataPath = Path.Combine(Path.GetTempPath(), "DesktopAgent-NewsAppTests-" + Guid.NewGuid(), "news.json");
+        application.NewsKeyReader = () => System.Threading.Tasks.Task.FromResult<string?>(null);
         application.InitializeComponent();
         int result = 1;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -24,6 +26,12 @@ internal static class Program
             timer.Stop();
             try
             {
+                var args = Environment.GetCommandLineArgs();
+                if (args.Length == 2 && args[1] == "--news-only")
+                {
+                    await NewsTests.RunAsync(); result = 0; return;
+                }
+                await NewsTests.RunAsync();
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;
                 await CharacterAssetTests.RunAsync();
