@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DesktopAgent.Features.Todos;
@@ -18,6 +18,7 @@ namespace DesktopAgent.Features;
 internal sealed class PersonalOrganizerWindow : Window
 {
     private static PersonalOrganizerWindow? current;
+    internal static event Action? Saved;
     internal static Action<Window, string> ReportError = (owner, message) => MessageBox.Show(owner, message);
     internal static Func<TodoStore> CreateStore = () => new TodoStore(((App)Application.Current).WorkItems, LocalStore.LegacyTodoPath);
     internal static Func<Window, bool> ConfirmReload = owner => MessageBox.Show(owner,
@@ -49,7 +50,7 @@ internal sealed class PersonalOrganizerWindow : Window
         MinWidth = 340;
         MinHeight = 300;
         WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.CanResizeWithGrip;
+        ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Ink;
@@ -69,11 +70,16 @@ internal sealed class PersonalOrganizerWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
         Grid.SetRow(clip, 0);
         layout.Children.Add(clip);
+        clip.PreviewMouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
 
-        var header = new DockPanel { Margin = new Thickness(9, 2, 8, 2), LastChildFill = true };
+        var header = new DockPanel { Margin = new Thickness(9, 2, 8, 2), LastChildFill = true, Background = Brushes.Transparent };
         Grid.SetRow(header, 1);
         layout.Children.Add(header);
-        header.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
+        header.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount != 1 || IsInButton(e.OriginalSource as DependencyObject, header)) return;
+            DragMove();
+        };
         var close = HeaderButton("×", "닫기", Close);
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
@@ -260,11 +266,18 @@ internal sealed class PersonalOrganizerWindow : Window
             {
                 if (string.IsNullOrWhiteSpace(text.Text)) return;
                 item = new TodoItem { Title = text.Text };
+                TodoTitleSchedule.ApplyIfUnchanged(item, string.Empty);
                 tasks.Add(item);
                 UpdateRow();
                 AddRow(null);
             }
-            else item.Title = text.Text;
+            else
+            {
+                string previousTitle = item.Title;
+                item.Title = text.Text;
+                TodoTitleSchedule.ApplyIfUnchanged(item, previousTitle);
+                UpdateRow();
+            }
             UpdateCount();
             ScheduleSave();
         };
@@ -321,6 +334,7 @@ internal sealed class PersonalOrganizerWindow : Window
             var copy = JsonSerializer.Deserialize<List<TodoItem>>(JsonSerializer.Serialize(tasks))!;
             saveStatus.Text = "저장 중";
             baseline = await store.SaveAsync(baseline, copy);
+            Saved?.Invoke();
             dirty = editVersion != version;
             saveStatus.Text = dirty ? "저장 대기 중" : "저장됨";
             return true;
@@ -434,6 +448,14 @@ internal sealed class PersonalOrganizerWindow : Window
         Topmost = !Topmost;
         pin.Content = Topmost ? "◆" : "◇";
         pin.ToolTip = Topmost ? "항상 위 해제" : "항상 위에 표시";
+    }
+
+    private static bool IsInButton(DependencyObject? source, DependencyObject stop)
+    {
+        for (var node = source; node is not null && node != stop;
+             node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+            if (node is ButtonBase) return true;
+        return false;
     }
 
     private static Button HeaderButton(string label, string tip, Action action)

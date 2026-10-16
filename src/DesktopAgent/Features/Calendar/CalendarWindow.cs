@@ -117,7 +117,8 @@ public sealed class CalendarWindow : Window
         };
         root.Children.Add(scroll);
 
-        Closed += (_, _) => character.SetMenuOpen(false);
+        PersonalOrganizerWindow.Saved += OnTodoSaved;
+        Closed += (_, _) => { PersonalOrganizerWindow.Saved -= OnTodoSaved; character.SetMenuOpen(false); };
         PreviewKeyDown += (_, args) =>
         {
             if (args.Key == System.Windows.Input.Key.Escape)
@@ -127,6 +128,7 @@ public sealed class CalendarWindow : Window
             }
         };
         Loaded += async (_, _) => await RefreshAsync();
+        Activated += async (_, _) => { if (IsLoaded && !busy) await RefreshAsync(); };
         UpdatePeriodLabel();
         UpdateModeButtons();
     }
@@ -137,6 +139,8 @@ public sealed class CalendarWindow : Window
         Show();
         Activate();
     }
+
+    private async void OnTodoSaved() => await RefreshAsync();
 
     private Button MakeButton(string label, int width, int height, Func<Task> action, bool selected = false)
     {
@@ -213,21 +217,20 @@ public sealed class CalendarWindow : Window
         DateOnly rangeEndExclusive = GetRangeEndExclusive();
         var query = new WorkItemQuery
         {
-            Type = WorkItemType.Event,
             StartDate = rangeStart,
             EndDateExclusive = rangeEndExclusive,
             TimeZoneId = TimeZoneInfo.Local.Id
         };
         IReadOnlyList<WorkItem> items = await provider.ListAsync(query);
         visibleItems = items
-            .Where(item => item.Type == WorkItemType.Event && item.Status != WorkItemStatus.Cancelled)
+            .Where(item => item.Type is WorkItemType.Event or WorkItemType.Todo && item.Status != WorkItemStatus.Cancelled)
             .OrderBy(item => item.AllDay ? 0 : 1)
             .ThenBy(GetLocalSortValue)
             .ToArray();
         RenderItems(rangeStart);
         retryButton.Visibility = Visibility.Collapsed;
         int count = visibleItems.Count;
-        statusLabel.Text = count == 0 ? "이 기간에 일정이 없습니다." : $"일정 {count}개";
+        statusLabel.Text = count == 0 ? "이 기간에 일정과 할 일이 없습니다." : $"일정 {visibleItems.Count(x => x.Type == WorkItemType.Event)}개 · 할 일 {visibleItems.Count(x => x.Type == WorkItemType.Todo)}개";
     }
 
     private void RenderItems(DateOnly rangeStart)
@@ -282,7 +285,7 @@ public sealed class CalendarWindow : Window
             button.Padding = new Thickness(2);
             button.ToolTip = dayItems.Length == 0
                 ? date.ToDateTime(TimeOnly.MinValue).ToString("yyyy년 M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"))
-                : $"{date:yyyy년 M월 d일} · 일정 {dayItems.Length}개";
+                : $"{date:yyyy년 M월 d일} · 일정/할 일 {dayItems.Length}개";
             if (date.Year != visibleDate.Year || date.Month != visibleDate.Month)
                 button.Opacity = 0.48;
 
@@ -335,7 +338,7 @@ public sealed class CalendarWindow : Window
         {
             section.Children.Add(new TextBlock
             {
-                Text = "일정 없음",
+                Text = "일정과 할 일 없음",
                 FontSize = 13,
                 Opacity = 0.7,
                 Margin = new Thickness(4, 0, 4, 4)
@@ -364,8 +367,13 @@ public sealed class CalendarWindow : Window
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(actions, Dock.Right);
         row.Children.Add(actions);
-        actions.Children.Add(MakeButton("편집", 72, 34, () => EditEventAsync(item)));
-        actions.Children.Add(MakeButton("삭제", 72, 34, () => DeleteEventAsync(item)));
+        if (item.Type == WorkItemType.Todo)
+            actions.Children.Add(MakeButton("할 일 열기", 100, 34, () => { PersonalOrganizerWindow.OpenTodos(); return Task.CompletedTask; }));
+        else
+        {
+            actions.Children.Add(MakeButton("편집", 72, 34, () => EditEventAsync(item)));
+            actions.Children.Add(MakeButton("삭제", 72, 34, () => DeleteEventAsync(item)));
+        }
 
         var details = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
         row.Children.Add(details);
@@ -376,9 +384,10 @@ public sealed class CalendarWindow : Window
             FontWeight = FontWeights.Bold,
             TextWrapping = TextWrapping.Wrap
         });
-        string metadata = GetTimeLabel(item);
+        string metadata = item.Type == WorkItemType.Todo ? "할 일 · " + GetTimeLabel(item) : GetTimeLabel(item);
+        if (item.Type == WorkItemType.Todo && item.Status == WorkItemStatus.Done) metadata += " · 완료";
         if (!string.IsNullOrWhiteSpace(item.Location)) metadata += "  ·  " + item.Location;
-        if (item.Status == WorkItemStatus.Pending) metadata += "  ·  확인 전";
+        if (item.Type == WorkItemType.Event && item.Status == WorkItemStatus.Pending) metadata += "  ·  확인 전";
         if (!string.IsNullOrWhiteSpace(item.RecurrenceRule)) metadata += "  ·  반복 규칙 보존";
         details.Children.Add(new TextBlock
         {
@@ -392,6 +401,10 @@ public sealed class CalendarWindow : Window
 
     private string GetTimeLabel(WorkItem item)
     {
+        if (item.Type == WorkItemType.Todo)
+            return item.DueAt is DateTimeOffset due
+                ? TimeZoneInfo.ConvertTime(due, TimeZoneInfo.Local).ToString("HH:mm", CultureInfo.InvariantCulture)
+                : "시간 미정";
         if (item.AllDay && item.StartDate is not null && item.EndDateExclusive is not null)
         {
             DateOnly finalDate = item.EndDateExclusive.Value.AddDays(-1);
@@ -411,6 +424,10 @@ public sealed class CalendarWindow : Window
 
     private static bool OccursOnDate(WorkItem item, DateOnly date)
     {
+        if (item.Type == WorkItemType.Todo)
+            return item.DueAt is DateTimeOffset due
+                ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.Local).DateTime) == date
+                : item.DueDate == date;
         if (item.AllDay && item.StartDate is not null)
             return date >= item.StartDate.Value && item.EndDateExclusive is not null && date < item.EndDateExclusive.Value;
         if (item.StartAt is null) return false;
@@ -429,6 +446,10 @@ public sealed class CalendarWindow : Window
 
     private DateTimeOffset GetLocalSortValue(WorkItem item)
     {
+        if (item.Type == WorkItemType.Todo)
+            return item.DueAt is DateTimeOffset due
+                ? TimeZoneInfo.ConvertTime(due, TimeZoneInfo.Local)
+                : new DateTimeOffset(item.DueDate!.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         if (item.AllDay && item.StartDate is not null)
             return new DateTimeOffset(item.StartDate.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         return item.StartAt is null

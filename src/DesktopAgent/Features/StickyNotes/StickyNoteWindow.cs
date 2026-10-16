@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Threading.Tasks;
@@ -32,9 +33,9 @@ internal sealed class StickyNoteWindow : Window
         MinWidth = 300;
         MinHeight = 190;
         WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.CanResizeWithGrip;
+        ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = true;
-        Background = Brushes.White;
+        Background = ColorBrush(Colors[0].Hex);
         WindowStartupLocation = WindowStartupLocation.Manual;
         var work = SystemParameters.WorkArea;
         var offset = (nextPosition++ % 7) * 28;
@@ -47,12 +48,17 @@ internal sealed class StickyNoteWindow : Window
         Content = paper;
         var layout = new DockPanel();
         paper.Child = layout;
-        var bar = new DockPanel { Height = 38, LastChildFill = false, Margin = new Thickness(8, 4, 5, 0) };
+        var grip = new Border { Height = 14, Background = Brushes.Transparent };
+        DockPanel.SetDock(grip, Dock.Top);
+        layout.Children.Add(grip);
+        grip.PreviewMouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
+        var bar = new DockPanel { Height = 38, LastChildFill = false, Margin = new Thickness(8, 4, 5, 0), Background = Brushes.Transparent };
         DockPanel.SetDock(bar, Dock.Top);
         layout.Children.Add(bar);
-        bar.MouseLeftButtonDown += (_, e) =>
+        bar.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            if (e.OriginalSource is not Button && e.ClickCount == 1) DragMove();
+            if (e.ClickCount != 1 || IsInButton(e.OriginalSource as DependencyObject, bar)) return;
+            DragMove();
         };
         var newButton = IconButton("+", "새 메모 (Ctrl+N)", OpenNew);
         DockPanel.SetDock(newButton, Dock.Left);
@@ -65,7 +71,7 @@ internal sealed class StickyNoteWindow : Window
             var swatch = new Button { Width = 17, Height = 17, Margin = new Thickness(3, 0, 1, 0),
                 Background = ColorBrush(hex), BorderBrush = ColorBrush("#9B968E"),
                 BorderThickness = new Thickness(1), ToolTip = name + "색" };
-            swatch.Click += (_, _) => { paper.Background = ColorBrush(hex); editor.Background = ColorBrush(hex); };
+            swatch.Click += (_, _) => { Background = ColorBrush(hex); paper.Background = ColorBrush(hex); editor.Background = ColorBrush(hex); };
             colors.Children.Add(swatch);
         }
         var close = IconButton("×", "닫기 · 내용 버리기", Close);
@@ -140,6 +146,14 @@ internal sealed class StickyNoteWindow : Window
         Topmost = !Topmost;
         pin.Content = Topmost ? "◆" : "◇";
         pin.ToolTip = Topmost ? "항상 위 해제" : "항상 위에 표시";
+    }
+
+    private static bool IsInButton(DependencyObject? source, DependencyObject stop)
+    {
+        for (var node = source; node is not null && node != stop;
+             node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+            if (node is ButtonBase) return true;
+        return false;
     }
 
     private static SolidColorBrush ColorBrush(string hex) =>

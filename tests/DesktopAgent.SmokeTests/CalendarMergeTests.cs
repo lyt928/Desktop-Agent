@@ -24,7 +24,10 @@ internal static class CalendarMergeTests
         var today = DateOnly.FromDateTime(DateTime.Today);
         var item = new WorkItem { Type = WorkItemType.Event, Title = "격리 병합 일정", AllDay = true,
             StartDate = today, EndDateExclusive = today.AddDays(1), Status = WorkItemStatus.Confirmed };
+        var todo = new WorkItem { Type = WorkItemType.Todo, Title = "격리 할 일", DueDate = today,
+            Status = WorkItemStatus.Pending };
         await app.WorkItems.CreateAsync(item);
+        await app.WorkItems.CreateAsync(todo);
         Check(app.WorkItems.DatabasePath.Contains("DesktopAgent-Merge-Smoke-"), "app calendar and startup notifications use injected isolated database");
         var work = Forms.Screen.PrimaryScreen!.WorkingArea;
         var center = new System.Drawing.Point(work.Left + work.Width / 2, work.Top + work.Height / 2);
@@ -34,12 +37,14 @@ internal static class CalendarMergeTests
         var calendar = Application.Current.Windows.OfType<CalendarWindow>().Single();
         await WaitAsync(() => !Busy(calendar));
         Check(calendar.IsVisible && !radial.IsVisible && Text(calendar).Contains(item.Title), "radial opens calendar and reads isolated event");
+        Check(Text(calendar).Contains(todo.Title) && Text(calendar).Contains("시간 미정"), "calendar shows linked date-only Todo on its due day");
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         foreach (var mode in new[] { "weekButton", "monthButton", "dayButton" })
         {
             ((Button)typeof(CalendarWindow).GetField(mode, flags)!.GetValue(calendar)!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitAsync(() => !Busy(calendar));
             Check(Text(calendar).Contains(item.Title), "calendar view loads event: " + mode);
+            Check(Text(calendar).Contains(todo.Title), "calendar view loads Todo: " + mode);
         }
         SavePreview(calendar, "jiheon-calendar.png");
         calendar.Close();
@@ -55,6 +60,7 @@ internal static class CalendarMergeTests
         Check(Application.Current.Windows.OfType<CalendarWindow>().Count() == 1, "tray reuses existing calendar");
         calendar.Close();
         await app.WorkItems.DeleteAsync(item.Id);
+        await app.WorkItems.DeleteAsync(todo.Id);
         await CheckNotificationsAsync(character);
     }
 

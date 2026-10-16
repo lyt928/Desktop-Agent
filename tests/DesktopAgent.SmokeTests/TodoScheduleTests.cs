@@ -19,6 +19,25 @@ internal static class TodoScheduleTests
     private static List<TodoItem> Copy(TodoSnapshot s) => JsonSerializer.Deserialize<List<TodoItem>>(JsonSerializer.Serialize(s.Items))!;
     public static async Task RunAsync()
     {
+        Check(TodoTitleSchedule.TryParse("2026 10월 14일 산학협력 중간고사 대비", out var parsedDate, out var parsedTime)
+            && parsedDate == new DateTime(2026, 10, 14) && parsedTime is null, "Todo title recognizes a date without inventing a time");
+        Check(TodoTitleSchedule.TryParse("2026년 10월 14일 오후 3시 30분 산학협력 중간고사 대비", out parsedDate, out parsedTime)
+            && parsedDate == new DateTime(2026, 10, 14) && parsedTime == "15:30", "Todo title recognizes Korean date and time");
+        Check(TodoTitleSchedule.TryParse("2026-10-14 15:30 산학협력 중간고사 대비", out parsedDate, out parsedTime)
+            && parsedTime == "15:30", "Todo title recognizes numeric date and time");
+        Check(!TodoTitleSchedule.TryParse("2026년 2월 30일 잘못된 날짜", out _, out _), "invalid calendar date is not scheduled");
+        Check(!TodoTitleSchedule.TryParse("2026년 10월 14일 25:00 잘못된 시간", out _, out _), "invalid title time is not treated as date-only");
+        var fromTitle = new TodoItem { Title = "2026년 10월 14일 오후 3시 산학협력 중간고사 대비" };
+        TodoTitleSchedule.ApplyIfUnchanged(fromTitle, string.Empty);
+        Check(fromTitle.DueAt is not null && fromTitle.Title.Contains("2026년 10월 14일"), "title schedule preserves the original Todo text");
+        string oldTitle = fromTitle.Title;
+        fromTitle.Title = "2026년 10월 15일 오후 4시 산학협력 중간고사 대비";
+        TodoTitleSchedule.ApplyIfUnchanged(fromTitle, oldTitle);
+        Check(TimeZoneInfo.ConvertTime(fromTitle.DueAt!.Value, TimeZoneInfo.Local).DateTime == new DateTime(2026, 10, 15, 16, 0, 0), "editing an automatic title updates its deadline");
+        oldTitle = fromTitle.Title;
+        fromTitle.Title = "산학협력 중간고사 대비";
+        TodoTitleSchedule.ApplyIfUnchanged(fromTitle, oldTitle);
+        Check(fromTitle.DueAt is null && fromTitle.DueDate is null, "removing an automatic date clears its deadline");
         var root=Path.Combine(Path.GetTempPath(),"DesktopAgent-T17-Schedule-"+Guid.NewGuid()); Directory.CreateDirectory(root);
         var provider=new LocalProvider(Path.Combine(root,"events.db"));
         var store=new TodoStore(provider,Path.Combine(root,"absent.json"));
