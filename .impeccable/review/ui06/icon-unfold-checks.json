@@ -1,0 +1,47 @@
+[
+  {
+    "case": "desktop-settled",
+    "opacity": "1",
+    "overflow": false,
+    "transform": "none"
+  },
+  {
+    "case": "close-reopen-repeat",
+    "focus": "할 일 창 닫기",
+    "hidden": false
+  },
+  {
+    "case": "reduced-motion",
+    "checked": true,
+    "headerOpacity": "1",
+    "transform": "none"
+  },
+  {
+    "case": "keyboard-reduced",
+    "focus": "설정 창 닫기",
+    "transform": "none"
+  },
+  {
+    "case": "mobile-settings-reduced",
+    "overflow": false,
+    "settingsDisplay": "flex",
+    "todoDisplay": "none",
+    "width": 390
+  },
+  {
+    "case": "mobile-opening",
+    "overflow": false,
+    "transform": "matrix(0.481762, 0, 0, 0.824098, 3.46721, 14.8427)"
+  },
+  {
+    "case": "input-after-opening",
+    "visible": true,
+    "observed": "저장 처리 완료 뒤 목록에 표시; 최초 즉시 관찰은 처리 중"
+  },
+  {
+    "case": "user-viewport",
+    "height": 720,
+    "overflow": false,
+    "width": 1280
+  }
+]

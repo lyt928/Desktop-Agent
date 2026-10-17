@@ -1,5 +1,5 @@
 # 공동개발 작업 목록
-갱신: 2026-10-12. UI05 흰 광원 제거·실제 배경 블러·제목 겹침 수정 완료 — Release 경고/오류0, 전체1,075 PASS·최종 창고79 PASS. 기존 기능 카드 상태·담당·선행 조건은 유지합니다.
+갱신: 2026-10-17. UI06 두 화면·지니·Pretendard·8테마 선택 시안의 요청1~3번 완료. 실제 앱 연결/저장(4번)은 후속 범위이며 기존 기능 상태는 유지합니다.
 
 현재 진행 요약과 다음 행동은 [STATUS](docs/STATUS.md), 상세 합의와 검증 증거는 각 작업 카드를 확인합니다. 이전 단계별 보고는 [아카이브](docs/archive/2026-10-11/README.md)에 보관했습니다.
 
@@ -18,6 +18,9 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 
 | ID | 작업 | 담당 | 상태 | 선행 조건 |
 |---|---|---|---|---|
+| [UI06](docs/tasks/UI06.md) | 전체 UI 통일 방향·대표 화면 설계 | Codex | DOING | 두 화면·지니·Pretendard·8테마 선택/즉시 미리보기(1~3번) 완료 · 실제 앱 연결/저장(4번)·배율은 후속 범위 |
+| [AUD-01](docs/task_done/AUD-01.md) | Impeccable UI 기술 품질 감사 | Codex | DONE | 사용자 audit 선택 · 결함 4건/전체 1,076 PASS · 수정 미착수 |
+| [CTX-01](docs/task_done/CTX-01.md) | Impeccable 제품 맥락 초기화 | Codex | DONE | 주 사용자 확인·기존 제품 합의 기록, 코드 우선 제작 기본값 저장 |
 | [UI01](docs/task_done/UI01.md) | 연결형 유리 링 웹 메뉴 통합 | Codex | DONE | 사용자 구조·메뉴 방향 확정 |
 | [UI02](docs/task_done/UI02.md) | 메뉴 준비·캐릭터 연속성·전환 모션 개선 | Codex | DONE | UI01·가장자리 선형 메뉴 사용자 확정 |
 | [UI03](docs/task_done/UI03.md) | 채팅·펫 창고 바로 열기 | Codex | DONE | UI02·두 항목 직접 진입 사용자 확정 |
