@@ -14,22 +14,103 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0].StartsWith("--todo-")) return TodoStoreTests.ProcessCommand(args[0], args[1]);
+        if (args.Length == 3 && args[0] == "--recording-management-crash")
+            return RecordingManagementTests.Crash(args[1], args[2]);
+        if (args.Length == 2 && args[0] == "--recording-crash")
+            return RecordingTests.CrashWriter(args[1]);
+        if (args.Length == 3 && args[0] == "--ai-crash")
+            return AiServiceTests.CrashAfterReservation(args[1], args[2]);
+        if (args.Length == 1 && args[0] == "--ai-only")
+        {
+            try { AiServiceTests.RunAsync().GetAwaiter().GetResult(); return 0; }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+        if (args.Length == 1 && args[0] == "--storage-only")
+        {
+            try
+            {
+                LocalProviderTests.RunAsync().GetAwaiter().GetResult();
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                return 1;
+            }
+        }
+
+        if (args.Length == 2 && args[0] is "--storage-seed" or "--storage-verify")
+        {
+            try
+            {
+                LocalProviderTests.RunPersistenceCommandAsync(args[0], args[1]).GetAwaiter().GetResult();
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                return 1;
+            }
+        }
+
+
         if (args.Length == 2 && args[0] == "--storage-crash")
             return StoragePersistenceTests.CrashWriter(args[1]);
         if (args.Length == 2 && args[0] == "--storage-refresh-check")
             return StorageRefreshTests.RestartCheck(args[1]);
-        var application = new App(new DesktopAgent.Features.FileOrganization.StorageController(new DesktopAgent.Features.FileOrganization.StorageSession()));
+        var isolatedDatabase = Path.Combine(Path.GetTempPath(), "DesktopAgent-Merge-Smoke-" + Guid.NewGuid(), "events.db");
+        var application = new App(
+            new DesktopAgent.Features.FileOrganization.StorageController(new DesktopAgent.Features.FileOrganization.StorageSession()),
+            new DesktopAgent.Common.Events.LocalProvider(isolatedDatabase))
+        { RecordingRoot = Path.Combine(Path.GetTempPath(), "DesktopAgent-RecordingAppTests-" + Guid.NewGuid().ToString("N")), TimerSettingsPath = Path.Combine(Path.GetTempPath(), "DesktopAgent.TimerTests",
+            Guid.NewGuid().ToString("N"), "app-settings.json") };
+        application.ChatRoot = Path.Combine(Path.GetTempPath(),"DesktopAgent-ChatTests-"+Guid.NewGuid());
+        application.MenuProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-MenuTests-"+Guid.NewGuid());
+        application.StorageWebProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-StorageWebTests-"+Guid.NewGuid());
         application.InitializeComponent();
         int result = 1;
+        Func<bool>? noteShutdownCheck = null;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         timer.Tick += async (_, _) =>
         {
             timer.Stop();
             try
             {
+                if (args.Length == 1 && args[0] == "--glass-only")
+                {
+                    var pet = (CharacterWindow)application.MainWindow;
+                    await pet.AssetLoad;
+                    await GlassMenuTests.RunAsync(pet); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--warehouse-only")
+                {
+                    await StorageTests.RunAsync(); await StoragePersistenceTests.RunAsync();
+                    await StorageFeedbackTests.RunAsync(); await StorageRefreshTests.RunAsync();
+                    await StorageGlassTests.RunAsync(); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--warehouse-web-only")
+                {
+                    await StorageGlassTests.RunAsync(); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--chat-only")
+                {
+                    await ChatTests.RunAsync(); await ScheduleAutomationTests.RunAsync(); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--recording-only")
+                {
+                    await RecordingTests.RunAsync(); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--todo-only")
+                {
+                    await TodoStoreTests.RunAsync(); await OrganizerTests.RunAsync(); await TodoScheduleTests.RunAsync();
+                    noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck(); result = 0; return;
+                }
                 WeatherApiSettingsTests.Run();
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;
+                await LocalProviderTests.RunAsync();
+                await AiServiceTests.RunAsync();
                 await CharacterAssetTests.RunAsync();
                 BehaviorTests.Run();
                 await MotionTests.RunAsync();
@@ -110,10 +191,24 @@ internal static class Program
                     Forms.Application.RemoveMessageFilter(filter);
                 }
                 await MenuTests.RunAsync(window);
+                await GlassMenuTests.RunAsync(window);
+                await ChatTests.RunAsync();
+                await ScheduleAutomationTests.RunAsync();
+                await TodoStoreTests.RunAsync();
+                await OrganizerTests.RunAsync();
+                await TodoScheduleTests.RunAsync();
+                await CalendarMergeTests.RunAsync(window);
                 await StorageTests.RunAsync();
                 await StoragePersistenceTests.RunAsync();
                 await StorageFeedbackTests.RunAsync();
                 await StorageRefreshTests.RunAsync();
+                await StorageGlassTests.RunAsync();
+                await TimerUiTests.RunAsync();
+                await PomodoroTests.RunAsync();
+                await CountdownTests.RunAsync();
+                await TimerIntegrationTests.RunAsync(window);
+                await RecordingTests.RunAsync();
+                noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck();
                 result = 0;
             }
             catch (Exception ex)
@@ -127,6 +222,11 @@ internal static class Program
         };
         timer.Start();
         application.Run();
+        if (result == 0 && noteShutdownCheck is not null)
+        {
+            if (noteShutdownCheck()) Console.WriteLine("PASS: T30 app shutdown closes open session note");
+            else { Console.Error.WriteLine("FAIL: T30 session note remained open after shutdown"); result = 1; }
+        }
         Console.WriteLine(result == 0 ? "PASS: application shutdown returned (tray disposed)." : "FAIL");
         return result;
     }

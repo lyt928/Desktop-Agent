@@ -159,9 +159,7 @@ internal static class StorageRefreshTests
             await window.PreviewRelinkAsync(s.Items.Single(i => i.Path == fresh), chosen);
             Check(window.PendingRelink?.Target == chosen && ((Button)window.FindName("ApplyRelink")).IsEnabled, "WPF explicit-path preview requires apply action");
             Capture(window, "relink");
-            var slots = (ListBox)window.FindName("InventorySlots");
-            var slot = (ListBoxItem)slots.ItemContainerGenerator.ContainerFromIndex(0);
-            Check(slot.TransformToAncestor(window).TransformBounds(new Rect(0,0,slot.ActualWidth,slot.ActualHeight)).Width >= 60, "relink preview scroll layout keeps readable inventory cells");
+            await StorageGlassTests.CheckLayoutAsync(window, "relink preview retains square inventory behind popup");
             ((Button)window.FindName("CancelRelink")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(window.PendingRelink is null && prior.SequenceEqual(File.ReadAllBytes(db)), "WPF connection cancel preserves durable state");
             await window.PreviewRelinkAsync(s.Items.Single(i => i.Path == fresh), chosen);

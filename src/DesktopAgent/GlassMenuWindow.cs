@@ -1,0 +1,204 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using DesktopAgent.Character;
+using DesktopAgent.Common.Navigation;
+using DesktopAgent.Platform;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Forms=System.Windows.Forms;
+
+namespace DesktopAgent;
+
+/// <summary>One prewarmed local web surface. Dismiss hides it; Close releases it at shutdown.</summary>
+public sealed class GlassMenuWindow : Window
+{
+    private readonly CharacterWindow character;
+    private readonly Action settings, exit;
+    private System.Drawing.Point anchor;
+    private string? initialGroup;
+    private readonly string profile;
+    private readonly WebView2CompositionControl web=new();
+    private readonly TaskCompletionSource ready=new();
+    private readonly TaskCompletionSource loaded=new();
+    private Task? preparation;
+    private bool closing, open, ownsMenuPause;
+    private int generation;
+    private object? layout;
+    public Task Ready=>ready.Task;
+    public bool IsPrepared=>ready.Task.IsCompletedSuccessfully&&LoadError==null&&!closing;
+    public bool IsMenuOpen=>open;
+    public string? LoadError{get;private set;}
+    public event Action? Unavailable;
+
+    public GlassMenuWindow(CharacterWindow character,Action settings,Action exit,
+        System.Drawing.Point anchor,string? initialGroup=null,string? profile=null)
+    {
+        this.character=character;this.settings=settings;this.exit=exit;this.anchor=anchor;this.initialGroup=initialGroup;
+        this.profile=profile??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopAgent","MenuWebView");
+        Title="메뉴";Width=480;Height=520;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+        AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;
+        ShowActivated=false;Opacity=0;
+        web.DefaultBackgroundColor=System.Drawing.Color.Transparent;Content=web;
+        SourceInitialized+=(_,_)=>NativeWindow.SetMenuPassive(new WindowInteropHelper(this).Handle,true);
+        Loaded+=(_,_)=>loaded.TrySetResult();
+        Deactivated+=(_,_)=>{if(open&&!closing)Dismiss(false);};
+        PreviewKeyDown+=async(_,e)=>{
+            if(e.Key!=Key.Escape||!open)return;
+            e.Handled=true;
+            try{await web.CoreWebView2.ExecuteScriptAsync("back()");}catch(InvalidOperationException){Dismiss(false);}
+        };
+        Closed+=(_,_)=>{
+            ready.TrySetCanceled();loaded.TrySetCanceled();web.Dispose();
+            if(ownsMenuPause)character.SetMenuOpen(false);
+            open=false;
+        };
+    }
+
+    public Task PrepareAsync()=>preparation??=InitializeAsync();
+
+    private async Task InitializeAsync()
+    {
+        try
+        {
+            // A transparent, passive first Show creates the WPF source required by WebView2.
+            // It never activates or accepts input and is hidden once the page is prepared.
+            if(File.Exists(profile))throw new IOException("WebView profile path is a file.");
+            Show();await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var env=await CoreWebView2Environment.CreateAsync(null,profile).WaitAsync(TimeSpan.FromSeconds(8));
+            if(closing)return;
+            await web.EnsureCoreWebView2Async(env).WaitAsync(TimeSpan.FromSeconds(8));
+            if(closing)return;
+            var core=web.CoreWebView2;
+            core.Settings.AreHostObjectsAllowed=false;core.Settings.AreDevToolsEnabled=false;
+            core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.IsStatusBarEnabled=false;core.Settings.IsZoomControlEnabled=false;
+            core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
+            core.NewWindowRequested+=(_,e)=>e.Handled=true;
+            core.DownloadStarting+=(_,e)=>e.Cancel=true;
+            core.NavigationStarting+=(_,e)=>{if(!Trusted(e.Uri))e.Cancel=true;};
+            core.ProcessFailed+=(_,_)=>Fail("웹 메뉴가 중단되었습니다.");
+            core.SetVirtualHostNameToFolderMapping("menu.local",Path.Combine(AppContext.BaseDirectory,"WebUI"),CoreWebView2HostResourceAccessKind.DenyCors);
+            core.WebMessageReceived+=(_,e)=>{if(!closing&&Trusted(e.Source))Receive(e.WebMessageAsJson);};
+            core.Navigate("https://menu.local/index.html");
+            await Ready.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+        catch(Exception e) when(e is not OutOfMemoryException)
+        {if(!closing)Fail("웹 메뉴를 준비할 수 없습니다.");}
+    }
+
+    public bool Open(System.Drawing.Point? point=null,string? group=null)
+    {
+        if(!IsPrepared)return false;
+        if(point.HasValue)anchor=point.Value;
+        initialGroup=group;generation++;
+        var handle=new WindowInteropHelper(this).Handle;
+        System.Drawing.Rectangle? pet=character.IsVisible?NativeWindow.Bounds(new WindowInteropHelper(character).Handle):null;
+        var origin=pet is { } p?new System.Drawing.Point(p.Left+p.Width/2,p.Top+p.Height/2):anchor;
+        var work=Forms.Screen.FromPoint(origin).WorkingArea;
+        var dpi=VisualTreeHelper.GetDpi(this);
+        var arrangement=MenuPlacement.Arrange(work,pet,origin,(int)(480*dpi.DpiScaleX),(int)(520*dpi.DpiScaleY),(int)(16*dpi.DpiScaleX));
+        var placement=arrangement.Viewport;
+        Width=placement.Width/dpi.DpiScaleX;Height=placement.Height/dpi.DpiScaleY;
+        NativeWindow.PlaceMenu(handle,placement.Left,placement.Top,work);
+        object Box(System.Drawing.Rectangle r)=>new{x=r.X/dpi.DpiScaleX,y=r.Y/dpi.DpiScaleY,width=r.Width/dpi.DpiScaleX,height=r.Height/dpi.DpiScaleY};
+        layout=new{root=Box(arrangement.Root),detail=Box(arrangement.Detail),centered=arrangement.Centered,mode=arrangement.Linear?"linear":"ring"};
+        var local=PointFromScreen(new Point(origin.X,origin.Y));
+        open=true;ownsMenuPause=true;character.SetMenuOpen(true);web.IsHitTestVisible=true;
+        Publish("open",new{x=local.X,y=local.Y});
+        NativeWindow.SetMenuPassive(handle,false);ShowActivated=true;Opacity=1;Topmost=true;
+        Show();Activate();web.Focus();
+        return true;
+    }
+
+    public void Dismiss(bool animate=true)
+    {
+        if(!open||closing)return;
+        open=false;int ticket=++generation;web.IsHitTestVisible=false;
+        if(!animate){HideNow(ticket);return;}
+        Post(new{type="dismiss",generation=ticket});
+        _=HideAfterTimeoutAsync(ticket);
+    }
+
+    private async Task HideAfterTimeoutAsync(int ticket)
+    {await Task.Delay(240);HideNow(ticket);}
+
+    private void HideNow(int ticket)
+    {
+        if(closing||open||ticket!=generation)return;
+        if(web.CoreWebView2!=null)Post(new{type="sleep"});
+        Hide();Opacity=0;Topmost=false;
+        var handle=new WindowInteropHelper(this).Handle;
+        if(handle!=IntPtr.Zero)NativeWindow.SetMenuPassive(handle,true);
+        if(ownsMenuPause){ownsMenuPause=false;character.SetMenuOpen(false);}
+    }
+
+    private void Fail(string message)
+    {
+        if(closing||LoadError!=null)return;
+        LoadError=message;bool wasOpen=open;open=false;generation++;
+        HideNow(generation);ready.TrySetException(new InvalidOperationException(message));
+        if(wasOpen)Unavailable?.Invoke();
+    }
+
+    private static bool Trusted(string uri)=>Uri.TryCreate(uri,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.Host=="menu.local"&&u.IsDefaultPort;
+
+    private void Receive(string json)
+    {
+        try
+        {
+            using var document=JsonDocument.Parse(json);var root=document.RootElement;
+            string? type=root.GetProperty("type").GetString();
+            if(type=="ready"){Publish("model");return;}
+            if(type=="prepared"){
+                if(!ready.Task.IsCompleted){Hide();ready.TrySetResult();}return;
+            }
+            if(type=="dismissed"){
+                if(root.TryGetProperty("generation",out var t)&&t.TryGetInt32(out int ticket))HideNow(ticket);
+                return;
+            }
+            // A sleeping/preparing web surface cannot dispatch app commands.
+            if(!open||!IsPrepared)return;
+            string? id=root.TryGetProperty("id",out var value)?value.GetString():null;
+            Action? action=type switch{
+                "close"=>()=>Dismiss(),"settings"=>settings,"exit"=>exit,
+                "quiet"=>character.ToggleDoNotDisturb,"hide"=>character.Hide,
+                "watch"=>()=>character.ToggleMode(CompanionMode.WatchTogether),
+                "focus"=>()=>character.ToggleMode(CompanionMode.Focus),
+                "restore"=>()=>{character.Show();character.ReturnToPrimaryScreen();},
+                "feature"=>FeatureCatalog.Groups.SelectMany(g=>g.Entries).FirstOrDefault(f=>f.Id==id&&f.CanOpen)?.Open,
+                _=>null};
+            if(action==null){Error("실행할 수 없는 항목입니다.");return;}
+            if(type=="close"){action();return;}
+            Dismiss(false);action();
+        }
+        catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException)
+        {if(open)Error("요청을 처리할 수 없습니다.");}
+    }
+
+    private void Publish(string type,object? origin=null)
+    {
+        var controls=new[]{
+            new{id="watch",type="watch",label="같이 보기",enabled=true,status=character.Mode==CompanionMode.WatchTogether?"켜짐":""},
+            new{id="focus",type="focus",label="집중",enabled=true,status=character.Mode==CompanionMode.Focus?"켜짐":""},
+            new{id="quiet",type="quiet",label="방해 금지",enabled=true,status=character.DoNotDisturb?"켜짐":""},
+            new{id="hide",type="hide",label="숨기기",enabled=true,status=""},
+            new{id="restore",type="restore",label="주 화면으로 가져오기",enabled=true,status=""},
+            new{id="exit",type="exit",label="앱 종료",enabled=true,status=""}};
+        Post(new{type,generation,origin,layout,initialGroup,controls,groups=FeatureCatalog.Groups.Select(g=>new{id=g.Id,label=g.Label,directFeatureId=g.DirectEntry?.Id,
+            entries=g.Entries.Select(f=>new{id=f.Id,label=f.Label,enabled=f.CanOpen,status=f.CanOpen?"":f.Status})})});
+    }
+
+    private void Post(object value){if(!closing&&web.CoreWebView2!=null)web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(value));}
+    private void Error(string message)=>Post(new{type="error",message});
+    public Task<string> EvaluateScriptAsync(string script)=>web.CoreWebView2.ExecuteScriptAsync(script);
+    public Task CaptureAsync(Stream output)=>web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,output);
+    protected override void OnClosing(CancelEventArgs e){closing=true;generation++;base.OnClosing(e);if(e.Cancel)closing=false;}
+}

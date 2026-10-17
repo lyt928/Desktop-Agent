@@ -26,7 +26,11 @@ public sealed record FeatureEntry(string Id, string Label,
     };
 }
 
-public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<FeatureEntry> Entries);
+public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<FeatureEntry> Entries)
+{
+    public FeatureEntry? DirectEntry => Id is "Files" or "Chat" && Entries.Count == 1 && Entries[0].CanOpen
+        ? Entries[0] : null;
+}
 
 public static class FeatureCatalog
 {

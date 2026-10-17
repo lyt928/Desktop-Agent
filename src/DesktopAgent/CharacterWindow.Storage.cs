@@ -19,7 +19,7 @@ public partial class CharacterWindow
     public string StorageCueText => IsStorageBubbleVisible ? StorageCue.Text : "";
     public int StoragePresentationErrors { get; private set; }
     public int StoragePresentationCount { get; private set; }
-    private bool CanShowStorageReaction => StorageEffectsEnabled && IsVisible && !DoNotDisturb && !menuOpen && !storageDragOver;
+    private bool CanShowStorageReaction => StorageEffectsEnabled && IsVisible && !DoNotDisturb && !menuOpen && !storageDragOver && !NotificationBubble.IsOpen;
 
     public void SetStorageEffectsEnabled(bool enabled)
     {
@@ -68,7 +68,7 @@ public partial class CharacterWindow
         BubbleDots.Visibility = Visibility.Collapsed;
         StorageCue.Visibility = Visibility.Visible;
         DotBubble.Visibility = Visibility.Visible;
-        bubbleTimer.Stop(); bubbleTimer.Start();
+        bubbleTimer.Stop(); bubbleTimer.Interval = TimeSpan.FromSeconds(2); bubbleTimer.Start();
         StoragePresentationCount++;
         if (!storageReactionClock.IsRunning || storageReactionClock.Elapsed >= TimeSpan.FromSeconds(2))
         {

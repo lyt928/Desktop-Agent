@@ -35,15 +35,26 @@ public partial class CharacterWindow : Window
     public bool IsBehaviorTimerRunning => timer.IsEnabled;
     public bool DoNotDisturb { get; private set; }
     public CompanionMode Mode { get; private set; }
+    public bool IsNotificationSuppressed => DoNotDisturb || Mode == CompanionMode.Focus;
     public bool IsDotBubbleVisible => DotBubble.Visibility == Visibility.Visible;
+    public bool IsNotificationVisible => NotificationBubble.IsOpen;
+    public string NotificationMessage => NotificationText.Text;
+    public bool IsTimerBadgeVisible => TimerBadge.IsOpen;
+    public string TimerBadgeTime => TimerBadgeText.Text;
+    private bool timerBadgeActive;
+    private bool positioningBadge;
     private bool bubblePending;
+
+    public event EventHandler? NotificationSuppressionChanged;
 
     public void SetMode(CompanionMode mode)
     {
         if (Mode == mode) return;
+        bool wasSuppressed = IsNotificationSuppressed;
         Mode = mode;
         bubblePending = mode == CompanionMode.WatchTogether;
         UpdateActivity();
+        RaiseNotificationSuppressionChanged(wasSuppressed);
     }
 
     public void ToggleMode(CompanionMode mode) =>
@@ -51,8 +62,16 @@ public partial class CharacterWindow : Window
 
     public void ToggleDoNotDisturb()
     {
+        bool wasSuppressed = IsNotificationSuppressed;
         DoNotDisturb = !DoNotDisturb;
         UpdateActivity();
+        RaiseNotificationSuppressionChanged(wasSuppressed);
+    }
+
+    private void RaiseNotificationSuppressionChanged(bool wasSuppressed)
+    {
+        if (wasSuppressed != IsNotificationSuppressed)
+            NotificationSuppressionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public CharacterWindow() : this(Random.Shared.NextDouble) { }
@@ -67,7 +86,7 @@ public partial class CharacterWindow : Window
             storageDragOver = e.Data.GetDataPresent(DataFormats.FileDrop);
             e.Effects = storageDragOver ? DragDropEffects.Link : DragDropEffects.None;
             CharacterVisual.Opacity = storageDragOver ? 0.65 : 1;
-            ToolTip = storageDragOver ? "펫 창고에 등록 범위 확인 · 원본 유지" : null;
+            ToolTip = storageDragOver ? "펫 창고에 바로 등록 · 원본 유지" : null;
             UpdateActivity();
             e.Handled = true;
         };
@@ -77,7 +96,7 @@ public partial class CharacterWindow : Window
             e.Handled = true;
             EndStorageDrag();
             if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
-                await ((App)Application.Current).Storage.Show().PreviewAsync(paths);
+                await ((App)Application.Current).Storage.Show().ImportAsync(paths);
         };
         SourceInitialized += (_, _) =>
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
@@ -92,8 +111,34 @@ public partial class CharacterWindow : Window
             UpdatePose();
         };
         bubbleTimer.Tick += (_, _) => HideBubble();
-        IsVisibleChanged += (_, _) => UpdateActivity();
-        Closed += (_, _) => { DisconnectStorageFeedback(); timer.Stop(); motionTimer.Stop(); motionClock.Reset(); HideBubble(); };
+        NotificationBubble.Opened += (_, _) => {
+            if (PresentationSource.FromVisual(NotificationText) is HwndSource source)
+                NativeWindow.Configure(source.Handle, clickThrough: true);
+        };
+        TimerBadge.Opened += (_, _) => {
+            TimerBadge.HorizontalOffset = (ActualWidth - ((FrameworkElement)TimerBadge.Child).ActualWidth) / 2;
+            if (PresentationSource.FromVisual(TimerBadgeText) is HwndSource source)
+                NativeWindow.Configure(source.Handle, clickThrough: true);
+        };
+        LocationChanged += (_, _) => {
+            if (TimerBadge.IsOpen) {
+                EnsureTimerBadgeSpace();
+                TimerBadge.HorizontalOffset += 1;
+                TimerBadge.HorizontalOffset -= 1;
+            }
+            if (NotificationBubble.IsOpen) {
+                // A popup is a separate HWND; request placement again as the duck moves.
+                NotificationBubble.HorizontalOffset += 1;
+                NotificationBubble.HorizontalOffset -= 1;
+            }
+        };
+        IsVisibleChanged += (_, _) => {
+            UpdateActivity();
+            // The popup's owner HWND is restored after this event; reopen once loaded.
+            if (IsVisible) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateTimerBadgeVisibility));
+        };
+        Closed += (_, _) => { DisconnectStorageFeedback(); timer.Stop(); motionTimer.Stop(); motionClock.Reset(); HideBubble();
+            timerBadgeActive = false; TimerBadge.IsOpen = false; };
         MouseLeftButtonDown += OnPress;
         MouseMove += OnMove;
         MouseLeftButtonUp += OnRelease;
@@ -153,19 +198,26 @@ public partial class CharacterWindow : Window
 
     private void UpdateActivity()
     {
+        UpdateTimerBadgeVisibility();
         if (!CanShowStorageReaction) ClearStorageReaction();
         Behavior.Suspended = !IsVisible || menuOpen || storageDragOver || DoNotDisturb || Mode != CompanionMode.Normal;
         if (Behavior.Suspended) { CancelInteraction(); timer.Stop(); clock.Reset(); }
         else { clock.Restart(); timer.Interval = TimeSpan.FromMilliseconds(100); timer.Start(); }
-        if (!storageBubble && (!IsVisible || menuOpen || DoNotDisturb || Mode != CompanionMode.WatchTogether))
+        if (!IsVisible || menuOpen || DoNotDisturb)
         {
             HideBubble();
             if (DoNotDisturb || Mode != CompanionMode.WatchTogether) bubblePending = false;
         }
-        else if (!storageBubble && bubblePending)
+        else if (Mode != CompanionMode.WatchTogether)
+        {
+            if (!storageBubble) DotBubble.Visibility = Visibility.Collapsed;
+            bubblePending = false;
+        }
+        else if (!storageBubble && bubblePending && !NotificationBubble.IsOpen)
         {
             bubblePending = false;
             DotBubble.Visibility = Visibility.Visible;
+            bubbleTimer.Interval = TimeSpan.FromSeconds(2);
             bubbleTimer.Start();
         }
         UpdatePose();
@@ -179,6 +231,48 @@ public partial class CharacterWindow : Window
         StorageCue.Visibility = Visibility.Collapsed;
         BubbleDots.Visibility = Visibility.Visible;
         if (!storageDragOver) ToolTip = null;
+        NotificationBubble.IsOpen = false;
+    }
+
+    public void SetTimerBadge(string? time, bool paused = false)
+    {
+        timerBadgeActive = !string.IsNullOrEmpty(time);
+        if (TimerBadgeText.Text != (time ?? "")) TimerBadgeText.Text = time ?? "";
+        TimerBadgeText.Opacity = paused ? 0.6 : 1;
+        UpdateTimerBadgeVisibility();
+    }
+
+    private void UpdateTimerBadgeVisibility()
+    {
+        bool visible = timerBadgeActive && IsVisible && !menuOpen && !DoNotDisturb;
+        if (visible && !TimerBadge.IsOpen) EnsureTimerBadgeSpace();
+        TimerBadge.IsOpen = visible;
+    }
+
+    private void EnsureTimerBadgeSpace()
+    {
+        if (positioningBadge) return;
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero) return;
+        var bounds = NativeWindow.Bounds(handle);
+        var work = Forms.Screen.FromHandle(handle).WorkingArea;
+        int gap = (int)Math.Ceiling(26 * VisualTreeHelperDpi());
+        if (bounds.Bottom + gap <= work.Bottom) return;
+        positioningBadge = true;
+        try { NativeWindow.MoveWithinWorkArea(handle, bounds.X, work.Bottom - bounds.Height - gap); }
+        finally { positioningBadge = false; }
+    }
+
+    public bool ShowNotification(string text)
+    {
+        if (!IsVisible || menuOpen || DoNotDisturb || string.IsNullOrWhiteSpace(text)) return false;
+        HideBubble();
+        bubblePending = false;
+        NotificationText.Text = text;
+        NotificationBubble.IsOpen = true;
+        bubbleTimer.Interval = TimeSpan.FromSeconds(5);
+        bubbleTimer.Start();
+        return true;
     }
 
     private void Tick()
