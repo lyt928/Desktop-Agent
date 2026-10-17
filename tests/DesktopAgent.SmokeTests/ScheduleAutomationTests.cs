@@ -120,11 +120,12 @@ internal static class ScheduleAutomationTests
         var chat = Application.Current.Windows.OfType<ChatWindow>().Single();
         await chat.Ready;
         chat.Input.Text = "2026-10-14 3시 30분 팀 회의";
-        await chat.ExtractScheduleAsync();
+        await chat.SendMessageAsync();
+        chat.UpdateLayout();
         Check(chat.CurrentDraft?.Summary == "팀 회의" && chat.CurrentDraft.Date == new DateOnly(2026, 10, 14) &&
-              chat.CurrentDraft.StartTime == new TimeOnly(15, 30) && chat.Input.Text.Length > 0,
-            "WPF text input creates a local draft and preserves the source until review");
-        Buttons(chat).Single(b => Equals(b.Content, "초안 확인")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+              chat.CurrentDraft.StartTime == new TimeOnly(15, 30) && chat.Input.Text.Length == 0,
+            "WPF send creates a local draft and clears the submitted input");
+        Buttons(chat).Single(b => Equals(b.Content, "수정")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var review = Application.Current.Windows.OfType<ScheduleReviewWindow>().Single();
         Check(review.StartInput.BorderBrush == System.Windows.Media.Brushes.DarkOrange,
             "confirmation card highlights an inferred meridiem");
@@ -154,7 +155,8 @@ internal static class ScheduleAutomationTests
             "deleting chat history preserves confirmed calendar event");
 
         chat.Input.Text = "팀 회의";
-        await chat.ExtractScheduleAsync();
+        await chat.SendMessageAsync();
+        chat.UpdateLayout();
         Check(chat.CurrentDraft is null && chat.CurrentExtraction?.Status == EventExtractionStatus.NotFound,
             "unrecognized phrase has no draft");
         var manual = Buttons(chat).Single(b => Equals(b.Content, "캘린더에서 직접 입력"));

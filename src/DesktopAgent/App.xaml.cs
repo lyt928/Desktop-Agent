@@ -71,6 +71,16 @@ public partial class App : Application
                 recording.Show(); await recording.InitializeAsync();
             } else { recording.Show(); recording.Activate(); }
         });
+        news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
+            notify: text => mainCharacter.ShowNotification(text));
+        Common.Navigation.FeatureCatalog.ConfigureNews(() => {
+            if (newsWindow is null) {
+                newsWindow = new Features.News.NewsWindow(news);
+                newsWindow.Closed += (_, _) => newsWindow = null;
+            }
+            newsWindow.Show(); newsWindow.Activate();
+            _ = news.RefreshAsync();
+        });
         tray = new TrayController(mainCharacter, RequestShutdown);
         var localNotifications = new LocalNotificationService(
             localWorkItems,
@@ -90,16 +100,6 @@ public partial class App : Application
         mainCharacter.Show();
         _=tray.PrepareMenuAsync();
         localNotifications.Start();
-        news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
-            notify: text => mainCharacter.ShowNotification(text));
-        Common.Navigation.FeatureCatalog.ConfigureNews(() => {
-            if (newsWindow is null) {
-                newsWindow = new Features.News.NewsWindow(news);
-                newsWindow.Closed += (_, _) => newsWindow = null;
-            }
-            newsWindow.Show(); newsWindow.Activate();
-            _ = news.RefreshAsync();
-        });
         newsTimer.Tick += async (_, _) => { if (news is not null) await news.TickAsync(); };
         newsTimer.Start();
 
