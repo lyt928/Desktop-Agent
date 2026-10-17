@@ -77,6 +77,7 @@ public sealed partial class StorageWindow
     private async void PickRelink()
     {
         if (SelectedItem is not StorageItem item || item.Accessible) return;
+        if (RelinkPicker is not null) { string? chosen=RelinkPicker(item);if(chosen is not null)await PreviewRelinkAsync(item,chosen);return; }
         string? target = null;
         if (item.IsDirectory)
         {

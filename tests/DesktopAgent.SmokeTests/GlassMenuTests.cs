@@ -42,6 +42,18 @@ internal static class GlassMenuTests
     }
     private static Task View(GlassMenuWindow menu,string view)=>Until(async()=>await menu.EvaluateScriptAsync("document.body.dataset.view")=="\""+view+"\"");
     private static Task Settled(GlassMenuWindow menu)=>Until(async()=>await menu.EvaluateScriptAsync("document.getAnimations().length")=="0");
+    private static async Task DirectGroup(GlassMenuWindow menu, FeatureGroup group)
+    {
+        var mode=await menu.EvaluateScriptAsync("document.body.dataset.mode");
+        await menu.EvaluateScriptAsync($"document.querySelector('[data-group={group.Id}]').click();window.directView=document.body.dataset.view");
+        await Until(()=>Task.FromResult(!menu.IsVisible&&Application.Current.Windows.OfType<Window>().Any(w=>w.IsVisible&&
+            (group.Id=="Files"?w is DesktopAgent.Features.FileOrganization.StorageWindow:w is DesktopAgent.Features.Chat.ChatWindow))));
+        Check(await menu.EvaluateScriptAsync("window.directView")=="\"root\"","single selection skips detail and opens real window "+group.Id+" / "+mode);
+        foreach(var window in Application.Current.Windows.OfType<Window>().Where(w=>group.Id=="Files"?
+            w is DesktopAgent.Features.FileOrganization.StorageWindow:w is DesktopAgent.Features.Chat.ChatWindow).ToArray())window.Hide();
+        menu.Open();await View(menu,"root");
+        Check(await menu.EvaluateScriptAsync("document.body.dataset.mode")==mode,"direct feature reopen restores menu form "+group.Id);
+    }
     private static async Task<RectD> ElementBounds(GlassMenuWindow menu,string id)
     {
         using var json=JsonDocument.Parse(await menu.EvaluateScriptAsync($"document.getElementById('{id}').getBoundingClientRect().toJSON()"));
@@ -64,7 +76,7 @@ internal static class GlassMenuTests
         });
         Console.WriteLine("MENU timing first nontransparent WPF frame from prepared open: "+clock.ElapsedMilliseconds+" ms");
     }
-    private static void Scene(GlassMenuWindow menu,CharacterWindow character,string path)
+    private static BitmapSource Scene(GlassMenuWindow menu,CharacterWindow character,string path)
     {
         // Render only our own WPF visuals; this is not a desktop screenshot.
         var m=Bounds(menu);var p=Bounds(character);var all=RectD.Union(m,p);
@@ -73,7 +85,30 @@ internal static class GlassMenuTests
             dc.DrawImage(Render(menu),new Rect(m.X-all.X,m.Y-all.Y,m.Width,m.Height));
             dc.DrawImage(Render(character),new Rect(p.X-all.X,p.Y-all.Y,p.Width,p.Height));
         }
-        var b=new RenderTargetBitmap(all.Width,all.Height,96,96,PixelFormats.Pbgra32);b.Render(visual);Save(b,path);
+        var b=new RenderTargetBitmap(all.Width,all.Height,96,96,PixelFormats.Pbgra32);b.Render(visual);Save(b,path);return b;
+    }
+    private static async Task OpeningEvidence(GlassMenuWindow menu,CharacterWindow character,string output,string mode)
+    {
+        menu.Dismiss(false);menu.Open();await View(menu,"root");
+        await menu.EvaluateScriptAsync("window.opening=[...running.values()].map(r=>r.animation);opening.forEach(a=>{a.pause();a.currentTime=0})");
+        var frames=new System.Collections.Generic.List<BitmapSource>();
+        var times=new[]{100,280,440,700};
+        foreach(int time in times){
+            await menu.EvaluateScriptAsync($"opening.forEach(a=>a.currentTime={time})");await Task.Delay(70);
+            frames.Add(Scene(menu,character,Path.Combine(output,$"opening-{mode}-{time}.png")));
+            if(time==280){
+                Check(await menu.EvaluateScriptAsync("getComputedStyle(document.querySelector('.group')).transform!=='none'&&Number(getComputedStyle(document.querySelector('.group')).opacity)>.1")=="true","opening movement remains visible at 280ms "+mode);
+                Check(await menu.EvaluateScriptAsync("!document.querySelector('#root').inert")=="true","opening keeps feature selection available "+mode);
+            }
+        }
+        var visual=new DrawingVisual();using(var dc=visual.RenderOpen()){
+            for(int i=0;i<frames.Count;i++)dc.DrawImage(frames[i],new Rect(i*frames[0].PixelWidth*.5,0,frames[i].PixelWidth*.5,frames[i].PixelHeight*.5));
+        }
+        var strip=new RenderTargetBitmap(frames[0].PixelWidth*2,(int)Math.Ceiling(frames[0].PixelHeight*.5),96,96,PixelFormats.Pbgra32);strip.Render(visual);
+        Save(strip,Path.Combine(output,$"opening-{mode}-sequence.png"));
+        await menu.EvaluateScriptAsync("opening.forEach(a=>a.play())");await Settled(menu);
+        Check(await menu.EvaluateScriptAsync("[...document.querySelectorAll('.group')].every(b=>getComputedStyle(b).transform==='none'&&getComputedStyle(b).opacity==='1')")=="true","opening settles without lingering motion "+mode);
+        Console.WriteLine("MENU opening rendered samples "+mode+": "+string.Join(",",times)+"ms (paused timeline; not wall-clock frame rate)");
     }
     private static void PlacementTests()
     {
@@ -131,7 +166,8 @@ internal static class GlassMenuTests
         var backing=new Window{Width=650,Height=650,WindowStartupLocation=WindowStartupLocation.CenterScreen,
             WindowStyle=WindowStyle.None,ShowActivated=false,ShowInTaskbar=false,Topmost=true,Background=Brushes.SlateGray};backing.Show();
         var menu=new GlassMenuWindow(character,()=>{},()=>{},center,profile:profile);
-        var original=Bounds(character);var output=Path.Combine(AppContext.BaseDirectory,"glass-evidence");Directory.CreateDirectory(output);
+        var original=new Point(character.Left,character.Top);var dpi=VisualTreeHelper.GetDpi(character);
+        var output=Path.Combine(AppContext.BaseDirectory,"glass-evidence");Directory.CreateDirectory(output);
         try
         {
             character.Show();backing.Activate();var foreground=GetForegroundWindow();var clock=Stopwatch.StartNew();
@@ -141,12 +177,13 @@ internal static class GlassMenuTests
             Check((GetWindowLongPtr(Handle(menu),-20).ToInt64()&0x08000020L)==0x08000020L,"sleeping window cannot activate or intercept input");
             await menu.EvaluateScriptAsync("chrome.webview.postMessage({type:'hide'});chrome.webview.postMessage({type:'feature',id:'Timer'})");await Task.Delay(50);
             Check(character.IsVisible&&!Application.Current.Windows.OfType<TimerWindow>().Any(w=>w.IsVisible),"sleeping surface cannot dispatch commands");
-            character.Left=work.Left+work.Width/2d-48;character.Top=work.Top+work.Height/2d-48;
+            character.Left=(work.Left+work.Width/2d)/dpi.DpiScaleX-48;character.Top=(work.Top+work.Height/2d)/dpi.DpiScaleY-48;
             character.Topmost=false;character.Topmost=true; // Above the test backing, below the menu opened next.
             var petBounds=Bounds(character);clock.Restart();Check(menu.Open(),"prepared menu opens");await View(menu,"root");
             Console.WriteLine("MENU timing first prepared open to DOM root: "+clock.ElapsedMilliseconds+" ms");
             var root=await ElementBounds(menu,"root");
-            Check(character.IsVisible&&Bounds(character)==petBounds&&root.Left+240==petBounds.Left+48&&root.Top+235==petBounds.Top+48,"real duck stays at ring center with original position and size");
+            Console.WriteLine($"MENU geometry root={root} pet={petBounds} DPI={dpi.PixelsPerInchX}x{dpi.PixelsPerInchY}");
+            Check(character.IsVisible&&Bounds(character)==petBounds&&root.Left+(int)Math.Round(240*dpi.DpiScaleX)==petBounds.Left+petBounds.Width/2&&root.Top+(int)Math.Round(235*dpi.DpiScaleY)==petBounds.Top+petBounds.Height/2,"real duck stays at ring center with original position and size");
             await FirstFrame(menu,clock);
             Check(await menu.EvaluateScriptAsync("document.querySelectorAll('img').length")=="0","no replacement duck image");
             Check(await menu.EvaluateScriptAsync("document.querySelectorAll('.group').length")==FeatureCatalog.Groups.Count.ToString(),"catalog groups present");
@@ -156,10 +193,10 @@ internal static class GlassMenuTests
             Check(await menu.EvaluateScriptAsync("getComputedStyle(document.body).backgroundColor")=="\"rgba(0, 0, 0, 0)\"","HTML transparent");
             Scene(menu,character,Path.Combine(output,"opening-scene.png"));await Settled(menu);
             // Place a test-owned backing surface under the menu to verify native alpha hit targeting.
-            var m=Bounds(menu);backing.Width=menu.Width+20;backing.Height=menu.Height+20;backing.Left=m.Left;backing.Top=m.Top;var ours=Handle(menu);var under=Handle(backing);
-            IntPtr Target(int x,int y){var p=menu.PointToScreen(new Point(x,y));return GetAncestor(WindowFromPoint(new NativePoint{X=(int)p.X,Y=(int)p.Y}),2);}
-            var buttonX=root.X-m.X+240;var buttonY=root.Y-m.Y+71;
-            var duckPoint=new NativePoint{X=petBounds.Left+55,Y=petBounds.Top+37};
+            var m=Bounds(menu);backing.Width=menu.Width+20;backing.Height=menu.Height+20;backing.Left=m.Left/dpi.DpiScaleX;backing.Top=m.Top/dpi.DpiScaleY;var ours=Handle(menu);var under=Handle(backing);
+            IntPtr Target(double x,double y){var p=menu.PointToScreen(new Point(x,y));return GetAncestor(WindowFromPoint(new NativePoint{X=(int)p.X,Y=(int)p.Y}),2);}
+            var buttonX=(root.X-m.X)/dpi.DpiScaleX+240;var buttonY=(root.Y-m.Y)/dpi.DpiScaleY+71;
+            var duckPoint=new NativePoint{X=petBounds.Left+(int)Math.Round(55*dpi.DpiScaleX),Y=petBounds.Top+(int)Math.Round(37*dpi.DpiScaleY)};
             int samples=0;
             try{await Until(()=>{bool ok=Target(3,3)==under&&Target(buttonX,buttonY)==ours&&GetAncestor(WindowFromPoint(duckPoint),2)==Handle(character);samples=ok?samples+1:0;return Task.FromResult(samples>=3);});}
             catch{
@@ -172,7 +209,9 @@ internal static class GlassMenuTests
             var bmp=Render(menu);var pixels=new byte[bmp.PixelWidth*bmp.PixelHeight*4];bmp.CopyPixels(pixels,bmp.PixelWidth*4,0);
             Check(pixels[3]==0&&Enumerable.Range(0,pixels.Length/4).Count(i=>pixels[i*4+3]>0&&pixels[i*4+3]<255)>1000,"WPF transparent margin and glass alpha");
             Save(bmp,Path.Combine(output,"wpf.png"));Scene(menu,character,Path.Combine(output,"root-scene.png"));
+            await OpeningEvidence(menu,character,output,"ring");
             foreach(var group in FeatureCatalog.Groups){
+                if(group.DirectEntry is not null){await DirectGroup(menu,group);continue;}
                 await menu.EvaluateScriptAsync($"document.querySelector('[data-group={group.Id}]').click()");await View(menu,"detail");
                 Check(!(await ElementBounds(menu,"panel")).IntersectsWith(petBounds),"detail entrance avoids central duck");
                 foreach(var entry in group.Entries)Check(await menu.EvaluateScriptAsync($"document.querySelector('[data-id={entry.Id}]').disabled")==(!entry.CanOpen?"true":"false"),"availability "+entry.Id);
@@ -203,16 +242,18 @@ internal static class GlassMenuTests
             await Until(()=>Task.FromResult(!menu.IsVisible));Check(!character.IsVisible,"explicit hide persists");menu.Open(center);await View(menu,"root");
             Check(!character.IsVisible,"tray-style entry does not restore explicitly hidden character");menu.Dismiss(false);character.Show();
             foreach(int x in new[]{work.Left,work.Right-petBounds.Width})foreach(int y in new[]{work.Top,work.Bottom-petBounds.Height}){
-                character.Left=x;character.Top=y;var pet=Bounds(character);menu.Open();await View(menu,"root");await Settled(menu);
+                character.Left=x/dpi.DpiScaleX;character.Top=y/dpi.DpiScaleY;var pet=Bounds(character);menu.Open();await View(menu,"root");await Settled(menu);
                 var ring=await ElementBounds(menu,"root");
                 // The hidden panel has no client rect; pure geometry covers its eventual placement.
                 Check(work.Contains(Bounds(menu))&&!ring.IntersectsWith(pet)&&Bounds(character)==pet&&await menu.EvaluateScriptAsync("document.body.dataset.mode")=="\"linear\"","corner preserves duck and automatically uses linear menu "+x+","+y);
             }
-            Check(await menu.EvaluateScriptAsync("[...document.querySelectorAll('.group')].every((b,i,a)=>i===0||(b.getBoundingClientRect().left===a[0].getBoundingClientRect().left&&b.getBoundingClientRect().top>a[i-1].getBoundingClientRect().top))")=="true","linear menu has one column in catalog order");
+            Check(await menu.EvaluateScriptAsync("[...document.querySelectorAll('.group')].every((b,i,a)=>i===0||(b.offsetLeft===a[0].offsetLeft&&b.offsetTop>a[i-1].offsetTop))")=="true","linear menu has one column in catalog order (layout excludes hover translation)");
             Check(await menu.EvaluateScriptAsync("JSON.stringify(['backgroundImage','borderColor','fontFamily'].map(k=>getComputedStyle(document.querySelector('.group'))[k]))")==material,"linear mode preserves ring glass material and typography");
             Scene(menu,character,Path.Combine(output,"corner-scene.png"));Scene(menu,character,Path.Combine(output,"linear-scene.png"));
+            await OpeningEvidence(menu,character,output,"linear");
             var linearRoot=await ElementBounds(menu,"root");
             foreach(var group in FeatureCatalog.Groups){
+                if(group.DirectEntry is not null){await DirectGroup(menu,group);continue;}
                 await menu.EvaluateScriptAsync($"document.querySelector('[data-group={group.Id}]').click()");await View(menu,"detail");await Settled(menu);
                 Check((await ElementBounds(menu,"panel"))==linearRoot,"linear detail uses same menu slot "+group.Id);
                 Check(await menu.EvaluateScriptAsync("document.body.dataset.mode")=="\"linear\"","detail retains selected menu form "+group.Id);
@@ -223,6 +264,13 @@ internal static class GlassMenuTests
             await menu.EvaluateScriptAsync("showGroup('Tools');document.querySelector('[data-id=Timer]').click()");
             await Until(()=>Task.FromResult(!menu.IsVisible&&Application.Current.Windows.OfType<TimerWindow>().Any(w=>w.IsVisible)));
             Check(character.IsVisible,"linear menu opens real C# timer");Application.Current.Windows.OfType<TimerWindow>().Single(w=>w.IsVisible).Close();
+            var chatOpen=FeatureCatalog.Groups.Single(g=>g.Id=="Chat").Entries.Single().Open;
+            try{
+                FeatureCatalog.ConfigureChat(null);menu.Open();await View(menu,"root");
+                await menu.EvaluateScriptAsync("showGroup('Chat')");await View(menu,"detail");
+                Check(menu.IsMenuOpen&&await menu.EvaluateScriptAsync("document.querySelector('[data-id=Chat]').disabled")=="true","unavailable chat retains disabled detail and does not dispatch");
+                menu.Dismiss(false);
+            }finally{FeatureCatalog.ConfigureChat(chatOpen);}
             menu.Open();await View(menu,"root");menu.Width=320;menu.Height=400;
             await menu.EvaluateScriptAsync("applyLayout({root:{x:0,y:0,width:320,height:400},detail:{x:12,y:12,width:296,height:376}})");await Task.Delay(150);await Settled(menu);
             Check(await menu.EvaluateScriptAsync("getComputedStyle(document.querySelector('#groups')).display")=="\"grid\"","small work-area readable compact layout");Scene(menu,character,Path.Combine(output,"compact-scene.png"));
@@ -245,6 +293,6 @@ internal static class GlassMenuTests
             Check(!cancelled.IsPrepared&&character.IsVisible,"shutdown during preparation preserves character");
             Console.WriteLine("Glass limits: DOM dispatch, WPF render and OS hit targeting tested; physical input, mixed DPI and multiple monitors unverified.");
         }
-        finally{menu.Close();backing.Close();character.Left=original.Left;character.Top=original.Top;character.Show();}
+        finally{menu.Close();backing.Close();character.Left=original.X;character.Top=original.Y;character.Show();}
     }
 }

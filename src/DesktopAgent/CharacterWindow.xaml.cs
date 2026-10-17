@@ -86,7 +86,7 @@ public partial class CharacterWindow : Window
             storageDragOver = e.Data.GetDataPresent(DataFormats.FileDrop);
             e.Effects = storageDragOver ? DragDropEffects.Link : DragDropEffects.None;
             CharacterVisual.Opacity = storageDragOver ? 0.65 : 1;
-            ToolTip = storageDragOver ? "펫 창고에 등록 범위 확인 · 원본 유지" : null;
+            ToolTip = storageDragOver ? "펫 창고에 바로 등록 · 원본 유지" : null;
             UpdateActivity();
             e.Handled = true;
         };
@@ -96,7 +96,7 @@ public partial class CharacterWindow : Window
             e.Handled = true;
             EndStorageDrag();
             if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
-                await ((App)Application.Current).Storage.Show().PreviewAsync(paths);
+                await ((App)Application.Current).Storage.Show().ImportAsync(paths);
         };
         SourceInitialized += (_, _) =>
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);

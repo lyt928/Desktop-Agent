@@ -24,6 +24,7 @@ public sealed class StorageData
     public List<string> Exclusions { get; set; } = new();
     public DateTime? LastRefreshUtc { get; set; }
     public string RefreshSummary { get; set; } = "아직 갱신하지 않았습니다.";
+    public Dictionary<string, DateTime> AddedUtc { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 // Commit a fully flushed sibling file atomically. A crash before replacement leaves the old document intact.
@@ -36,7 +37,7 @@ public sealed class StorageRepository(string path, Action? beforeReplace = null)
         if (!File.Exists(path)) return new();
         loadedText = File.ReadAllText(path);
         var data = JsonSerializer.Deserialize<StorageData>(loadedText) ?? throw new IOException("창고 저장 정보가 비어 있습니다.");
-        if (data.Version != 1 || data.Categories is null || data.Registrations is null || data.Exclusions is null ||
+        if (data.Version != 1 || data.Categories is null || data.Registrations is null || data.Exclusions is null || data.AddedUtc is null ||
             data.Categories.Any(x => x is null || string.IsNullOrWhiteSpace(x.Id) || string.IsNullOrWhiteSpace(x.Name)) ||
             data.Categories.Select(x => x.Id).Distinct().Count() != data.Categories.Count ||
             data.Registrations.Any(x => x is null || x.Members is null || x.Categories is null || x.CategoryExclusions is null || x.Members.Any(m => m is null)))
@@ -57,6 +58,8 @@ public sealed class StorageRepository(string path, Action? beforeReplace = null)
             }
         }
         foreach (string excluded in data.Exclusions) StorageScanner.Normalize(excluded);
+        foreach (string added in data.AddedUtc.Keys) StorageScanner.Normalize(added);
+        data.AddedUtc = new(data.AddedUtc, StringComparer.OrdinalIgnoreCase);
         return data;
     }
     public void Save(StorageData data)
@@ -109,6 +112,7 @@ public sealed partial class StorageSession
     public StorageSession(StorageRepository? repository = null) => this.repository = repository;
     public IReadOnlyList<StorageCategory> Categories => data.Categories.ToArray();
     public IReadOnlyList<StorageItem> Items => Query();
+    public DateTime? AddedAt(string path) => data.AddedUtc.TryGetValue(path, out var time) ? time : null;
     public string CategoryNames(string path)
     {
         var ids = data.Registrations.SelectMany(r => r.Members.Where(i => Same(i.Path, path) && Included(r, i)).SelectMany(i => Classes(r, i))).Distinct();
@@ -137,6 +141,7 @@ public sealed partial class StorageSession
     private static bool Matches(StorageItem item, string format)
     {
         if (format == "구조") return true;
+        if (format == "폴더") return item.IsDirectory;
         if (item.IsDirectory) return false;
         string ext = Path.GetExtension(item.Path).ToLowerInvariant();
         string kind = ext == ".pdf" ? "PDF" : ext is ".doc" or ".docx" ? "Word" :
@@ -152,6 +157,14 @@ public sealed partial class StorageSession
             if (LoadError is not null) throw new IOException(LoadError);
             var next = JsonSerializer.Deserialize<StorageData>(JsonSerializer.Serialize(data))!;
             await change(next);
+            // Optional metadata: old version-1 files load with unknown dates, never invented import times.
+            next.AddedUtc = new(next.AddedUtc, StringComparer.OrdinalIgnoreCase);
+            var before = data.Registrations.SelectMany(r => r.Members.Where(i => Included(r, i))).Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var active = next.Registrations.SelectMany(r => r.Members.Where(i => !next.Exclusions.Any(e => Within(i.Path, e) && !(!Same(r.Root,e) && Within(r.Root,e)))))
+                .Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            DateTime importedUtc = DateTime.UtcNow;
+            foreach (string path in active.Where(p => !before.Contains(p))) next.AddedUtc[path] = importedUtc;
+            foreach (string path in next.AddedUtc.Keys.Where(p => !active.Contains(p)).ToArray()) next.AddedUtc.Remove(path);
             token.ThrowIfCancellationRequested();
             if (repository is not null) await Task.Run(() => repository.Save(next));
             data = next;

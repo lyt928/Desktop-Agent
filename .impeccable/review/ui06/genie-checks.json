@@ -1,0 +1,143 @@
+[
+  {
+    "case": "opening",
+    "layers": 1,
+    "proxyIds": 0,
+    "stripBottom": "matrix3d(0.0503292, 0, 0, 0, 0, 0.690097, 0, 0, 0, 0, 1, 0, 717.261, 722.577, 0, 1)",
+    "stripTop": "matrix3d(0.316109, 0, 0, 0, 3.4446, 2.30626, 0, 0.0046395, 0, 0, 1, 0, 584.252, 333.954, 0, 1)",
+    "strips": 28,
+    "visibility": "hidden"
+  },
+  {
+    "case": "opening-settled",
+    "focus": "할 일 창 닫기",
+    "layers": 0,
+    "overflow": false,
+    "visibility": "visible"
+  },
+  {
+    "bottom": "matrix3d(0.534989, 0, 0, 0, 2.19271, 3.1295, 0, 0.0029466, 0, 0, 1, 0, 475.5, 689.21, 0, 1)",
+    "case": "closing",
+    "layers": 1,
+    "strips": 28,
+    "top": "matrix3d(1, 0, 0, 0, 0, 1.03504, 0, 0, 0, 0, 1, 0, 242, 106.335, 0, 1)"
+  },
+  {
+    "case": "closing-settled",
+    "focus": "할 일 창 열기",
+    "hidden": true,
+    "layers": 0,
+    "visibility": "visible"
+  },
+  {
+    "case": "mobile-switch",
+    "layers": 0,
+    "overflow": false,
+    "settingsDisplay": "flex",
+    "todoDisplay": "none",
+    "visibility": "visible"
+  },
+  {
+    "case": "reduced-keyboard",
+    "focus": "할 일 창 닫기",
+    "layers": 0,
+    "visibility": "visible"
+  },
+  {
+    "case": "final-slow-opening",
+    "layers": 0,
+    "overflow": false,
+    "proxyIds": 0,
+    "rootOpacity": "1",
+    "rootVisibility": "visible",
+    "strips": 0
+  },
+  {
+    "case": "final-slow-live",
+    "first": "matrix3d(0.0968008, 0, 0, 0, 5.11249, 4.15238, 0, 0.006864, 0, 0, 1, 0, 696.143, 555.206, 0, 1)",
+    "last": "matrix3d(0.0586709, 0, 0, 0, 0, 0.298637, 0, 0, 0, 0, 1, 0, 715.315, 723.381, 0, 1)",
+    "layers": 1,
+    "sourceOpacity": "0"
+  },
+  {
+    "case": "final-slow-closing",
+    "first": "matrix3d(1, 0, 0, 0, 0, 1.00934, 0, 0, 0, 0, 1, 0, 242, 105.6, 0, 1)",
+    "last": "matrix3d(0.885887, 0, 0, 0, 0.900018, 1.84922, 0, 0.0012083, 0, 0, 1, 0, 299.378, 674.001, 0, 1)",
+    "layers": 1,
+    "proxyIds": 0
+  },
+  {
+    "case": "reverse-and-repeat",
+    "focus": "할 일 창 닫기",
+    "hidden": false,
+    "layers": 0,
+    "opacity": "1",
+    "pointer": "auto"
+  },
+  {
+    "case": "dual-open",
+    "layers": 2,
+    "proxyIds": 0,
+    "strips": 56
+  },
+  {
+    "case": "before-reduce-during-open",
+    "layers": 2,
+    "slow": true
+  },
+  {
+    "case": "reduce-during-open",
+    "layers": 0,
+    "opacity": "1",
+    "reduced": true,
+    "settingsOpacity": "1"
+  },
+  {
+    "case": "input-after-genie",
+    "visible": true
+  },
+  {
+    "case": "before-resize",
+    "layers": 2
+  },
+  {
+    "case": "resize-cleanup",
+    "layers": 0,
+    "opacity": "1",
+    "overflow": false
+  },
+  {
+    "case": "final-mobile-switch",
+    "layers": 0,
+    "opacity": "1",
+    "overflow": false,
+    "pointer": "auto",
+    "settingsDisplay": "flex",
+    "todoDisplay": "none"
+  },
+  {
+    "case": "both-hidden",
+    "hidden": 2,
+    "layers": 0
+  },
+  {
+    "case": "replay-after-both-hidden",
+    "duplicateIds": 0,
+    "layers": 0,
+    "overflow": false,
+    "windows": [
+      {
+        "hidden": false,
+        "id": "todo-window",
+        "opacity": "1",
+        "pointer": "auto"
+      },
+      {
+        "hidden": false,
+        "id": "settings-window",
+        "opacity": "1",
+        "pointer": "auto"
+      }
+    ]
+  }
+]

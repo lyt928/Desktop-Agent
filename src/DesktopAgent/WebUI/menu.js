@@ -12,13 +12,14 @@ function paint(){document.documentElement.style.setProperty('--accent',palettes[
 function reduced(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
 function internal(type,generation){window.chrome.webview.postMessage({type,generation});}
 // Retarget from the current presentation values. Interrupted transitions never reset to their first frame.
-function motion(el,target,duration=260,from=null,delay=0){
+function motion(el,target,duration=260,from=null,delay=0,waypoints=null){
     const old=running.get(el),current=getComputedStyle(el);
     const start=old?{opacity:current.opacity,transform:current.transform}:from||{opacity:current.opacity,transform:current.transform};
     if(old){old.animation.cancel();running.delete(el);}
     if(reduced()){Object.assign(el.style,target);el.style.willChange='';return Promise.resolve();}
     el.style.willChange='transform,opacity';
-    const animation=el.animate([start,target],{duration,delay,easing:'cubic-bezier(.16,1.04,.3,1)',fill:'both'});
+    const frames=waypoints?[{...start,offset:0,easing:'cubic-bezier(.22,.65,.3,1)'},...waypoints,{...target,offset:1}]:[start,target];
+    const animation=el.animate(frames,{duration,delay,easing:waypoints?'linear':'cubic-bezier(.16,1.04,.3,1)',fill:'both'});
     const record={animation,target};running.set(el,record);
     return animation.finished.catch(()=>{}).then(()=>{
         if(running.get(el)!==record)return;
@@ -36,9 +37,27 @@ function localCenter(el){
 function folded(el){const c=localCenter(el);return `translate(${(origin.x-c.x)*.6}px,${(origin.y-c.y)*.6}px) scale(.28)`;}
 function revealRoot(fresh=false){
     const buttons=[...$('groups').children];
-    motion($('ring'),{opacity:'1',transform:'none'},300,fresh?{opacity:'0',transform:folded($('ring'))}:null);
-    buttons.forEach((b,i)=>motion(b,{opacity:'1',transform:'none'},280,fresh?{opacity:'0',transform:folded(b)}:null,fresh?i*9:0));
-    motion(document.querySelector('footer'),{opacity:'1',transform:'none'},180,fresh?{opacity:'0',transform:'translateY(5px)'}:null);
+    if(!fresh){
+        motion($('ring'),{opacity:'1',transform:'none'},340);
+        buttons.forEach(b=>motion(b,{opacity:'1',transform:'none'},340));
+        motion(document.querySelector('footer'),{opacity:'1',transform:'none'},180);
+        return;
+    }
+    const linear=document.body.dataset.mode==='linear',center=localCenter($('root'));
+    const side={x:Math.sign(origin.x-center.x)*22,y:Math.sign(origin.y-center.y)*8};
+    const settle=transform=>[{opacity:'1',transform,offset:.72,easing:'cubic-bezier(.3,0,.2,1)'}];
+    // The circular opening keeps its transparent center large enough for the real character.
+    motion($('ring'),{opacity:'1',transform:'none'},620,
+        {opacity:'0',transform:linear?'scaleY(.72)':'scale(.86)'},0,settle(linear?'scaleY(1.02)':'scale(1.018)'));
+    buttons.forEach((b,i)=>{
+        const c=localCenter(b),angle=Math.atan2(origin.y-c.y,origin.x-c.x);
+        const x=linear?side.x:Math.cos(angle)*34,y=linear?side.y:Math.sin(angle)*34;
+        const order=linear&&origin.y>center.y?buttons.length-1-i:i;
+        motion(b,{opacity:'1',transform:'none'},560,
+            {opacity:'0',transform:`translate(${x}px,${y}px) scale(${linear ? .94 : .76})`},order*28,
+            settle(`translate(${-x*.14}px,${-y*.14}px) scale(1.025)`));
+    });
+    motion(document.querySelector('footer'),{opacity:'1',transform:'none'},350,{opacity:'0',transform:'translateY(8px)'},140);
 }
 function render(data){
     model=data;
@@ -107,7 +126,12 @@ function panel(title,entries){
     motion(document.querySelector('footer'),{opacity:'0',transform:'translateY(4px)'},120);
     $('back').focus();
 }
-function showGroup(id){const group=model?.groups.find(g=>g.id===id);if(group)panel(group.label,group.entries);}
+function showGroup(id){
+    if(!awake||view!=='root')return;
+    const group=model?.groups.find(g=>g.id===id);if(!group)return;
+    if(group.directFeatureId){send('feature',group.directFeatureId);return;}
+    panel(group.label,group.entries);
+}
 function closeMenu(generation){
     const ticket=++epoch;awake=false;view='closed';document.body.dataset.view=view;document.body.inert=true;
     const all=[motion($('ring'),{opacity:'0',transform:folded($('ring'))},170),

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -76,8 +77,13 @@ internal static class StorageFeedbackTests
                     Check(feedback.Latest is { Phase: StoragePhase.Registered, Excluded: 1 } && window.StatusText.Contains("창고에 등록됨") && window.StatusText.Contains("제외 이유:"), mode + ": success reported after durable registration with partial exclusion and reasons");
                     var loaded = new StorageSession(new StorageRepository(db)); await loaded.LoadAsync();
                     Check(loaded.Query(initial.Categories.Single().Id, "전체 파일").Count == 2, mode + ": durable recursive category result restored");
-                    string saved = File.ReadAllText(db); baseline ??= saved;
-                    Check(saved == baseline, mode + ": identical durable bytes across presentation modes");
+                    string saved = File.ReadAllText(db);
+                    var comparable = JsonSerializer.Deserialize<StorageData>(saved)!;
+                    Check(comparable.AddedUtc.Count == loaded.Items.Count && comparable.AddedUtc.Values.All(t => t.Kind == DateTimeKind.Utc), mode + ": each registered item has a durable UTC date");
+                    // Separate imports happen at different times; compare all data except the clock values.
+                    foreach (string path in comparable.AddedUtc.Keys.ToArray()) comparable.AddedUtc[path] = DateTime.UnixEpoch;
+                    string normalized = JsonSerializer.Serialize(comparable); baseline ??= normalized;
+                    Check(normalized == baseline, mode + ": identical durable registration data across presentation modes");
                     if (mode == "observer-error") Check(feedback.ObserverErrors > 0 && session.ObserverErrors == 1, "presentation and legacy save observer exceptions cannot turn commit into failure");
                     if (mode == "on")
                     {

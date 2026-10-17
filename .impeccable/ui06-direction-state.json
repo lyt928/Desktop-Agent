@@ -1,0 +1,21 @@
+{
+  "phase":"prototype-delivered",
+  "seed":"44eec76e",
+  "scope":"direction",
+  "mode":"operate",
+  "candidateCount":7,
+  "rankedCandidates":["문구 인덱스와 서랍","생활 도구의 계기판","현장 관찰 노트","휴대용 게임기의 조작 체계","도시 교통 길찾기","음악 믹서의 채널 스트립","도서관 검색 단말"],
+  "questionKey":"97e336ea",
+  "questionUrl":"http://127.0.0.1:63935/",
+  "payload":".impeccable/ui06-direction-options.json",
+  "buildPath":"code",
+  "status":"prototype-complete-app-integration-pending",
+  "reference":"docs/design/ui06-user-reference.png",
+  "userMotionPreference":"생동감 있어보이는 애니메이션",
+  "referenceDate":"2026-10-15",
+  "confirmedMaterial":"짙은 반투명·은은한 블러",
+  "confirmedMotion":"쫀득한 확대·눌림·탄성 복귀",
+  "artifact":"docs/design/ui06-prototype/index.html",
+  "previewUrl":"http://127.0.0.1:53539/",
+  "review":".impeccable/review/ui06/verdict.md"
+}
