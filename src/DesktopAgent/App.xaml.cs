@@ -42,6 +42,11 @@ public partial class App : Application
     private bool characterHidden = true;
     private System.Action? updateTimerBadge;
     public string? TimerSettingsPath { get; set; }
+    public string NewsDataPath { get; set; } = Features.News.NewsStore.DefaultPath;
+    public System.Func<System.Threading.Tasks.Task<string?>>? NewsKeyReader { get; set; }
+    private Features.News.NewsService? news;
+    private Features.News.NewsWindow? newsWindow;
+    private readonly System.Windows.Threading.DispatcherTimer newsTimer = new() { Interval = System.TimeSpan.FromMinutes(1) };
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -76,6 +81,7 @@ public partial class App : Application
         mainCharacter.NotificationSuppressionChanged += OnNotificationSuppressionChanged;
         mainCharacter.IsVisibleChanged += OnCharacterVisibilityChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.PowerModeChanged += OnNewsPowerModeChanged;
         mainCharacter.MouseRightButtonUp += (_, args) =>
         {
             tray.ShowMenu();
@@ -84,6 +90,21 @@ public partial class App : Application
         mainCharacter.Show();
         _=tray.PrepareMenuAsync();
         localNotifications.Start();
+        news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
+            notify: text => mainCharacter.ShowNotification(text));
+        Common.Navigation.FeatureCatalog.ConfigureNews(() => {
+            if (newsWindow is null) {
+                newsWindow = new Features.News.NewsWindow(news);
+                newsWindow.Closed += (_, _) => newsWindow = null;
+            }
+            newsWindow.Show(); newsWindow.Activate();
+            _ = news.RefreshAsync();
+        });
+        newsTimer.Tick += async (_, _) => { if (news is not null) await news.TickAsync(); };
+        newsTimer.Start();
+
+        _ = news.RefreshAsync();
+
         var store = new Features.Timer.TimerSettingsStore(TimerSettingsPath ?? Features.Timer.TimerSettingsStore.DefaultPath);
         var preferences = await store.LoadAsync();
         if (Dispatcher.HasShutdownStarted) return;
@@ -130,6 +151,7 @@ public partial class App : Application
     {
         chatCleanup.Stop(); chat?.Close(); FeatureCatalog.ConfigureChat(null);
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.PowerModeChanged -= OnNewsPowerModeChanged;
         if (character is not null)
         {
             character.NotificationSuppressionChanged -= OnNotificationSuppressionChanged;
@@ -138,6 +160,8 @@ public partial class App : Application
         recording?.Shutdown();
         FeatureCatalog.ConfigureRecording(null);
         calendar?.Close();
+        newsTimer.Stop(); newsWindow?.Close(); FeatureCatalog.ConfigureNews(null);
+        if (news is not null) await news.DisposeAsync();
         if (timerSession != null && updateTimerBadge != null) {
             timerSession.Engine.Updated -= updateTimerBadge;
             timerSession.Countdown.Updated -= updateTimerBadge;
@@ -213,5 +237,11 @@ public partial class App : Application
         calendar = new CalendarWindow(workItems!, character);
         calendar.Closed += (_, _) => calendar = null;
         calendar.Open();
+    }
+
+    private void OnNewsPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+            Dispatcher.BeginInvoke(new System.Action(async () => { if (news is not null) await news.TickAsync(); }));
     }
 }

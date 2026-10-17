@@ -68,6 +68,8 @@ internal static class Program
         application.ChatRoot = Path.Combine(Path.GetTempPath(),"DesktopAgent-ChatTests-"+Guid.NewGuid());
         application.MenuProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-MenuTests-"+Guid.NewGuid());
         application.StorageWebProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-StorageWebTests-"+Guid.NewGuid());
+        application.NewsDataPath = Path.Combine(Path.GetTempPath(), "DesktopAgent-NewsAppTests-" + Guid.NewGuid(), "news.json");
+        application.NewsKeyReader = () => System.Threading.Tasks.Task.FromResult<string?>(null);
         application.InitializeComponent();
         int result = 1;
         Func<bool>? noteShutdownCheck = null;
@@ -106,6 +108,8 @@ internal static class Program
                     await TodoStoreTests.RunAsync(); await OrganizerTests.RunAsync(); await TodoScheduleTests.RunAsync();
                     noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck(); result = 0; return;
                 }
+                if (args.Length == 1 && args[0] == "--news-only") { await NewsTests.RunAsync(); result = 0; return; }
+                await NewsTests.RunAsync();
                 WeatherApiSettingsTests.Run();
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;

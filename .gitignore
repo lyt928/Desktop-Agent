@@ -4,5 +4,10 @@
 **/obj/
 /.vs/
 **/node_modules/
-# Weather API credentials; weather-api.example.json remains versioned
+# Local API credentials; blank *.example.json files remain versioned
 weather-api.local.json
+news-api.local.json
+.env
+.env.local
+# Local Rumi rigging workspace
+/rumi_rig/
