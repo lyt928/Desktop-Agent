@@ -194,7 +194,7 @@ internal static class OrganizerTests
         var editor = (TextBox)type.GetField("editor", flags)!.GetValue(window)!;
         editor.Text = "바로 쓰는 메모";
         var paper = (Border)type.GetField("paper", flags)!.GetValue(window)!;
-        var bar = (DockPanel)((DockPanel)paper.Child).Children[0];
+        var bar = ((DockPanel)paper.Child).Children.OfType<DockPanel>().Single(x => x.Children.OfType<StackPanel>().Any());
         var colors = bar.Children.OfType<StackPanel>().Single();
         ((Button)colors.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(editor.Text == "바로 쓰는 메모" &&
@@ -214,7 +214,7 @@ internal static class OrganizerTests
         var secondEditor = (TextBox)type.GetField("editor", flags)!.GetValue(second)!;
         secondEditor.Text = "독립 메모";
         Check(editor.Text == "바로 쓰는 메모", "T30 multiple notes edit independently");
-        var secondBar = (DockPanel)((DockPanel)((Border)type.GetField("paper", flags)!.GetValue(second)!).Child).Children[0];
+        var secondBar = ((DockPanel)((Border)type.GetField("paper", flags)!.GetValue(second)!).Child).Children.OfType<DockPanel>().Single(x => x.Children.OfType<StackPanel>().Any());
         secondBar.Children.OfType<Button>().Single(x => Equals(x.ToolTip, "내용 지우기")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(secondEditor.Text.Length == 0 && editor.Text == "바로 쓰는 메모", "T30 clear affects only selected note");
         secondBar.Children.OfType<Button>().Single(x => Equals(x.Content, "×")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

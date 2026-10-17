@@ -221,7 +221,7 @@ internal static class GlassMenuTests
                 if(group.Id=="Tools"){await Settled(menu);Scene(menu,character,Path.Combine(output,"detail-scene.png"));}
                 await menu.EvaluateScriptAsync("back()");await View(menu,"root");await Until(async()=>await menu.EvaluateScriptAsync("document.querySelector('#panel').hidden")=="true");
             }
-            await menu.EvaluateScriptAsync("chrome.webview.postMessage({type:'feature',id:'Translation'});chrome.webview.postMessage({type:'run-process',id:'cmd.exe'});chrome.webview.postMessage({type:'feature',id:42})");
+            await menu.EvaluateScriptAsync("chrome.webview.postMessage({type:'feature',id:'WatchTogether'});chrome.webview.postMessage({type:'run-process',id:'cmd.exe'});chrome.webview.postMessage({type:'feature',id:42})");
             await Until(async()=>await menu.EvaluateScriptAsync("document.querySelector('#error').hidden")=="false");Check(menu.IsMenuOpen,"reject disabled, unknown and malformed commands");
             await menu.EvaluateScriptAsync("document.querySelector('#error').hidden=true");var palette=await menu.EvaluateScriptAsync("document.documentElement.style.getPropertyValue('--accent')");await menu.EvaluateScriptAsync("document.querySelector('#palette').click()");
             Check(await menu.EvaluateScriptAsync("document.documentElement.style.getPropertyValue('--accent')")!=palette,"palette changes");

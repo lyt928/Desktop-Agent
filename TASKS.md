@@ -44,7 +44,7 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 | [T30](docs/task_done/T30.md) | 스티커 메모 | 조정현진 | DONE · 임시 메모 | T05·T22 충족; 명시적 Todo 전환만 저장 |
 | [T23](docs/task_done/T23.md) | 캘린더 기반·일정 저장 | 미배정 · 일정 기반 담당 | DONE | T05; T32 공통 저장소; 메뉴 통합 T22 |
 | [T33](docs/tasks/T33.md) | Todo 기한과 로컬 캘린더 연결 | mandoo | DOING | T17·T23·T32; UTM 화면 검증 남음 |
-| [T24](docs/tasks/T24.md) | 일정 등록 자동화 | 이지헌 | DOING | T32; T23; T13·T14 입력 계약; T11·T12; T18 |
+| [T24](docs/tasks/T24.md) | 일정 등록 자동화 | 이지헌 | DOING | PR #26 로컬 추출·채팅 등록/수정/취소·삭제 통합; 남은 입력 계약과 상위 범위 유지 |
 | [T28](docs/tasks/T28.md) | 같이보기 기능 확장 | 이재완 | TODO | 입력·세션 계약 합의; 외부/모델 처리 시 T11·T12; 기존 T05 보존 |
 | [T15](docs/tasks/T15.md) | 데일리 신문 · GNews | 이재완 | REVIEW | PR #25 구현 통합; 실API 상세 검증은 별도, AI 제외 |
 | [T26](docs/task_done/T26.md) | 포모도로 & 타이머 | 이재완 | DONE | T05·T22 충족; 향후 공통 알림 통합 T18 |

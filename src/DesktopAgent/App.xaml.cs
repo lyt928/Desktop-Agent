@@ -71,6 +71,16 @@ public partial class App : Application
                 recording.Show(); await recording.InitializeAsync();
             } else { recording.Show(); recording.Activate(); }
         });
+        news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
+            notify: text => mainCharacter.ShowNotification(text));
+        Common.Navigation.FeatureCatalog.ConfigureNews(() => {
+            if (newsWindow is null) {
+                newsWindow = new Features.News.NewsWindow(news);
+                newsWindow.Closed += (_, _) => newsWindow = null;
+            }
+            newsWindow.Show(); newsWindow.Activate();
+            _ = news.RefreshAsync();
+        });
         tray = new TrayController(mainCharacter, RequestShutdown);
         var localNotifications = new LocalNotificationService(
             localWorkItems,
@@ -90,16 +100,6 @@ public partial class App : Application
         mainCharacter.Show();
         _=tray.PrepareMenuAsync();
         localNotifications.Start();
-        news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
-            notify: text => mainCharacter.ShowNotification(text));
-        Common.Navigation.FeatureCatalog.ConfigureNews(() => {
-            if (newsWindow is null) {
-                newsWindow = new Features.News.NewsWindow(news);
-                newsWindow.Closed += (_, _) => newsWindow = null;
-            }
-            newsWindow.Show(); newsWindow.Activate();
-            _ = news.RefreshAsync();
-        });
         newsTimer.Tick += async (_, _) => { if (news is not null) await news.TickAsync(); };
         newsTimer.Start();
 
@@ -190,12 +190,29 @@ public partial class App : Application
     private void OpenChat()
     {
         if(chat is null) {
-            chat=new Features.Chat.ChatWindow(()=>Features.Chat.ChatSession.CreateAsync(ChatRoot));
+            chat=new Features.Chat.ChatWindow(
+                ()=>Features.Chat.ChatSession.CreateAsync(ChatRoot),
+                new Features.ScheduleAutomation.LocalRuleExtractor(), WorkItems);
             chat.CanForgetDrafts=()=>scheduleRegistration?.Busy!=true;
             chat.ForgetDrafts=()=> { scheduleReview?.Close(); scheduleRegistration=null; };
-            chat.ReviewRequested=draft=> {
-                if(scheduleRegistration?.Draft.SourceRef!=draft.SourceRef)
-                    scheduleRegistration=new Features.ScheduleAutomation.ScheduleRegistration(draft,WorkItems);
+            chat.ManualCalendarRequested=()=>OpenCalendar(character!);
+            chat.RegisterRequested=async extraction=> {
+                if(extraction.Draft is not { } draft) return (false,"일정 초안을 찾지 못했어요.");
+                if(scheduleRegistration?.Draft.SourceRef!=draft.SourceRef || scheduleRegistration.Cancelled)
+                    scheduleRegistration=new Features.ScheduleAutomation.ScheduleRegistration(extraction,WorkItems);
+                var registration=scheduleRegistration;
+                bool saved=await registration.SaveAsync(
+                    draft.Summary,
+                    draft.Date.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),
+                    draft.StartTime?.ToString("HH:mm",System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                    draft.EndTime?.ToString("HH:mm",System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                    draft.AllDay);
+                return (saved,registration.Notice);
+            };
+            chat.ReviewRequested=extraction=> {
+                if(extraction.Draft is not { } draft) return;
+                if(scheduleRegistration?.Draft.SourceRef!=draft.SourceRef || scheduleRegistration.Cancelled)
+                    scheduleRegistration=new Features.ScheduleAutomation.ScheduleRegistration(extraction,WorkItems);
                 if(scheduleReview is null) {
                     scheduleReview=new Features.ScheduleAutomation.ScheduleReviewWindow(scheduleRegistration) { Owner=chat,WindowStartupLocation=WindowStartupLocation.CenterOwner };
                     scheduleReview.Closed+=(_,_)=>scheduleReview=null;

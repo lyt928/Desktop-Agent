@@ -29,6 +29,21 @@ internal sealed class ChatSession : IDisposable
         try { return await Task.Run(()=>history.Read(DateTimeOffset.UtcNow)); }
         finally { historyGate.Release(); }
     }
+    public async Task<bool> SaveLocalExchangeAsync(string input, string answer)
+    {
+        if (string.IsNullOrWhiteSpace(input) || string.IsNullOrWhiteSpace(answer)) return false;
+        var now=DateTimeOffset.UtcNow;
+        var result=new AiResult(AiRequestIds.Create(now),AiStatus.Answer,answer);
+        await historyGate.WaitAsync();
+        try {
+            await Task.Run(()=>history.Save(new ChatExchange(input,result),DateTimeOffset.UtcNow));
+            Notice="로컬 대화를 저장했습니다.";
+            return true;
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or ArgumentException) {
+            Notice="로컬 대화 저장에 실패했습니다.";
+            return false;
+        } finally { historyGate.Release(); }
+    }
     public async Task<AiResult?> SendAsync(string input, string operation)
     {
         if(Busy) return null;

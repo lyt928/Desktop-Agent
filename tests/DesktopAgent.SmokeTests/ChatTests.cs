@@ -57,8 +57,8 @@ internal static class ChatTests
         var menu=FeatureCatalog.Groups.SelectMany(x=>x.Entries).Single(x=>x.Id=="Chat");
         Check(menu.CanOpen,"chat menu enabled"); menu.Open!(); menu.Open!();
         var windows=Application.Current.Windows.OfType<ChatWindow>().ToArray(); Check(windows.Length==1,"menu reuses single chat window");
-        var window=windows[0]; await window.Ready; window.Input.Text=FixedMockAiProvider.ExactSchedule; await window.SendAsync("schedule.draft");
-        Check(window.CurrentDraft?.Start is not null&&window.Input.Text=="","WPF input to draft");
+        var window=windows[0]; await window.Ready; window.Input.Text="2026-10-14 오후 3시 팀 회의"; await window.ExtractScheduleAsync();
+        Check(window.CurrentDraft?.StartTime==new TimeOnly(15,0)&&window.Input.Text!="","WPF input to local schedule extraction");
         window.UpdateLayout();
         var preview=Environment.GetEnvironmentVariable("DESKTOP_AGENT_CHAT_PREVIEW");
         if(preview is not null) { var bmp=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32); bmp.Render(window); var png=new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bmp)); using var stream=File.Create(preview); png.Save(stream); }
