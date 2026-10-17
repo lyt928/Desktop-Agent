@@ -46,7 +46,7 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 | [T33](docs/tasks/T33.md) | Todo 기한과 로컬 캘린더 연결 | mandoo | DOING | T17·T23·T32; UTM 화면 검증 남음 |
 | [T24](docs/tasks/T24.md) | 일정 등록 자동화 | 이지헌 | DOING | T32; T23; T13·T14 입력 계약; T11·T12; T18 |
 | [T28](docs/tasks/T28.md) | 같이보기 기능 확장 | 이재완 | TODO | 입력·세션 계약 합의; 외부/모델 처리 시 T11·T12; 기존 T05 보존 |
-| [T15](docs/tasks/T15.md) | 데일리 관심사 및 뉴스 | 이재완 | TODO | 출처·수집 범위 합의; 실제 AI 요약: T12; 메뉴 통합: T22 |
+| [T15](docs/tasks/T15.md) | 데일리 신문 · GNews | 이재완 | REVIEW | PR #25 구현 통합; 실API 상세 검증은 별도, AI 제외 |
 | [T26](docs/task_done/T26.md) | 포모도로 & 타이머 | 이재완 | DONE | T05·T22 충족; 향후 공통 알림 통합 T18 |
 | [T20](docs/tasks/T20.md) | 실시간 음성 번역 자막 | 채륜 | TODO | 음성 입력·시간축 계약; 실제 AI 연결: T12; T13 전체 완료는 불필요 |
 | [T25](docs/tasks/T25.md) | 날씨 안내 | 채륜 | DOING | 출처·지역/갱신 범위 합의; 메뉴 통합 T22 |

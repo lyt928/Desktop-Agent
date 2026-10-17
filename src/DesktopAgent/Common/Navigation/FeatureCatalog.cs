@@ -38,6 +38,8 @@ public static class FeatureCatalog
     private static Action? calendarOpen;
     private static Action? recordingOpen;
     private static Action? chatOpen;
+    private static Action? newsOpen;
+    public static void ConfigureNews(Action? open) { newsOpen = open; Groups = BuildGroups(); }
     public static void ConfigureChat(Action? open) { chatOpen = open; Groups = BuildGroups(); }
     public static void ConfigureRecording(Action? open) { recordingOpen = open; Groups = BuildGroups(); }
 
@@ -103,7 +105,7 @@ public static class FeatureCatalog
         new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅 열기 · 모형", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
 
         new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
-            new FeatureEntry("News", "데일리 관심사·뉴스"),
+            new FeatureEntry("News", "데일리 신문", newsOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, newsOpen),
             new FeatureEntry("Weather", "날씨 안내", FeatureAvailability.Available, () => {
                 Application.Current.Dispatcher.Invoke(() => {
                     var mainWindow = Application.Current.MainWindow;
