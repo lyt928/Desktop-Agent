@@ -19,7 +19,7 @@ public sealed partial class StorageWindow
     private readonly TaskCompletionSource webReady = new();
     private bool webClosing, webPrepared;
     private string? popupKind, managedPath, managedCategory, confirmation;
-    private readonly TextBlock webNotice = new() { Text="펫 창고 준비 중…",Foreground=Brushes.White,Margin=new Thickness(24),TextWrapping=TextWrapping.Wrap };
+    private readonly TextBlock webNotice = new() { Text="펫 창고 준비 중…",Foreground=DesktopAgent.Appearance.AppTheme.Brush("ink"),Margin=new Thickness(24),TextWrapping=TextWrapping.Wrap };
     private readonly Border windowDragArea = new() { Name="StorageWindowDragArea",Background=Brushes.Transparent,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(12,10,0,0),Height=58 };
     public Task WebReady => webReady.Task;
     public string? WebError { get; private set; }
@@ -28,6 +28,7 @@ public sealed partial class StorageWindow
 
     private void ConfigureWebSurface()
     {
+        IsVisibleChanged+=(_,_)=> {if(IsVisible)Appearance.GenieMotion.ReserveOrigin(this);};
         storageWeb.DefaultBackgroundColor=System.Drawing.Color.Transparent;
         var surface=new Grid();surface.Children.Add(storageWeb);surface.Children.Add(webNotice);surface.Children.Add(windowDragArea);Content=surface;
         WindowChrome.SetIsHitTestVisibleInChrome(windowDragArea,true);
@@ -61,6 +62,7 @@ public sealed partial class StorageWindow
                 try { await ReceiveStorageAsync(e); }
                 catch(Exception ex) when(ex is not OutOfMemoryException) { Report(StoragePhase.Failed,"요청 실패 · "+ex.Message);Refresh(); }
             };
+            Appearance.WebTheme.Connect(this,core,TrustedStorage);
             core.Navigate("https://storage.local/storage.html");
             await WebReady.WaitAsync(TimeSpan.FromSeconds(15));
         }

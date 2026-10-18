@@ -17,6 +17,7 @@ namespace DesktopAgent;
 public partial class App : Application
 {
     private TrayController? tray;
+    public string? ThemeSettingsPath { get; set; }
     public string? MenuProfilePath { get; set; }
     public string? StorageWebProfilePath { get; set; }
     private Features.Recording.RecordingWindow? recording;
@@ -31,6 +32,7 @@ public partial class App : Application
     public App() : this(new StorageController()) { }
     public App(StorageController storage, LocalProvider? workItems = null)
     {
+        Appearance.AppTheme.Install(this);
         Storage = storage;
         WorkItems = workItems ?? new LocalProvider();
     }
@@ -51,6 +53,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        await Appearance.AppTheme.LoadAsync(ThemeSettingsPath ?? Appearance.AppTheme.DefaultPath);
         // ContextMenuStrip relies on WinForms message filters for Esc and dismissal.
         // WPF owns the dispatcher, so explicitly bridge it before creating the tray.
         WindowsFormsHost.EnableWindowsFormsInterop();
@@ -149,6 +152,7 @@ public partial class App : Application
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        Appearance.GenieMotion.StopAll();
         chatCleanup.Stop(); chat?.Close(); FeatureCatalog.ConfigureChat(null);
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.PowerModeChanged -= OnNewsPowerModeChanged;

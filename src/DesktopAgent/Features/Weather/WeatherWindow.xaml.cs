@@ -3,7 +3,7 @@ using System.Windows;
 
 namespace DesktopAgent
 {
-    public partial class WeatherWindow : Window
+    public partial class WeatherWindow : DesktopAgent.Appearance.ProductWindow
     {
         // 실제 API 데이터를 받아오도록 수정된 생성자
         public WeatherWindow(string cityName, List<WeatherModel> weatherData)

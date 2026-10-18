@@ -100,13 +100,11 @@ internal static class TimerIntegrationTests
         Check(feature.CanOpen && feature.Label == "포모도로 & 타이머", "catalog exposes real timer");
         var work = Forms.Screen.PrimaryScreen!.WorkingArea;
         var anchor = new System.Drawing.Point(work.Left + work.Width / 2, work.Top + work.Height / 2);
-        var radial = new RadialMenuWindow(character, () => { }, () => { }, anchor);
-        radial.Open(); await Task.Delay(50);
-        Click((Button)radial.FindName("Category_Tools")); Click((Button)radial.FindName("Feature_Timer"));
+        var radial = await MenuTests.OpenFeatureAsync("Timer");
         var timerView = Application.Current.Windows.OfType<TimerWindow>().Single(w => w.IsVisible);
         Check((GetWindowLongPtr(new WindowInteropHelper(timerView).Handle, -16).ToInt64() & 0x00C00000) == 0 &&
             !timerView.ShowInTaskbar, "timer panel has no native caption or taskbar entry");
-        Check(!radial.IsVisible && timerView.IsVisible, "radial timer entry opens real window");
+        Check(!radial.IsVisible && timerView.IsVisible, "current menu timer entry opens real window");
         feature.Open!();
         Check(Application.Current.Windows.OfType<TimerWindow>().Count(w => w.IsVisible) == 1, "repeated menu open uses single view");
         Click(timerView.BackButton);
@@ -116,7 +114,7 @@ internal static class TimerIntegrationTests
         Check(await backMenu.EvaluateScriptAsync("document.querySelector('[data-id=Timer]')!==null") == "true", "back returns to glass tools menu");
         await backMenu.EvaluateScriptAsync("document.querySelector('[data-id=Timer]').click()");
         await Task.Delay(150);
-        Check(timerView.IsVisible && !backMenu.IsVisible, "linear entry reopens same timer");
+        Check(timerView.IsVisible && !backMenu.IsVisible, "current menu entry reopens same timer");
         timerView.Close();
         var tray = typeof(App).GetField("tray", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Application.Current)!;
         var trayMenu = (Forms.ContextMenuStrip)tray.GetType().GetField("menu", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;

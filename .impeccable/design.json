@@ -630,6 +630,30 @@
           }
         }
       ]
+    },
+    "nativeApplication": {
+      "approved": "2026-10-18",
+      "status": "implemented-and-verified",
+      "mode": "operate",
+      "paletteSource": "src/DesktopAgent/Assets/Themes.json",
+      "wpfTheme": "src/DesktopAgent/Appearance",
+      "webTheme": "src/DesktopAgent/WebUI/appearance.css",
+      "font": "src/DesktopAgent/Assets/Fonts/PretendardVariable.ttf",
+      "settings": "%LOCALAPPDATA%/DesktopAgent/appearance.json",
+      "exceptions": [
+        "Windows file/folder/save dialogs",
+        "OS tray menu"
+      ],
+      "motion": {
+        "openAnchor": "clicked icon screen position with a temporary captured icon",
+        "closeAnchor": "current visible character position",
+        "openMs": 700,
+        "closeMs": 520,
+        "nearMs": 220,
+        "mesh": "8 columns / 32 rows",
+        "reduceMotion": "no overlay",
+        "backdrop": "hidden during transition; restored on finish/interruption"
+      }
     }
   },
   "components": [

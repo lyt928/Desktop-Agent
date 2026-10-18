@@ -11,7 +11,7 @@ using DesktopAgent.Common.Events;
 
 namespace DesktopAgent.Features.Calendar;
 
-public sealed class CalendarWindow : Window
+public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
 {
     private readonly IWorkItemProvider provider;
     private readonly CharacterWindow character;
@@ -47,15 +47,15 @@ public sealed class CalendarWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.CanResize;
         ShowInTaskbar = true;
-        Background = UiSkin.Surface;
-        Foreground = UiSkin.Foreground;
-        FontFamily = new FontFamily("Malgun Gothic");
+        Background = DesktopAgent.Appearance.ThemeControls.Surface;
+        Foreground = DesktopAgent.Appearance.ThemeControls.Foreground;
+        FontFamily = DesktopAgent.Appearance.AppTheme.Font;
 
         var root = new DockPanel { Margin = new Thickness(18) };
         Content = new Border
         {
-            Background = UiSkin.Surface,
-            BorderBrush = UiSkin.Foreground,
+            Background = DesktopAgent.Appearance.ThemeControls.Surface,
+            BorderBrush = Appearance.AppTheme.Brush("edge"),
             BorderThickness = new Thickness(2),
             Child = root
         };
@@ -144,7 +144,7 @@ public sealed class CalendarWindow : Window
 
     private Button MakeButton(string label, int width, int height, Func<Task> action, bool selected = false)
     {
-        var button = UiSkin.Button(label, width, height, selected);
+        var button = DesktopAgent.Appearance.ThemeControls.Button(label, width, height, selected);
         button.FontFamily = FontFamily;
         button.Margin = new Thickness(0, 0, 6, 6);
         button.Click += async (_, _) => await action();
@@ -277,7 +277,7 @@ public sealed class CalendarWindow : Window
         {
             DateOnly date = rangeStart.AddDays(offset);
             WorkItem[] dayItems = visibleItems.Where(item => OccursOnDate(item, date)).ToArray();
-            var button = UiSkin.Button(string.Empty, 80, 66, date == visibleDate);
+            var button = DesktopAgent.Appearance.ThemeControls.Button(string.Empty, 80, 66, date == visibleDate);
             button.FontFamily = FontFamily;
             button.Width = double.NaN;
             button.Height = 66;
@@ -305,7 +305,7 @@ public sealed class CalendarWindow : Window
                 Text = dayItems.Length == 0 ? " " : $"● {dayItems.Length}",
                 FontSize = 10,
                 FontWeight = FontWeights.Bold,
-                Foreground = UiSkin.Accent,
+                Foreground = DesktopAgent.Appearance.ThemeControls.Accent,
                 TextAlignment = TextAlignment.Center
             });
             button.Content = cell;
@@ -355,8 +355,8 @@ public sealed class CalendarWindow : Window
     {
         var card = new Border
         {
-            Background = UiSkin.Surface,
-            BorderBrush = UiSkin.Foreground,
+            Background = DesktopAgent.Appearance.ThemeControls.Surface,
+            BorderBrush = Appearance.AppTheme.Brush("edge"),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(12),
             Margin = new Thickness(0, 0, 0, 7)
@@ -508,7 +508,7 @@ public sealed class CalendarWindow : Window
     private async Task DeleteEventAsync(WorkItem item)
     {
         if (busy) return;
-        MessageBoxResult answer = MessageBox.Show(this,
+        MessageBoxResult answer = DesktopAgent.Appearance.ProductDialog.Show(this,
             $"‘{item.Title}’ 일정을 완전히 삭제할까요?\n삭제한 일정은 복구할 수 없습니다.",
             "일정 삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
@@ -590,9 +590,9 @@ public sealed class CalendarWindow : Window
 
     private void UpdateModeButtons()
     {
-        UiSkin.SetSelected(dayButton, !weekMode && !monthMode);
-        UiSkin.SetSelected(weekButton, weekMode && !monthMode);
-        UiSkin.SetSelected(monthButton, monthMode);
+        DesktopAgent.Appearance.ThemeControls.SetSelected(dayButton, !weekMode && !monthMode);
+        DesktopAgent.Appearance.ThemeControls.SetSelected(weekButton, weekMode && !monthMode);
+        DesktopAgent.Appearance.ThemeControls.SetSelected(monthButton, monthMode);
     }
 
     private void SetBusyState()

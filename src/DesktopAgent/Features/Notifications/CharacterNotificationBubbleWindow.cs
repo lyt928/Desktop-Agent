@@ -10,13 +10,14 @@ using DesktopAgent.Platform;
 namespace DesktopAgent.Features.Notifications;
 
 /// <summary>A small, non-modal bubble anchored beside the character window.</summary>
-internal sealed class CharacterNotificationBubbleWindow : Window
+internal sealed class CharacterNotificationBubbleWindow : DesktopAgent.Appearance.ProductWindow
 {
     private readonly CharacterWindow character;
     private readonly StackPanel itemsPanel = new() { Margin = new Thickness(14, 6, 14, 12) };
 
     public CharacterNotificationBubbleWindow(CharacterWindow character)
     {
+        Headerless=true;SkipEntrance=true;
         this.character = character ?? throw new ArgumentNullException(nameof(character));
         Owner = character;
         Title = "Desktop Agent · 일정 알림";
@@ -43,11 +44,11 @@ internal sealed class CharacterNotificationBubbleWindow : Window
             MinWidth = 44,
             Padding = new Thickness(8, 3, 8, 3),
             Margin = new Thickness(8, 0, 0, 0),
-            Background = new SolidColorBrush(Color.FromRgb(237, 244, 248)),
-            Foreground = new SolidColorBrush(Color.FromRgb(45, 59, 70)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(188, 205, 216)),
+            Background = DesktopAgent.Appearance.AppTheme.Brush("hover"),
+            Foreground = DesktopAgent.Appearance.AppTheme.Brush("ink"),
+            BorderBrush = DesktopAgent.Appearance.AppTheme.Brush("edge"),
             BorderThickness = new Thickness(1),
-            FontFamily = new FontFamily("Malgun Gothic"),
+            FontFamily = DesktopAgent.Appearance.AppTheme.Font,
             FontSize = 12
         };
         closeButton.Click += (_, _) => Close();
@@ -58,10 +59,10 @@ internal sealed class CharacterNotificationBubbleWindow : Window
         header.Children.Add(new TextBlock
         {
             Text = "일정 알림",
-            FontFamily = new FontFamily("Malgun Gothic"),
+            FontFamily = DesktopAgent.Appearance.AppTheme.Font,
             FontSize = 15,
             FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(Color.FromRgb(41, 55, 67)),
+            Foreground = DesktopAgent.Appearance.AppTheme.Brush("ink"),
             VerticalAlignment = VerticalAlignment.Center
         });
 
@@ -78,9 +79,9 @@ internal sealed class CharacterNotificationBubbleWindow : Window
 
         Content = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(250, 253, 255)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(133, 160, 178)),
-            BorderThickness = new Thickness(1),
+            Background = Brushes.Transparent,
+            BorderBrush = DesktopAgent.Appearance.AppTheme.Brush("edge"),
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(12),
             Child = content
         };
@@ -97,26 +98,26 @@ internal sealed class CharacterNotificationBubbleWindow : Window
                 {
                     Height = 1,
                     Margin = new Thickness(0, 8, 0, 8),
-                    Background = new SolidColorBrush(Color.FromRgb(225, 233, 239))
+                    Background = DesktopAgent.Appearance.AppTheme.Brush("rule")
                 });
 
             var row = new StackPanel();
             row.Children.Add(new TextBlock
             {
                 Text = item.Title,
-                FontFamily = new FontFamily("Malgun Gothic"),
+                FontFamily = DesktopAgent.Appearance.AppTheme.Font,
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(41, 55, 67)),
+                Foreground = DesktopAgent.Appearance.AppTheme.Brush("ink"),
                 TextWrapping = TextWrapping.Wrap
             });
             row.Children.Add(new TextBlock
             {
                 Text = item.Details,
                 Margin = new Thickness(0, 3, 0, 0),
-                FontFamily = new FontFamily("Malgun Gothic"),
+                FontFamily = DesktopAgent.Appearance.AppTheme.Font,
                 FontSize = 12,
-                Foreground = new SolidColorBrush(Color.FromRgb(77, 91, 103)),
+                Foreground = DesktopAgent.Appearance.AppTheme.Brush("muted"),
                 TextWrapping = TextWrapping.Wrap
             });
             itemsPanel.Children.Add(row);

@@ -211,7 +211,7 @@ internal static class NewsTests
                 await menu.PrepareAsync(); Check(menu.Open(group: "Automation"), "existing menu opens alongside news");
                 await Task.Delay(500);
                 Check(await menu.EvaluateScriptAsync("getComputedStyle(document.documentElement).fontFamily") == await window.EvaluateScriptAsync("getComputedStyle(document.documentElement).fontFamily"), "news and existing menu share font stack");
-                Check(await menu.EvaluateScriptAsync("getComputedStyle(document.documentElement).getPropertyValue('--accent')") == await window.EvaluateScriptAsync("getComputedStyle(document.documentElement).getPropertyValue('--accent')"), "news and menu share palette");
+                Check(await menu.EvaluateScriptAsync("getComputedStyle(document.documentElement).getPropertyValue('--ui-accent')") == await window.EvaluateScriptAsync("getComputedStyle(document.documentElement).getPropertyValue('--ui-accent')"), "news and menu share palette");
                 using var capture = File.Create(Path.Combine(root, "existing-menu.png")); await menu.CaptureAsync(capture);
             }
             finally { menu.Close(); }

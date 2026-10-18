@@ -18,122 +18,14 @@ internal static class MenuTests
 {
     public static async Task RunAsync(CharacterWindow character)
     {
-        var work = Forms.Screen.PrimaryScreen!.WorkingArea;
-        var center = new System.Drawing.Point(work.Left + work.Width / 2, work.Top + work.Height / 2);
-        var characterHandle = new WindowInteropHelper(character).Handle;
-
-        foreach (var command in new[] { "Quiet", "HideCharacter", "Linear", "Settings" })
-        {
-            int linearCalls = 0, settingsCalls = 0, closedCalls = 0;
-            var menu = new RadialMenuWindow(character, () => linearCalls++, () => settingsCalls++, center);
-            bool deactivatedDuringClose = false;
-            menu.Closing += (_, _) =>
-            {
-                deactivatedDuringClose = true;
-                typeof(Window).GetMethod("OnDeactivated", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .Invoke(menu, new object[] { EventArgs.Empty });
-            };
-            menu.Closed += (_, _) => closedCalls++;
-            menu.Open();
+        Check(FeatureCatalog.Groups.Count==6,"six current feature categories");
+        foreach(string type in new[]{"watch","watch","focus","focus"}) {
+            var current=await OpenMenuAsync();
+            await current.EvaluateScriptAsync("chrome.webview.postMessage({type:'"+type+"'})");
             await Task.Delay(100);
-            Check(!character.IsVisible && !IsWindowVisible(characterHandle),
-                "radial shows only the menu duck while open");
-            Check(menu.FindName("NormalMode") is null, "radial has no separate default button");
-            Click(menu, command);
-            Check(deactivatedDuringClose && closedCalls == 1 && !menu.IsVisible,
-                command + " closes once despite deactivation");
-            Check(linearCalls == (command == "Linear" ? 1 : 0) &&
-                settingsCalls == (command == "Settings" ? 1 : 0),
-                command + " dispatches only its own callback");
-            Check(character.IsVisible == (command != "HideCharacter"),
-                command + " restores or intentionally hides the original duck");
-            if (character.DoNotDisturb) character.ToggleDoNotDisturb();
-            character.Show();
+            Check(!current.IsMenuOpen,"current character control dismisses menu: "+type);
         }
-
-        var watch = new RadialMenuWindow(character, () => { }, () => { }, center);
-        watch.Open(); await Task.Delay(100); Click(watch, "WatchMode");
-        Check(character.Mode == CompanionMode.WatchTogether && character.IsDotBubbleVisible,
-            "watch enters mode and shows its one-time bubble");
-        await Task.Delay(2200);
-        Check(!character.IsDotBubbleVisible, "watch bubble ends");
-        var watchOff = new RadialMenuWindow(character, () => { }, () => { }, center);
-        watchOff.Open(); await Task.Delay(100); Click(watchOff, "WatchMode");
-        Check(character.Mode == CompanionMode.Normal && character.IsBehaviorTimerRunning,
-            "pressing active watch again returns to default state");
-        var focus = new RadialMenuWindow(character, () => { }, () => { }, center);
-        focus.Open(); await Task.Delay(100); Click(focus, "FocusMode");
-        Check(character.Mode == CompanionMode.Focus && !character.IsBehaviorTimerRunning,
-            "focus stops roaming");
-        var focusOff = new RadialMenuWindow(character, () => { }, () => { }, center);
-        focusOff.Open(); await Task.Delay(100); Click(focusOff, "FocusMode");
-        Check(character.Mode == CompanionMode.Normal && character.IsBehaviorTimerRunning,
-            "pressing active focus again returns to default state");
-
-        foreach (var point in new[] { new System.Drawing.Point(work.Left, work.Top),
-            new System.Drawing.Point(work.Right - 1, work.Top),
-            new System.Drawing.Point(work.Left, work.Bottom - 1),
-            new System.Drawing.Point(work.Right - 1, work.Bottom - 1) })
-        {
-            var menu = new RadialMenuWindow(character, () => throw new Exception("Unexpected fallback"), () => { }, point);
-            menu.Open(); await Task.Delay(100);
-            GetWindowRect(new WindowInteropHelper(menu).Handle, out var rect);
-            Check(rect.Left >= work.Left && rect.Top >= work.Top &&
-                rect.Right <= work.Right && rect.Bottom <= work.Bottom,
-                "radial fits work area at " + point);
-            menu.Close();
-            Check(character.IsVisible && character.IsBehaviorTimerRunning,
-                "dismissal restores original duck and behavior");
-        }
-
-        Check(FeatureCatalog.Groups.Count == 6, "six top-level feature categories");
-        var preview = new RadialMenuWindow(character, () => { }, () => { }, center);
-        preview.Open(); await Task.Delay(100);
-        await CheckFeatures(preview, character);
-        var bitmap = new RenderTargetBitmap(520, 416, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(preview);
-        var pixels = new byte[520 * 416 * 4];
-        bitmap.CopyPixels(pixels, 520 * 4, 0);
-        Check(pixels[3] == 0 && pixels[((350 * 520) + 500) * 4 + 3] == 0 &&
-            pixels[((140 * 520) + 200) * 4 + 3] == 0,
-            "six-category radial keeps outer area and open center transparent");
-        var previewOutput = Environment.GetEnvironmentVariable("DESKTOP_AGENT_MENU_PREVIEW");
-        if (!string.IsNullOrEmpty(previewOutput))
-        {
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var stream = File.Create(previewOutput);
-            encoder.Save(stream);
-        }
-        preview.Close();
-        var escape = new RadialMenuWindow(character, () => { }, () => { }, center);
-        escape.Open(); await Task.Delay(100);
-        Click(escape, "Category_Recording");
-        escape.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(escape), 0, Key.Escape)
-            { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-        Check(!escape.IsVisible && character.IsVisible, "Esc from submenu closes menu and restores duck");
-        var outside = new RadialMenuWindow(character, () => { }, () => { }, center);
-        outside.Open(); await Task.Delay(100);
-        var other = new Window { Width = 100, Height = 100, ShowInTaskbar = false };
-        other.Show(); other.Activate(); await Task.Delay(100);
-        Check(!outside.IsVisible && character.IsVisible, "outside activation closes menu and restores duck");
-        other.Close();
-
-        var vertical = new LinearMenuWindow(character, () => { }, () => { }, center);
-        vertical.Open(); await Task.Delay(100);
-        Check(vertical.FindName("NormalMode") is null, "vertical menu has no separate default button");
-        SavePreview(vertical, "DESKTOP_AGENT_LINEAR_PREVIEW");
-        await CheckFeatures(vertical, character);
-        Click(vertical, "FocusMode");
-        Check(character.Mode == CompanionMode.Focus, "vertical focus is connected");
-        var verticalOff = new LinearMenuWindow(character, () => { }, () => { }, center);
-        verticalOff.Open(); await Task.Delay(100); Click(verticalOff, "FocusMode");
-        Check(character.Mode == CompanionMode.Normal, "vertical focus toggles off");
-        var verticalHide = new LinearMenuWindow(character, () => { }, () => { }, center);
-        verticalHide.Open(); await Task.Delay(100); Click(verticalHide, "HideCharacter");
-        Check(!character.IsVisible, "vertical hide is connected");
-        character.Show();
-
+        Check(character.Mode==CompanionMode.Normal&&character.IsBehaviorTimerRunning,"current character controls toggle back to normal");
         bool exit = false;
         var settings = new SettingsWindow(character, () => exit = true);
         settings.Open(); await Task.Delay(100);
@@ -177,64 +69,46 @@ internal static class MenuTests
         var liveSettings = (SettingsWindow)tray.GetType().GetField("settings", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
         Check(liveSettings.IsVisible && character.IsVisible, "glass opens existing settings and restores character");
         liveSettings.Close();
-        var storageRadial = new RadialMenuWindow(character, () => { }, () => { }, center);
-        storageRadial.Open(); await Task.Delay(50);
-        Click(storageRadial, "Category_Files");
-        var storage = System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<DesktopAgent.Features.FileOrganization.StorageWindow>(Application.Current.Windows));
-        Check(!storageRadial.IsVisible && storage.IsVisible, "radial dispatches storage and closes menu");
-        storage.Hide();
-        var storageLinear = new LinearMenuWindow(character, () => { }, () => { }, center);
-        storageLinear.Open(); await Task.Delay(50);
-        Click(storageLinear, "Category_Files");
-        Check(!storageLinear.IsVisible && storage.IsVisible, "linear reopens same storage window");
-        storage.Hide();
+        var storageMenu=await OpenFeatureAsync("StorageOpen");
+        var storage=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<DesktopAgent.Features.FileOrganization.StorageWindow>(Application.Current.Windows));
+        Check(storage.IsVisible&&!storageMenu.IsVisible,"current menu opens storage");storage.Hide();
         ((Forms.ToolStripMenuItem)trayMenu.Items["Category_Files"]!).PerformClick();
-        Check(storage.IsVisible, "tray dispatches storage");
-        storage.Hide();
-        var chatRadial = new RadialMenuWindow(character, () => { }, () => { }, center);
-        chatRadial.Open(); await Task.Delay(50); Click(chatRadial, "Category_Chat");
-        var chat = System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<DesktopAgent.Features.Chat.ChatWindow>(Application.Current.Windows));
-        Check(!chatRadial.IsVisible && chat.IsVisible, "radial single selection opens chat"); chat.Hide();
-        var chatLinear = new LinearMenuWindow(character, () => { }, () => { }, center);
-        chatLinear.Open(); await Task.Delay(50); Click(chatLinear, "Category_Chat");
-        Check(!chatLinear.IsVisible && chat.IsVisible, "linear single selection reopens chat"); chat.Hide();
+        Check(storage.IsVisible,"system tray reuses storage");storage.Hide();
+        await OpenFeatureAsync("Chat");
+        var chat=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<DesktopAgent.Features.Chat.ChatWindow>(Application.Current.Windows));
+        Check(chat.IsVisible,"current menu opens chat");chat.Hide();
         ((Forms.ToolStripMenuItem)trayMenu.Items["Category_Chat"]!).PerformClick();
-        Check(chat.IsVisible, "native recovery single selection opens chat"); chat.Hide();
+        Check(chat.IsVisible,"system recovery menu reuses chat");chat.Hide();
     }
-
-    private static async Task CheckFeatures(Window window, CharacterWindow character)
+    private static void Click(Window window,string name)=>((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    internal static async Task<GlassMenuWindow> OpenMenuAsync()
     {
-        var mode = character.Mode;
-        foreach (var group in FeatureCatalog.Groups)
-        {
-            if (group.DirectEntry is not null) continue;
-            Click(window, "Category_" + group.Id);
-            await Task.Delay(30);
-            foreach (var feature in group.Entries)
-            {
-                var button = (Button)window.FindName("Feature_" + feature.Id);
-                Check(button.IsVisible && button.IsEnabled == feature.CanOpen, "feature availability: " + feature.Id);
-                if (feature.CanOpen) continue;
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Check(window.IsVisible && character.Mode == mode, "planned entry does not dispatch or change mode");
-            }
-            if (window is RadialMenuWindow && group.Id == "Recording")
-                SavePreview(window, "DESKTOP_AGENT_SUBMENU_PREVIEW");
-            Click(window, "MenuBack");
-            Check(((Button)window.FindName("Category_" + group.Id)).IsVisible, "back returns to categories");
+        var tray=typeof(App).GetField("tray",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(Application.Current)!;
+        tray.GetType().GetMethod("ShowMenu")!.Invoke(tray,null);
+        var menu=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<GlassMenuWindow>(Application.Current.Windows));
+        await GlassMenuTests.WaitReady(menu);
+        if(!menu.IsMenuOpen)menu.Open();
+        await Task.Delay(120);
+        return menu;
+    }
+    internal static async Task<GlassMenuWindow> OpenFeatureAsync(string id)
+    {
+        var menu=await OpenMenuAsync();
+        var group=System.Linq.Enumerable.Single(FeatureCatalog.Groups,g=>System.Linq.Enumerable.Any(g.Entries,e=>e.Id==id));
+        await ClickWebAsync(menu,".group[data-group='"+group.Id+"']");
+        if(group.DirectEntry is null)await ClickWebAsync(menu,"[data-id='"+id+"']");
+        for(int i=0;i<100&&menu.IsMenuOpen;i++)await Task.Delay(20);
+        Check(!menu.IsMenuOpen,"current menu dispatches "+id);
+        return menu;
+    }
+    private static async Task ClickWebAsync(GlassMenuWindow menu,string selector)
+    {
+        string query=System.Text.Json.JsonSerializer.Serialize(selector);
+        for(int i=0;i<100;i++) {
+            if(await menu.EvaluateScriptAsync("(()=>{const b=document.querySelector("+query+");if(!b||b.disabled||!b.getClientRects().length)return false;b.click();return true})()") == "true") {await Task.Delay(80);return;}
+            await Task.Delay(20);
         }
-        Click(window, "CharacterMenu");
-        Check(!((Button)window.FindName("Feature_CharacterInteraction")).IsEnabled,
-            "character extension is pending while existing modes remain available");
-        Click(window, "MenuBack");
-        await Task.Delay(30);
-    }
-
-    private static void Click(Window window, string name)
-    {
-        if (name is "WatchMode" or "FocusMode")
-            ((Button)window.FindName("CharacterMenu")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        throw new InvalidOperationException("Current menu control unavailable: "+selector);
     }
     private static void SavePreview(Window window, string variable)
     {

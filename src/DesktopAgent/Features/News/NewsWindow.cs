@@ -11,7 +11,7 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace DesktopAgent.Features.News;
 
-public sealed class NewsWindow : Window
+public sealed class NewsWindow : DesktopAgent.Appearance.ProductWindow
 {
     private readonly NewsService service;
     private readonly WebView2CompositionControl web = new();
@@ -29,8 +29,8 @@ public sealed class NewsWindow : Window
         Title = "데일리 신문"; Width = Math.Min(760, SystemParameters.WorkArea.Width); Height = Math.Min(680, SystemParameters.WorkArea.Height);
         MinWidth = Math.Min(380, Width); MinHeight = Math.Min(420, Height);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = new SolidColorBrush(Color.FromRgb(28, 34, 53));
-        web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 28, 34, 53);
+        Background = Brushes.Transparent;
+        web.DefaultBackgroundColor = System.Drawing.Color.Transparent;
         Content = web;
         Loaded += async (_, _) => await InitializeAsync();
         service.Changed += Publish;
@@ -56,6 +56,7 @@ public sealed class NewsWindow : Window
             core.ProcessFailed += (_, _) => Fail();
             core.SetVirtualHostNameToFolderMapping("menu.local", Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
             core.WebMessageReceived += async (_, e) => { if (!closed && Trusted(e.Source)) await ReceiveAsync(e.WebMessageAsJson); };
+            Appearance.WebTheme.Connect(this,core,Trusted);
             core.Navigate("https://menu.local/news.html");
             await Ready.WaitAsync(TimeSpan.FromSeconds(20));
         }
@@ -65,7 +66,7 @@ public sealed class NewsWindow : Window
     {
         if (closed) return;
         Content = new System.Windows.Controls.TextBlock { Text = "뉴스 화면을 열지 못했습니다. 창을 닫고 다시 열어 주세요.",
-            Foreground = Brushes.White, Margin = new Thickness(24), TextWrapping = TextWrapping.Wrap };
+            Foreground = DesktopAgent.Appearance.AppTheme.Brush("ink"), Margin = new Thickness(24), TextWrapping = TextWrapping.Wrap };
         ready.TrySetException(new InvalidOperationException("뉴스 화면 초기화 실패"));
     }
     private async Task ReceiveAsync(string json)

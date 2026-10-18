@@ -152,7 +152,7 @@ internal static class StorageRefreshTests
             File.Delete(fresh);
             ((Button)window.FindName("RefreshSources")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Until(() => !window.IsBusy);
             window.SelectItem(fresh);
-            Check(window.VisibleItems.Single(i => i.Path == fresh).Reason.Length > 0 && ((Button)window.FindName("RelinkSource")).IsEnabled && !((Button)window.FindName("OpenOriginal")).IsEnabled, "real WPF missing item shows reason and offers explicit new-location action");
+            Check(window.VisibleItems.Single(i => i.Path == fresh).Reason.Length > 0 && ((Button)window.FindName("RelinkSource")).IsEnabled && !((Button)window.FindName("OpenOriginal")).IsEnabled, "storage state for missing item shows reason and offers explicit new-location action");
             Capture(window, "missing");
             string chosen = Path.Combine(source, "사용자선택.txt"); File.WriteAllText(chosen, "explicitly chosen");
             byte[] prior = File.ReadAllBytes(db);

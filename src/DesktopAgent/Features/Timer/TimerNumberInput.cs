@@ -25,8 +25,8 @@ public sealed class TimerNumberInput : StackPanel
             Text = "00", Width = vertical ? 112 : 58, Height = 38,
             FontSize = 20, TextAlignment = TextAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
-            Foreground = UiSkin.Foreground, Background = UiSkin.Surface,
-            BorderBrush = Brushes.LightSlateGray, BorderThickness = new Thickness(1),
+            Foreground = DesktopAgent.Appearance.ThemeControls.Foreground, Background = DesktopAgent.Appearance.ThemeControls.Surface,
+            BorderBrush = DesktopAgent.Appearance.AppTheme.Brush("control-edge"), BorderThickness = new Thickness(1),
             MaxLength = 2, Margin = new Thickness(3)
         };
         System.Windows.Automation.AutomationProperties.SetName(Editor, unit);
@@ -47,8 +47,8 @@ public sealed class TimerNumberInput : StackPanel
         Editor.LostKeyboardFocus += (_, _) => Commit();
         Button Step(string label, int delta) {
             var button = new Button { Content = label, Width = vertical ? 52 : 30, Height = 34,
-                FontSize = 21, Margin = new Thickness(2), Foreground = UiSkin.Foreground,
-                Background = UiSkin.Surface };
+                FontSize = 21, Margin = new Thickness(2), Foreground = DesktopAgent.Appearance.ThemeControls.Foreground,
+                Background = DesktopAgent.Appearance.ThemeControls.Surface };
             System.Windows.Automation.AutomationProperties.SetName(button, unit + (delta > 0 ? " 증가" : " 감소"));
             button.Click += (_, _) => { Commit(); SetValue(Value + delta); };
             return button;

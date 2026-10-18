@@ -14,6 +14,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if(args.Length==3&&args[0]=="--theme-check")return AppearanceTests.RestartCheck(args[1],args[2]);
         if (args.Length == 2 && args[0].StartsWith("--todo-")) return TodoStoreTests.ProcessCommand(args[0], args[1]);
         if (args.Length == 3 && args[0] == "--recording-management-crash")
             return RecordingManagementTests.Crash(args[1], args[2]);
@@ -23,7 +24,7 @@ internal static class Program
             return AiServiceTests.CrashAfterReservation(args[1], args[2]);
         if (args.Length == 1 && args[0] == "--ai-only")
         {
-            try { AiServiceTests.RunAsync().GetAwaiter().GetResult(); return 0; }
+            try { AiServiceTests.RunAsync().GetAwaiter().GetResult(); AiRelayTests.RunAsync().GetAwaiter().GetResult(); return 0; }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         }
         if (args.Length == 1 && args[0] == "--storage-only")
@@ -65,11 +66,14 @@ internal static class Program
             new DesktopAgent.Common.Events.LocalProvider(isolatedDatabase))
         { RecordingRoot = Path.Combine(Path.GetTempPath(), "DesktopAgent-RecordingAppTests-" + Guid.NewGuid().ToString("N")), TimerSettingsPath = Path.Combine(Path.GetTempPath(), "DesktopAgent.TimerTests",
             Guid.NewGuid().ToString("N"), "app-settings.json") };
+        application.ThemeSettingsPath = Path.Combine(Path.GetTempPath(),"DesktopAgent-ThemeTests-"+Guid.NewGuid(),"appearance.json");
+        DesktopAgent.Features.PersonalOrganizerWindow.CreateStore=()=>new DesktopAgent.Features.Todos.TodoStore(application.WorkItems,Path.ChangeExtension(isolatedDatabase,"legacy-todos.json"));
         application.ChatRoot = Path.Combine(Path.GetTempPath(),"DesktopAgent-ChatTests-"+Guid.NewGuid());
         application.MenuProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-MenuTests-"+Guid.NewGuid());
         application.StorageWebProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-StorageWebTests-"+Guid.NewGuid());
         application.NewsDataPath = Path.Combine(Path.GetTempPath(), "DesktopAgent-NewsAppTests-" + Guid.NewGuid(), "news.json");
         application.NewsKeyReader = () => System.Threading.Tasks.Task.FromResult<string?>(null);
+        DesktopAgent.Appearance.AppTheme.MotionOverride = true;
         application.InitializeComponent();
         int result = 1;
         Func<bool>? noteShutdownCheck = null;
@@ -79,6 +83,9 @@ internal static class Program
             timer.Stop();
             try
             {
+                if (args.Length == 1 && args[0] == "--appearance-only") { await AppearanceTests.RunAsync((CharacterWindow)application.MainWindow); result=0; return; }
+                if (args.Length == 1 && args[0] == "--appearance-extra") { await AppearanceTests.ExtraAsync((CharacterWindow)application.MainWindow); result=0; return; }
+                if (args.Length == 1 && args[0] == "--appearance-controls") { await AppearanceTests.ControlsAsync((CharacterWindow)application.MainWindow); result=0; return; }
                 if (args.Length == 1 && args[0] == "--glass-only")
                 {
                     var pet = (CharacterWindow)application.MainWindow;
@@ -94,6 +101,11 @@ internal static class Program
                 if (args.Length == 1 && args[0] == "--warehouse-web-only")
                 {
                     await StorageGlassTests.RunAsync(); result = 0; return;
+                }
+                if(args.Length==1&&args[0].StartsWith("--warehouse-after-theme")) {
+                    var before=new SettingsWindow((CharacterWindow)application.MainWindow,()=>{}) {PreserveSurface=args[0].EndsWith("-plain")};before.Show();await System.Threading.Tasks.Task.Delay(100);
+                    if(args[0].EndsWith("-live"))before.Hide();else before.Close();await System.Threading.Tasks.Task.Delay(100);
+                    await StorageGlassTests.RunAsync();result=0;return;
                 }
                 if (args.Length == 1 && args[0] == "--chat-only")
                 {
@@ -115,6 +127,7 @@ internal static class Program
                 await window.AssetLoad;
                 await LocalProviderTests.RunAsync();
                 await AiServiceTests.RunAsync();
+                await AiRelayTests.RunAsync();
                 await CharacterAssetTests.RunAsync();
                 BehaviorTests.Run();
                 await MotionTests.RunAsync();

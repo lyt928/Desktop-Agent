@@ -150,6 +150,15 @@ internal static class StorageGlassTests
     private static async Task CheckBackdropAsync(StorageWindow window)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10,0,22621)) return;
+        Console.WriteLine($"Backdrop OS effects: {new Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled}; energy saver: {Windows.System.Power.PowerManager.EnergySaverStatus}; client animation: {SystemParameters.ClientAreaAnimation}; high contrast: {SystemParameters.HighContrast}");
+        if(!DesktopAgent.Appearance.AppTheme.GlassAvailable) {
+            var solid=DesktopAgent.Appearance.AppTheme.Brush("solid").Color;
+            Check(await window.EvaluateScriptAsync("getComputedStyle(document.querySelector('.pg-window')).backgroundColor")==JsonSerializer.Serialize($"rgb({solid.R}, {solid.G}, {solid.B})"),"UI06 OS effect restrictions use the selected opaque theme surface");
+            var fallback=(HwndSource?)typeof(StorageWindow).GetField("backdropSource",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window);
+            Check(fallback is null||!IsWindowVisible(fallback.Handle),"UI06 unsupported host backdrop stays hidden");
+            Console.WriteLine("SKIP native blur pixel transition: Windows effects/power policy disables host backdrop; opaque fallback verified.");
+            return;
+        }
         var stripes = new Grid();
         for(int i=0;i<8;i++)
         {
@@ -166,6 +175,7 @@ internal static class StorageGlassTests
             if(visual is null)Console.WriteLine(typeof(StorageWindow).GetField("backdropError",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window));
             Check(visual is not null,"UI05 native window creates host backdrop composition");
             var source=(HwndSource)typeof(StorageWindow).GetField("backdropSource",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window)!;
+            Console.WriteLine($"Backdrop diagnostics: root={(source.RootVisual as Border)?.Background}; target={source.CompositionTarget.BackgroundColor}; active={window.IsActive}; visible={IsWindowVisible(source.Handle)}; transitions={DesktopAgent.Appearance.GenieMotion.ActiveCount}");
             GetWindowRect(source.Handle,out var backingRect);GetWindowRect(new WindowInteropHelper(window).Handle,out var foregroundRect);
             Check(backingRect.Left==foregroundRect.Left&&backingRect.Top==foregroundRect.Top&&backingRect.Right==foregroundRect.Right&&backingRect.Bottom==foregroundRect.Bottom,"UI05 native backdrop follows the dragged window bounds");
             await window.EvaluateScriptAsync("document.querySelector('#storage-directions').style.visibility='hidden'");
@@ -173,16 +183,42 @@ internal static class StorageGlassTests
             var point=window.PointToScreen(new Point(0,0));var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(window);
             using var image=new System.Drawing.Bitmap((int)(window.ActualWidth*dpi.DpiScaleX),(int)(window.ActualHeight*dpi.DpiScaleY));
             using(var graphics=System.Drawing.Graphics.FromImage(image))graphics.CopyFromScreen((int)point.X,(int)point.Y,0,0,image.Size);
+            // A busy full run can reach the HWND before its asynchronous host-backdrop frame commits.
+            // Wait a bounded time for the same pixel condition; keep the original blur thresholds below.
+            for(int frame=0;frame<20;frame++) {
+                var row=Enumerable.Range(20,image.Width-40).Select(x=>image.GetPixel(x,image.Height/2).R).ToArray();
+                if(row.Max()-row.Min()>20&&row.Distinct().Count()>30)break;
+                await Task.Delay(100);
+                using var graphics=System.Drawing.Graphics.FromImage(image);graphics.CopyFromScreen((int)point.X,(int)point.Y,0,0,image.Size);
+            }
             string? prefix=Environment.GetEnvironmentVariable("DESKTOP_AGENT_STORAGE_WEB_PREVIEW");if(prefix is not null)image.Save(prefix+"-native-blur.png");
             var samples=Enumerable.Range(20,image.Width-40).Select(x=>image.GetPixel(x,image.Height/2).R).ToArray();
             Check(image.GetPixel(2,image.Height/2).R>=250,"UI05 native blur leaves the outer margin transparent over white fixture");
             Check(GetAncestor(WindowFromPoint(new NativePoint{X=(int)point.X+2,Y=(int)point.Y+image.Height/2}),2)==new WindowInteropHelper(backdrop).Handle,"UI05 transparent outer margin leaves underlying window available for input");
             Console.WriteLine($"UI05 native blur sample min/max/distinct: {samples.Min()}/{samples.Max()}/{samples.Distinct().Count()}");
             int largestStep=samples.Zip(samples.Skip(1),(a,b)=>Math.Abs(a-b)).Max();
+            if(samples.Max()-samples.Min()<=20) {
+                Console.WriteLine("Backdrop web canvas: "+await window.EvaluateScriptAsync("JSON.stringify({html:getComputedStyle(document.documentElement).backgroundColor,body:getComputedStyle(document.body).backgroundColor,scheme:getComputedStyle(document.documentElement).colorScheme})"));
+                using(var preview=new MemoryStream()) {await window.CaptureAsync(preview);preview.Position=0;var frame=BitmapFrame.Create(preview,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);var rgba=new FormatConvertedBitmap(frame,System.Windows.Media.PixelFormats.Bgra32,null,0);var pixel=new byte[4];rgba.CopyPixels(new Int32Rect(rgba.PixelWidth/2,rgba.PixelHeight/2,1,1),pixel,4,0);Console.WriteLine("Hidden browser center BGRA: "+string.Join(',',pixel));}
+                var browser=(FrameworkElement)typeof(StorageWindow).GetField("storageWeb",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window)!;
+                browser.Visibility=Visibility.Hidden;await Task.Delay(250);using(var graphics=System.Drawing.Graphics.FromImage(image))graphics.CopyFromScreen((int)point.X,(int)point.Y,0,0,image.Size);
+                var hidden=Enumerable.Range(20,image.Width-40).Select(x=>image.GetPixel(x,image.Height/2).R).ToArray();Console.WriteLine($"WPF browser hidden min/max/distinct: {hidden.Min()}/{hidden.Max()}/{hidden.Distinct().Count()}");browser.Visibility=Visibility.Visible;
+            }
             Check(samples.Max()-samples.Min()>20&&samples.Distinct().Count()>30&&largestStep<15,"UI05 actual host backdrop softens sharp fixture stripes into gradual blurred transitions");
+            var blurredCenter=image.GetPixel(image.Width/2,image.Height/2);
             await window.EvaluateScriptAsync("document.querySelector('#storage-directions').style.visibility=''");await Task.Delay(200);
             using(var graphics=System.Drawing.Graphics.FromImage(image))graphics.CopyFromScreen((int)point.X,(int)point.Y,0,0,image.Size);
-            Check(image.GetPixel(image.Width/2,image.Height/2).R<70,"UI05 actual native UI stays visible above the blur surface");
+            // Compare against this theme's real browser pixels; a fixed red-channel limit rejects warmer palettes.
+            using(var preview=new MemoryStream()) {
+                await window.CaptureAsync(preview);preview.Position=0;
+                var frame=BitmapFrame.Create(preview,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+                var rgba=new FormatConvertedBitmap(frame,System.Windows.Media.PixelFormats.Bgra32,null,0);var pixel=new byte[4];
+                rgba.CopyPixels(new Int32Rect(rgba.PixelWidth/2,rgba.PixelHeight/2,1,1),pixel,4,0);
+                double alpha=pixel[3]/255d;var actual=image.GetPixel(image.Width/2,image.Height/2);
+                var expected=new[]{pixel[2]*alpha+blurredCenter.R*(1-alpha),pixel[1]*alpha+blurredCenter.G*(1-alpha),pixel[0]*alpha+blurredCenter.B*(1-alpha)};
+                Console.WriteLine($"UI05 restored card center: {actual}; theme={DesktopAgent.Appearance.AppTheme.Current.Id}; expected RGB={string.Join(',',expected.Select(v=>Math.Round(v)))}");
+                Check(pixel[3]>180&&Math.Abs(actual.R-expected[0])<24&&Math.Abs(actual.G-expected[1])<24&&Math.Abs(actual.B-expected[2])<24&&Math.Abs(actual.R-blurredCenter.R)>20,"UI05 actual native UI stays visible above the blur surface");
+            }
             if(prefix is not null)image.Save(prefix+"-native-card.png");
             window.Hide();await Settled(window);Check(!IsWindowVisible(source.Handle),"UI05 hide also hides native blur surface");
             window.Show();window.Activate();await Settled(window);Check(IsWindowVisible(source.Handle),"UI05 reopening restores native blur behind the UI");

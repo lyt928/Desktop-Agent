@@ -229,7 +229,7 @@ public static class FeatureCatalog
                         catch (Exception ex)
                         {
                             Application.Current.Dispatcher.Invoke(() => {
-                                MessageBox.Show(ex is DesktopAgent.Features.Weather.WeatherConfigurationException ? ex.Message : "기상청 날씨 정보를 불러오는 데 실패했습니다. 네트워크 또는 API 설정을 확인하세요.", "오류");
+                                DesktopAgent.Appearance.ProductDialog.Show(ex is DesktopAgent.Features.Weather.WeatherConfigurationException ? ex.Message : "기상청 날씨 정보를 불러오는 데 실패했습니다. 네트워크 또는 API 설정을 확인하세요.", "오류");
                             });
                         }
                     });

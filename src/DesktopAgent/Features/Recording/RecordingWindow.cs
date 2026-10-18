@@ -9,7 +9,7 @@ using System.Windows.Threading;
 
 namespace DesktopAgent.Features.Recording;
 
-public sealed class RecordingWindow : Window
+public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
 {
     private readonly RecordingStore store;
     private readonly Func<RecordingDevice[]> enumerateDevices;
@@ -59,7 +59,7 @@ public sealed class RecordingWindow : Window
         this.confirmChange = confirmChange ?? ConfirmChange;
         createInput ??= device => new WasapiRecordingInput(device.Id);
         Title = "회의록 · 로컬 녹음"; Width = 500; Height = 650;
-        Background = new SolidColorBrush(Color.FromRgb(237, 244, 250));
+        Background = Brushes.Transparent;
         var panel = new StackPanel { Margin = new Thickness(20) };
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         panel.Children.Add(new TextBlock { Text = "회의록 녹음", FontSize = 22 });
@@ -104,7 +104,7 @@ public sealed class RecordingWindow : Window
         badgePanel.Children.Add(badgeText);
         Add(badgePanel, "녹음 창 열기", () => { Show(); Activate(); return Task.CompletedTask; });
         Add(badgePanel, "중지·저장", async () => { await Session.StopAsync(); await LoadRowsAsync(); });
-        badge = new Window { Title = "녹음 상태", Width = 280, Height = 185, Topmost = true, ShowInTaskbar = true, Content = badgePanel, ResizeMode = ResizeMode.NoResize };
+        badge = new DesktopAgent.Appearance.ProductWindow { Title = "녹음 상태", Width = 280, Height = 185, Topmost = true, ShowInTaskbar = true, Content = badgePanel, ResizeMode = ResizeMode.NoResize };
         badge.Closing += (_, e) => { if (!shuttingDown && Session.Active) { e.Cancel = true; Show(); } else if (!shuttingDown) { e.Cancel = true; badge.Hide(); } };
         Closing += (_, e) => { if (!shuttingDown) { e.Cancel = true; Hide(); StopPlayback(); } };
         ticker.Tick += (_, _) => UpdateState(); ticker.Start();
@@ -195,7 +195,7 @@ public sealed class RecordingWindow : Window
             : change.Kind == "Trash" ? "목록에서 휴지통으로 보냅니다. 원본은 보존되고 복원할 수 있습니다.\n자동 비움은 없으며 디스크 용량은 줄어들지 않습니다."
             : "휴지통의 녹음을 원래 목록으로 복원합니다. 원본과 근거 시간은 유지됩니다.";
         detail = $"녹음: {change.RecordingCreated.ToLocalTime():yyyy-MM-dd HH:mm:ss} · {change.DurationSeconds:F1}초\n\n" + detail;
-        return MessageBox.Show(this, detail, KindLabel(change.Kind) + " 확인", MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.OK;
+        return DesktopAgent.Appearance.ProductDialog.Show(this, detail, KindLabel(change.Kind) + " 확인", MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.OK;
     }
     private async Task ManageAsync(string kind)
     {

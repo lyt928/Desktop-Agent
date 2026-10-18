@@ -223,8 +223,11 @@ internal static class GlassMenuTests
             }
             await menu.EvaluateScriptAsync("chrome.webview.postMessage({type:'feature',id:'WatchTogether'});chrome.webview.postMessage({type:'run-process',id:'cmd.exe'});chrome.webview.postMessage({type:'feature',id:42})");
             await Until(async()=>await menu.EvaluateScriptAsync("document.querySelector('#error').hidden")=="false");Check(menu.IsMenuOpen,"reject disabled, unknown and malformed commands");
-            await menu.EvaluateScriptAsync("document.querySelector('#error').hidden=true");var palette=await menu.EvaluateScriptAsync("document.documentElement.style.getPropertyValue('--accent')");await menu.EvaluateScriptAsync("document.querySelector('#palette').click()");
-            Check(await menu.EvaluateScriptAsync("document.documentElement.style.getPropertyValue('--accent')")!=palette,"palette changes");
+            await menu.EvaluateScriptAsync("document.querySelector('#error').hidden=true");var palette=await menu.EvaluateScriptAsync("document.documentElement.style.getPropertyValue('--ui-accent')");await menu.EvaluateScriptAsync("document.querySelector('#palette').click()");
+            await Until(async()=>await menu.EvaluateScriptAsync("document.documentElement.style.getPropertyValue('--ui-accent')")!=palette);
+            Check(await menu.EvaluateScriptAsync("document.documentElement.style.getPropertyValue('--ui-accent')")!=palette,"palette changes after native save");
+            // A whole-theme change also changes its border ink; compare modes within that chosen theme.
+            material=await menu.EvaluateScriptAsync("JSON.stringify(['backgroundImage','borderColor','fontFamily'].map(k=>getComputedStyle(document.querySelector('.group'))[k]))");
             await menu.EvaluateScriptAsync("document.querySelector('.group').focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
             Check(await menu.EvaluateScriptAsync("document.activeElement.dataset.group")=="\"Schedule\"","arrow navigation");
             await menu.EvaluateScriptAsync("window.savedGroup=document.querySelector('.group')");menu.Dismiss();await View(menu,"closed");menu.Open();await View(menu,"root");await Task.Delay(300);

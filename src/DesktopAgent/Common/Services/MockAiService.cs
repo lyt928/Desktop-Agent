@@ -11,24 +11,33 @@ using Microsoft.Data.Sqlite;
 
 namespace DesktopAgent.Common.Services;
 
-public sealed class MockAiService
+public class AiRequestService
 {
-    private readonly MockUsageLedger ledger;
+    private readonly UsageLedger ledger;
     private readonly MockPolicy policy;
-    private readonly IMockAiProvider provider;
+    private readonly IAiProvider provider;
+    private readonly string mode;
+    private readonly Func<AiRequest, bool>? allowedInput;
     private readonly Func<DateTimeOffset> clock;
     private readonly ConcurrentDictionary<string, Task<AiResult>> inFlight = new();
 
-    public MockAiService(MockUsageLedger ledger, IMockAiProvider provider,
-        MockPolicy? policy = null, Func<DateTimeOffset>? clock = null)
+    protected AiRequestService(UsageLedger ledger, IAiProvider provider,
+        MockPolicy? policy = null, Func<DateTimeOffset>? clock = null,
+        string mode = "mock", Func<AiRequest, bool>? allowedInput = null)
     {
         this.ledger = ledger;
         this.provider = provider;
         this.policy = policy ?? new MockPolicy();
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
+        this.mode = mode;
+        this.allowedInput = allowedInput;
     }
 
     public async Task<AiResult> SendAsync(MockAccess access, AiRequest request, CancellationToken cancellationToken = default)
+        => (await SendCoreAsync(access, request, cancellationToken).ConfigureAwait(false)) with
+            { CostBasis = mode == "mock" ? "simulated" : "provider_usage_estimate" };
+
+    private async Task<AiResult> SendCoreAsync(MockAccess access, AiRequest request, CancellationToken cancellationToken)
     {
         var now = clock();
         string? error = Validate(access, request, now);
@@ -55,7 +64,9 @@ public sealed class MockAiService
                 }
                 var (day, month) = MockUsageLedger.Period(now);
                 // Aggregate the whole ledger: team labels must not create fresh budget pools.
-                if (reserve > policy.RequestLimit ||
+                if ((policy.TotalRequestLimit.HasValue && entries.Sum(e => e.Attempts) >= policy.TotalRequestLimit.Value) ||
+                    (policy.TotalLimit.HasValue && entries.Sum(e => e.CommittedMicroUsd) + reserve > policy.TotalLimit.Value) ||
+                    reserve > policy.RequestLimit ||
                     entries.Where(e => e.Day == day).Sum(e => e.CommittedMicroUsd) + reserve > policy.DayLimit ||
                     entries.Where(e => e.Month == month).Sum(e => e.CommittedMicroUsd) + reserve > policy.MonthLimit)
                     return new AiResult(request.RequestId, AiStatus.Rejected, ErrorCode: "budget_exceeded");
@@ -63,7 +74,7 @@ public sealed class MockAiService
                 if (old != null) entries.Remove(old);
                 entries.Add(new UsageEntry(request.RequestId, access.TeamId, fingerprint, request.Operation,
                     issued, now, day, month, reserve, null, "pending", (old?.Attempts ?? 0) + 1,
-                    policy.Version, policy.PriceVersion));
+                    policy.Version, policy.PriceVersion) { CostBasis = mode == "mock" ? "simulated" : "provider_usage_estimate" });
                 return null;
             })).ConfigureAwait(false);
         }
@@ -178,8 +189,9 @@ public sealed class MockAiService
     {
         if (!access.Allowed || string.IsNullOrWhiteSpace(access.TeamId) || access.TeamId.Length > 64) return "access_denied";
         if (!policy.Valid) return "policy_unavailable";
-        if (r.ContractVersion != 1 || r.Mode != "mock" || r.ConsentScopeId != "synthetic-text-v1" ||
+        if (r.ContractVersion != 1 || r.Mode != mode || r.ConsentScopeId != "synthetic-text-v1" ||
             r.Operation is not ("chat.answer" or "schedule.draft")) return "scope_denied";
+        if (allowedInput != null && !allowedInput(r)) return "synthetic_fixture_required";
         if (string.IsNullOrEmpty(r.RequestId) || !AiRequestIds.TryGetIssuedAt(r.RequestId, out var issued) ||
             issued > now || issued.AddDays(90) <= now) return "request_expired_or_invalid";
         if (r.InputVersion < 1 || string.IsNullOrWhiteSpace(r.SelectedText) ||
@@ -201,4 +213,10 @@ public sealed class MockAiService
 
     private static bool StorageFailure(Exception ex) => ex is SqliteException or IOException or
         UnauthorizedAccessException or JsonException or InvalidOperationException or OverflowException;
+}
+
+public sealed class MockAiService : AiRequestService
+{
+    public MockAiService(MockUsageLedger ledger, IMockAiProvider provider,
+        MockPolicy? policy = null, Func<DateTimeOffset>? clock = null) : base(ledger, provider, policy, clock) { }
 }

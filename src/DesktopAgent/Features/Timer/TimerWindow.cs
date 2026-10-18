@@ -6,7 +6,7 @@ using System.Windows.Media;
 
 namespace DesktopAgent.Features.Timer;
 
-public sealed class TimerWindow : Window
+public sealed class TimerWindow : DesktopAgent.Appearance.ProductWindow
 {
     private readonly StackPanel pomodoro = new();
     private readonly StackPanel pomodoroSettings = new();
@@ -21,13 +21,13 @@ public sealed class TimerWindow : Window
     private readonly PomodoroSession session;
     private readonly bool ownsSession;
     private readonly TextBlock storageStatus = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 12, 0, 0) };
-    public Button FocusStart { get; } = UiSkin.Button("집중 시작", 520, 50);
-    public Button PauseResume { get; } = UiSkin.Button("일시정지", 250, 44);
-    public Button StopSession { get; } = UiSkin.Button("종료", 250, 44);
-    public Button TimerStart { get; } = UiSkin.Button("타이머 시작", 400, 50);
-    public Button TimerReset { get; } = UiSkin.Button("초기화", 100, 50);
-    public Button TimerPauseResume { get; } = UiSkin.Button("일시정지", 250, 44);
-    public Button TimerStop { get; } = UiSkin.Button("종료", 250, 44);
+    public Button FocusStart { get; } = DesktopAgent.Appearance.ThemeControls.Button("집중 시작", 520, 50);
+    public Button PauseResume { get; } = DesktopAgent.Appearance.ThemeControls.Button("일시정지", 250, 44);
+    public Button StopSession { get; } = DesktopAgent.Appearance.ThemeControls.Button("종료", 250, 44);
+    public Button TimerStart { get; } = DesktopAgent.Appearance.ThemeControls.Button("타이머 시작", 400, 50);
+    public Button TimerReset { get; } = DesktopAgent.Appearance.ThemeControls.Button("초기화", 100, 50);
+    public Button TimerPauseResume { get; } = DesktopAgent.Appearance.ThemeControls.Button("일시정지", 250, 44);
+    public Button TimerStop { get; } = DesktopAgent.Appearance.ThemeControls.Button("종료", 250, 44);
     public Button PomodoroTab { get; private set; } = null!;
     public Button BackButton { get; private set; } = null!;
     private bool general;
@@ -49,6 +49,7 @@ public sealed class TimerWindow : Window
     {
         ownsSession = session is null;
         this.session = session ?? new PomodoroSession();
+        Headerless = true;
         Title = "포모도로 & 타이머";
         Width = 420; Height = 620; MinWidth = 320; MinHeight = 360;
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -56,10 +57,10 @@ public sealed class TimerWindow : Window
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
-        Background = UiSkin.Surface; Foreground = UiSkin.Foreground;
-        FontFamily = new FontFamily("Malgun Gothic");
+        Background = DesktopAgent.Appearance.ThemeControls.Surface; Foreground = DesktopAgent.Appearance.ThemeControls.Foreground;
+        FontFamily = DesktopAgent.Appearance.AppTheme.Font;
         var body = new StackPanel { Width = 534, Margin = new Thickness(20) };
-        Content = new Border { BorderBrush = UiSkin.Foreground, BorderThickness = new Thickness(3),
+        Content = new Border { BorderBrush = Appearance.AppTheme.Brush("edge"), BorderThickness = new Thickness(3),
             Child = new ScrollViewer {
                 Content = new Viewbox { Child = body, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
                     VerticalAlignment = VerticalAlignment.Top },
@@ -68,7 +69,7 @@ public sealed class TimerWindow : Window
         PreviewKeyDown += (_, e) => {
             if (e.Key == Key.Escape) { e.Handled = true; Close(); }
         };
-        var back = UiSkin.Button("‹ 뒤로", 520, 48); back.Width = double.NaN;
+        var back = DesktopAgent.Appearance.ThemeControls.Button("‹ 뒤로", 520, 48); back.Width = double.NaN;
         BackButton = back;
         back.Click += (_, _) => { Close(); this.session.GoBack?.Invoke(); }; body.Children.Add(back);
         var heading = new TextBlock { Text = "포모도로 & 타이머", FontSize = 27,
@@ -79,8 +80,8 @@ public sealed class TimerWindow : Window
         };
         body.Children.Add(heading);
         var tabs = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
-        var pomoTab = UiSkin.Button("포모도로", 260, 48, true);
-        var timerTab = UiSkin.Button("일반 타이머", 260, 48);
+        var pomoTab = DesktopAgent.Appearance.ThemeControls.Button("포모도로", 260, 48, true);
+        var timerTab = DesktopAgent.Appearance.ThemeControls.Button("일반 타이머", 260, 48);
         GeneralTab = timerTab;
         PomodoroTab = pomoTab;
         pomoTab.Width = timerTab.Width = double.NaN;
@@ -91,14 +92,14 @@ public sealed class TimerWindow : Window
             general = timer;
             pomodoro.Visibility = timer ? Visibility.Collapsed : Visibility.Visible;
             countdown.Visibility = timer ? Visibility.Visible : Visibility.Collapsed;
-            UiSkin.SetSelected(pomoTab, !timer); UiSkin.SetSelected(timerTab, timer);
+            DesktopAgent.Appearance.ThemeControls.SetSelected(pomoTab, !timer); DesktopAgent.Appearance.ThemeControls.SetSelected(timerTab, timer);
             Refresh();
         }
         pomoTab.Click += (_, _) => Select(false); timerTab.Click += (_, _) => Select(true);
         phase.FontSize = 23; phase.FontWeight = FontWeights.Bold;
         phase.TextAlignment = TextAlignment.Center; phase.Margin = new Thickness(0, 25, 0, 0);
         clock.FontSize = 60; clock.FontWeight = FontWeights.Bold; clock.TextAlignment = TextAlignment.Center;
-        clock.FontFamily = new FontFamily("Consolas"); clock.Margin = new Thickness(0, 8, 0, 22);
+        clock.FontFamily = DesktopAgent.Appearance.AppTheme.Font; clock.Margin = new Thickness(0, 8, 0, 22);
         body.Children.Add(phase); body.Children.Add(clock); body.Children.Add(progress);
         body.Children.Add(pomodoro); body.Children.Add(countdown);
         pomodoro.Children.Add(pomodoroSettings);
@@ -138,7 +139,7 @@ public sealed class TimerWindow : Window
         fields.Children.Add(Hours); fields.Children.Add(Minutes); fields.Children.Add(Seconds); countdownSettings.Children.Add(fields);
         var quick = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 16) };
         foreach (var item in new[] { ("+1시간", 3600), ("+10분", 600), ("+5분", 300), ("+1분", 60) }) {
-            var button = UiSkin.Button(item.Item1, 120, 44); button.Width = double.NaN;
+            var button = DesktopAgent.Appearance.ThemeControls.Button(item.Item1, 120, 44); button.Width = double.NaN;
             button.Margin = new Thickness(3); button.Click += (_, _) => AddSeconds(item.Item2); quick.Children.Add(button);
         }
         countdownSettings.Children.Add(quick);
@@ -223,7 +224,7 @@ public sealed class TimerWindow : Window
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(label); Grid.SetColumn(input, 1); grid.Children.Add(input);
         return new Border { Child = grid, Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 7),
-            Background = new SolidColorBrush(Color.FromArgb(16, 110, 125, 140)) };
+            Background = DesktopAgent.Appearance.AppTheme.Brush("hover") };
     }
     public void AddSeconds(int amount) {
         if (session.Countdown.IsActive || session.Engine.IsActive) return;

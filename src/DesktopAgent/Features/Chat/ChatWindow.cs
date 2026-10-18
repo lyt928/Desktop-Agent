@@ -16,11 +16,11 @@ using DesktopAgent.Features.ScheduleAutomation;
 
 namespace DesktopAgent.Features.Chat;
 
-internal sealed class ChatWindow : Window
+internal sealed class ChatWindow : DesktopAgent.Appearance.ProductWindow
 {
-    private static readonly Brush ChatBackground = BrushFromHex("#B7CAD7");
-    private static readonly Brush UserBubble = BrushFromHex("#FEE500");
-    private static readonly Brush BotBubble = Brushes.White;
+    private static readonly Brush ChatBackground = Appearance.AppTheme.Brush("hover");
+    private static readonly Brush UserBubble = Appearance.AppTheme.Brush("selected");
+    private static readonly Brush BotBubble = Appearance.AppTheme.Brush("hover");
 
     private ChatSession? session;
     private readonly IEventExtractor eventExtractor;
@@ -41,12 +41,12 @@ internal sealed class ChatWindow : Window
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         Padding = new Thickness(10, 8, 10, 8),
         BorderThickness = new Thickness(0),
-        Background = Brushes.White
+        Background = Appearance.AppTheme.Brush("hover")
     };
 
     private readonly Button send = new() { Content = "전송", MinWidth = 64, MinHeight = 42 };
     private readonly Button clear = new() { Content = "대화 지우기", Padding = new Thickness(10, 5, 10, 5) };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DimGray };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") };
     private readonly StackPanel messages = new();
     private readonly ScrollViewer conversation = new()
     {
@@ -74,7 +74,7 @@ internal sealed class ChatWindow : Window
         Height = 700;
         MinWidth = 420;
         MinHeight = 500;
-        Background = Brushes.White;
+        Background = Appearance.AppTheme.Brush("hover");
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         conversation.Content = messages;
@@ -110,31 +110,31 @@ internal sealed class ChatWindow : Window
 
     private UIElement BuildHeader()
     {
-        var bar = new Grid { Background = Brushes.White, Margin = new Thickness(0), Height = 62 };
+        var bar = new Grid { Background = Appearance.AppTheme.Brush("hover"), Margin = new Thickness(0), Height = 62 };
         bar.ColumnDefinitions.Add(new ColumnDefinition());
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
-        title.Children.Add(new TextBlock { Text = "일정 도우미", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black });
-        title.Children.Add(new TextBlock { Text = "일정 문장을 이 PC에서 처리합니다", FontSize = 11, Foreground = Brushes.Gray, Margin = new Thickness(0, 2, 0, 0) });
+        title.Children.Add(new TextBlock { Text = "일정 도우미", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Appearance.AppTheme.Brush("ink") });
+        title.Children.Add(new TextBlock { Text = "일정 문장을 이 PC에서 처리합니다", FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted"), Margin = new Thickness(0, 2, 0, 0) });
         bar.Children.Add(title);
         Grid.SetColumn(clear, 1);
         clear.Margin = new Thickness(0, 0, 16, 0);
         clear.VerticalAlignment = VerticalAlignment.Center;
         bar.Children.Add(clear);
-        return new Border { BorderBrush = BrushFromHex("#E5E5E5"), BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
+        return new Border { BorderBrush = Appearance.AppTheme.Brush("rule"), BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
     }
 
     private UIElement BuildComposer()
     {
-        var panel = new StackPanel { Background = BrushFromHex("#F5F5F5") };
+        var panel = new StackPanel { Background = Appearance.AppTheme.Brush("hover") };
 
         var row = new Grid { Margin = new Thickness(12, 10, 12, 4) };
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var inputFrame = new Border
         {
-            Background = Brushes.White,
-            BorderBrush = BrushFromHex("#DDDDDD"),
+            Background = Appearance.AppTheme.Brush("hover"),
+            BorderBrush = Appearance.AppTheme.Brush("control-edge"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Child = Input,
@@ -143,7 +143,7 @@ internal sealed class ChatWindow : Window
         row.Children.Add(inputFrame);
         Grid.SetColumn(send, 1);
         send.Background = UserBubble;
-        send.Foreground = Brushes.Black;
+        send.Foreground = Appearance.AppTheme.Brush("ink");
         send.BorderThickness = new Thickness(0);
         send.FontWeight = FontWeights.SemiBold;
         send.Padding = new Thickness(12, 6, 12, 6);
@@ -153,8 +153,8 @@ internal sealed class ChatWindow : Window
         var hint = new TextBlock
         {
             Text = "예: 내일 오후 3시 팀 회의 · Enter 전송, Shift+Enter 줄바꿈",
-            FontSize = 11,
-            Foreground = Brushes.Gray,
+            FontSize = 12,
+            Foreground = Appearance.AppTheme.Brush("muted"),
             Margin = new Thickness(14, 0, 14, 4)
         };
         panel.Children.Add(hint);
@@ -321,7 +321,7 @@ internal sealed class ChatWindow : Window
         foreach (Panel panel in pendingActionPanels)
         {
             panel.Children.Clear();
-            panel.Children.Add(new TextBlock { Text = "새 입력으로 확인을 취소했습니다.", FontSize = 11, Foreground = Brushes.Gray });
+            panel.Children.Add(new TextBlock { Text = "새 입력으로 확인을 취소했습니다.", FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") });
         }
         pendingActionPanels.Clear();
         extraction = null;
@@ -335,7 +335,7 @@ internal sealed class ChatWindow : Window
     }
 
     private void AddUserMessage(string text) => AddBubble(
-        new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Black }, isUser: true);
+        new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Appearance.AppTheme.Brush("ink") }, isUser: true);
 
     private Border AddBotMessage(string text, Action<Panel>? addAction = null)
     {
@@ -344,10 +344,10 @@ internal sealed class ChatWindow : Window
         {
             Text = "일정 도우미",
             FontSize = 10,
-            Foreground = Brushes.Gray,
+            Foreground = Appearance.AppTheme.Brush("muted"),
             Margin = new Thickness(0, 0, 0, 4)
         });
-        body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Black });
+        body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Appearance.AppTheme.Brush("ink") });
         addAction?.Invoke(body);
         return AddBubble(body, isUser: false);
     }
@@ -373,7 +373,7 @@ internal sealed class ChatWindow : Window
         {
             Text = "일정 초안",
             FontSize = 10,
-            Foreground = Brushes.Gray,
+            Foreground = Appearance.AppTheme.Brush("muted"),
             Margin = new Thickness(0, 0, 0, 5)
         });
         card.Children.Add(new TextBlock
@@ -382,23 +382,23 @@ internal sealed class ChatWindow : Window
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.Black
+            Foreground = Appearance.AppTheme.Brush("ink")
         });
         card.Children.Add(new TextBlock
         {
             Text = FormatDraft(draft),
             Margin = new Thickness(0, 4, 0, 0),
-            Foreground = Brushes.Black
+            Foreground = Appearance.AppTheme.Brush("ink")
         });
         if (!string.IsNullOrWhiteSpace(result.Guidance))
-            card.Children.Add(new TextBlock { Text = result.Guidance, TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DarkSlateGray, Margin = new Thickness(0, 6, 0, 0) });
+            card.Children.Add(new TextBlock { Text = result.Guidance, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted"), Margin = new Thickness(0, 6, 0, 0) });
         if (result.UncertainFields.Count > 0)
-            card.Children.Add(new TextBlock { Text = "한 번 더 확인해 주세요: " + string.Join(" · ", result.UncertainFields.Select(FormatField)), TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DarkOrange, Margin = new Thickness(0, 5, 0, 0) });
+            card.Children.Add(new TextBlock { Text = "한 번 더 확인해 주세요: " + string.Join(" · ", result.UncertainFields.Select(FormatField)), TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Appearance.AppTheme.Brush("danger"), Margin = new Thickness(0, 5, 0, 0) });
 
         var actions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         var register = MakeButton("등록하기", UserBubble);
-        var edit = MakeButton("수정", Brushes.White);
-        var cancel = MakeButton("취소", Brushes.White);
+        var edit = MakeButton("수정", Appearance.AppTheme.Brush("hover"));
+        var cancel = MakeButton("취소", Appearance.AppTheme.Brush("hover"));
         register.Margin = edit.Margin = cancel.Margin = new Thickness(0, 0, 6, 0);
         register.Click += async (_, _) => await RegisterDraftAsync(result, actions);
         edit.Click += (_, _) =>
@@ -411,7 +411,7 @@ internal sealed class ChatWindow : Window
             extraction = null;
             ForgetDrafts?.Invoke();
             actions.Children.Clear();
-            actions.Children.Add(new TextBlock { Text = "저장하지 않았어요.", FontSize = 11, Foreground = Brushes.Gray });
+            actions.Children.Add(new TextBlock { Text = "저장하지 않았어요.", FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") });
             pendingActionPanels.Remove(actions);
             status.Text = "일정 초안을 취소했습니다.";
         };
@@ -433,7 +433,7 @@ internal sealed class ChatWindow : Window
         for (int i = 0; i < visibleCount; i++)
         {
             WorkItem item = candidates[i];
-            var choose = MakeButton(FormatCalendarItem(item), Brushes.White);
+            var choose = MakeButton(FormatCalendarItem(item), Appearance.AppTheme.Brush("hover"));
             choose.HorizontalContentAlignment = HorizontalAlignment.Left;
             choose.HorizontalAlignment = HorizontalAlignment.Stretch;
             choose.Margin = new Thickness(0, 0, 0, 5);
@@ -449,8 +449,8 @@ internal sealed class ChatWindow : Window
             {
                 Text = $"일정이 {candidates.Count}개라 처음 {visibleCount}개만 표시했어요. 날짜나 제목을 더 구체적으로 말해 주세요.",
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = 11,
-                Foreground = Brushes.Gray,
+                FontSize = 12,
+                Foreground = Appearance.AppTheme.Brush("muted"),
                 Margin = new Thickness(0, 3, 0, 0)
             });
         AddBotMessage("일정이 여러 개 찾아졌어요. 삭제할 일정을 선택해 주세요.", panel => panel.Children.Add(actions));
@@ -460,8 +460,9 @@ internal sealed class ChatWindow : Window
     private void AddDeleteConfirmationCard(WorkItem item)
     {
         var actions = new WrapPanel { Margin = new Thickness(0, 9, 0, 0) };
-        var delete = MakeButton("영구 삭제", BrushFromHex("#FFD8D8"));
-        var keep = MakeButton("유지", Brushes.White);
+        var delete = MakeButton("영구 삭제", Appearance.AppTheme.Brush("hover"));
+        delete.Foreground=Appearance.AppTheme.Brush("danger");
+        var keep = MakeButton("유지", Appearance.AppTheme.Brush("hover"));
         delete.Margin = keep.Margin = new Thickness(0, 0, 6, 0);
         delete.Click += async (_, _) => await DeleteEventAsync(item, actions);
         keep.Click += async (_, _) =>
@@ -516,7 +517,7 @@ internal sealed class ChatWindow : Window
     private void CompleteActionPanel(Panel actions, string result)
     {
         actions.Children.Clear();
-        actions.Children.Add(new TextBlock { Text = result, FontSize = 11, Foreground = Brushes.Gray });
+        actions.Children.Add(new TextBlock { Text = result, FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") });
         pendingActionPanels.Remove(actions);
     }
 
@@ -532,7 +533,7 @@ internal sealed class ChatWindow : Window
             if (outcome.Success)
             {
                 actions.Children.Clear();
-                actions.Children.Add(new TextBlock { Text = "등록 완료", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brushes.DarkGreen });
+                actions.Children.Add(new TextBlock { Text = "등록 완료", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Appearance.AppTheme.Brush("accent-text") });
                 pendingActionPanels.Remove(actions);
                 extraction = null;
             }
@@ -604,7 +605,7 @@ internal sealed class ChatWindow : Window
             Width = 38,
             Height = 38,
             CornerRadius = new CornerRadius(19),
-            Background = Brushes.White,
+            Background = Appearance.AppTheme.Brush("hover"),
             Child = face,
             VerticalAlignment = VerticalAlignment.Top
         };
@@ -614,8 +615,8 @@ internal sealed class ChatWindow : Window
     {
         Content = text,
         Background = background,
-        Foreground = Brushes.Black,
-        BorderBrush = BrushFromHex("#DDDDDD"),
+        Foreground = Appearance.AppTheme.Brush("ink"),
+        BorderBrush = Appearance.AppTheme.Brush("control-edge"),
         BorderThickness = new Thickness(1),
         Padding = new Thickness(10, 6, 10, 6),
         Cursor = Cursors.Hand

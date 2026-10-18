@@ -112,7 +112,7 @@ internal static class StoragePersistenceTests
             var name = (TextBox)window.FindName("CategoryName"); name.Text = "화면 분류";
             ((Button)window.FindName("CreateCategory")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Wait(window);
-            Check(window.StatusText.Contains("저장 완료") && (await Load(db)).Categories.Any(c => c.Name == "화면 분류"), "real WPF create action shows success only after durable commit");
+            Check(window.StatusText.Contains("저장 완료") && (await Load(db)).Categories.Any(c => c.Name == "화면 분류"), "storage command shows success only after durable commit");
             string uiCategory = s.Categories.Single(c => c.Name == "화면 분류").Id;
             var assignment = (ComboBox)window.FindName("AssignmentCategory");
             assignment.SelectedItem = assignment.Items.Cast<StorageCategory>().Single(c => c.Id == uiCategory);

@@ -67,16 +67,14 @@ internal static class OrganizerTests
             var work=System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
             var center=new System.Drawing.Point(work.Left+work.Width/2,work.Top+work.Height/2);
             foreach(var id in new[]{"Todos","StickyNotes"}) {
-                var radial=new RadialMenuWindow(character,()=>{},()=>{},center); radial.Open(); await Task.Delay(50);
-                Click((Button)radial.FindName("Category_Schedule")); Click((Button)radial.FindName("Feature_"+id));
+                var radial=await MenuTests.OpenFeatureAsync(id);
                 var opened=Application.Current.Windows.Cast<Window>().Single(w=>id=="Todos"?w is PersonalOrganizerWindow:w.GetType()==noteType);
                 if(opened is PersonalOrganizerWindow t) { await t.Ready; await CloseTodo(t); } else opened.Close();
-                Check(!radial.IsVisible&&!opened.IsVisible,"radial dispatches "+id);
-                var linear=new LinearMenuWindow(character,()=>{},()=>{},center); linear.Open(); await Task.Delay(50);
-                Click((Button)linear.FindName("Category_Schedule")); Click((Button)linear.FindName("Feature_"+id));
+                Check(!radial.IsVisible&&!opened.IsVisible,"current menu dispatches "+id);
+                var linear=await MenuTests.OpenFeatureAsync(id);
                 opened=Application.Current.Windows.Cast<Window>().Single(w=>id=="Todos"?w is PersonalOrganizerWindow:w.GetType()==noteType);
                 if(opened is PersonalOrganizerWindow t2) { await t2.Ready; await CloseTodo(t2); } else opened.Close();
-                Check(!linear.IsVisible&&!opened.IsVisible,"linear dispatches "+id);
+                Check(!linear.IsVisible&&!opened.IsVisible,"current menu reopens "+id);
                 var tray=typeof(App).GetField("tray",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(Application.Current)!;
                 var menu=(System.Windows.Forms.ContextMenuStrip)tray.GetType().GetField("menu",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(tray)!;
                 ((System.Windows.Forms.ToolStripMenuItem)menu.Items["Category_Schedule"]!).DropDownItems["Feature_"+id]!.PerformClick();
@@ -198,8 +196,8 @@ internal static class OrganizerTests
         var colors = bar.Children.OfType<StackPanel>().Single();
         ((Button)colors.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(editor.Text == "바로 쓰는 메모" &&
-            paper.Background is SolidColorBrush brush && brush.Color == (Color)ColorConverter.ConvertFromString("#CFF1D2"),
-            "sticky note edits directly and changes color without saving");
+            paper.BorderBrush is SolidColorBrush brush && brush.Color == (Color)ColorConverter.ConvertFromString("#CFF1D2"),
+            "sticky note edits directly and changes its color marker without saving");
         var pin = bar.Children.OfType<Button>().Single(x => Equals(x.ToolTip, "항상 위에 표시"));
         pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(window.Topmost, "T30 pin keeps note above other windows");
