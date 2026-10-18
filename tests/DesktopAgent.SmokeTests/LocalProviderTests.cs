@@ -139,6 +139,7 @@ internal static class LocalProviderTests
             await RunChildProcessAsync("--storage-seed", restartDatabasePath);
             await RunChildProcessAsync("--storage-verify", restartDatabasePath);
             Console.WriteLine("PASS: preserves records after process exit and relaunch");
+            await T32PersistenceTests.RunAsync();
         }
         finally
         {

@@ -35,8 +35,8 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
         connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared
+            // WAL provides concurrent readers; shared-cache table locks conflict with it.
+            Mode = SqliteOpenMode.ReadWriteCreate
         }.ToString();
     }
 
@@ -127,40 +127,31 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
 
         Directory.CreateDirectory(directory);
         using SqliteConnection connection = OpenConnection();
+        // Reject future/invalid versions before changing persistent journal settings.
+        EnsureSupportedSchema(ReadSchemaVersion(connection));
         using (SqliteCommand journal = connection.CreateCommand())
         {
             journal.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;";
             journal.ExecuteNonQuery();
         }
 
-        int version;
-        using (SqliteCommand versionCommand = connection.CreateCommand())
-        {
-            versionCommand.CommandText = "PRAGMA user_version;";
-            version = Convert.ToInt32(versionCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
-        }
-
-        if (version > CurrentSchemaVersion)
-            throw new InvalidOperationException($"Database schema version {version} is newer than supported version {CurrentSchemaVersion}.");
+        // Serialize across provider instances/processes, then re-read the version under the lock.
+        // A concurrent initializer may have finished since the read above.
+        using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
+        int version = ReadSchemaVersion(connection, transaction);
+        EnsureSupportedSchema(version);
 
         if (version == 0)
         {
-            using SqliteTransaction transaction = connection.BeginTransaction();
             using SqliteCommand create = connection.CreateCommand();
             create.Transaction = transaction;
             create.CommandText = SchemaV1;
             create.ExecuteNonQuery();
-            using SqliteCommand setVersion = connection.CreateCommand();
-            setVersion.Transaction = transaction;
-            setVersion.CommandText = "PRAGMA user_version = 1;";
-            setVersion.ExecuteNonQuery();
-            transaction.Commit();
             version = 1;
         }
 
         if (version == 1)
         {
-            using SqliteTransaction transaction = connection.BeginTransaction();
             using SqliteCommand create = connection.CreateCommand();
             create.Transaction = transaction;
             create.CommandText = SchemaV2;
@@ -169,8 +160,22 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
             setVersion.Transaction = transaction;
             setVersion.CommandText = "PRAGMA user_version = 2;";
             setVersion.ExecuteNonQuery();
-            transaction.Commit();
         }
+        transaction.Commit();
+    }
+
+    private static int ReadSchemaVersion(SqliteConnection connection, SqliteTransaction? transaction = null)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA user_version;";
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    private static void EnsureSupportedSchema(int version)
+    {
+        if (version < 0 || version > CurrentSchemaVersion)
+            throw new InvalidOperationException($"Database schema version {version} is not supported (maximum {CurrentSchemaVersion}).");
     }
 
     private IReadOnlyList<WorkItem> ListCore(WorkItemQuery? query, CancellationToken cancellationToken)
@@ -298,11 +303,19 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
     private SqliteConnection OpenConnection()
     {
         var connection = new SqliteConnection(connectionString);
-        connection.Open();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
-        command.ExecuteNonQuery();
-        return connection;
+        try
+        {
+            connection.Open();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
+            command.ExecuteNonQuery();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     private static void AddItemParameters(SqliteCommand command, WorkItem item)

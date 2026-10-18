@@ -1,6 +1,8 @@
 # 공동개발 작업 목록
 갱신: 2026-10-19. UI06 재작업 완료: 구형 UI/테스트 제거·공통 역할 직접 적용·지니 기점/최초 표시 수정. 최종 전체1,123 PASS, 전용87 PASS, 빌드 경고/오류0. 다른 기능 상태는 유지합니다.
 
+T32 완료(2026-10-19): LocalAppData 격리 재실행·미래/손상 DB 보존·원자적 이관/동시 초기화 보완. 전체1,209 PASS·신규T32 22 PASS·Release 경고/오류0. 다음 착수 추천 T33, T12 외부 확인 보류 유지.
+
 현재 진행 요약과 다음 행동은 [STATUS](docs/STATUS.md), 상세 합의와 검증 증거는 각 작업 카드를 확인합니다. 이전 단계별 보고는 [아카이브](docs/archive/2026-10-11/README.md)에 보관했습니다.
 
 T06~T09의 확정 범위는 원본 유지형 [펫 창고](docs/features/file-organization.md)입니다. 문서 정리로 기획·구현 상태를 변경하지 않습니다.
@@ -32,7 +34,7 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 | [T04](docs/task_done/T04.md) | 우클릭 메뉴와 사용자 통제 | Codex | DONE | T03 |
 | [T05](docs/task_done/T05.md) | 함께 보기·집중과 M0 검증 | Codex | DONE | T04 |
 | [T21](docs/task_done/T21.md) | 구현 범위 UI 디자인 | — | DONE | T05 |
-| [T32](docs/tasks/T32.md) | 공통 이벤트 SQLite 저장소 | 미배정 · 공통 기반 | DOING | T05; 메뉴 통합 T22 |
+| [T32](docs/task_done/T32.md) | 공통 이벤트 SQLite 저장소 | 미배정 · 공통 기반 | DONE | LocalAppData 격리 재실행·DB 보존/이관·동시 초기화 검증, 전체1,209 PASS·신규22 PASS |
 | [T22](docs/task_done/T22.md) | 공동개발 작업 재편·공통 메뉴 구조 | 임연택 | DONE | T05·T21 |
 | [T06](docs/task_done/T06.md) | 펫 창고 입력과 탐색 | 임연택 | DONE | T05·T22 |
 | [T07](docs/task_done/T07.md) | 펫 창고 저장과 분류 | 임연택 | DONE | T06 |

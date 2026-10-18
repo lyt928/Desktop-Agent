@@ -9,5 +9,8 @@ weather-api.local.json
 news-api.local.json
 .env
 .env.local
+# Windows-encrypted AI credentials, including accidental copies into the repository
+openai-key.dpapi
+client-token.dpapi
 # Local Rumi rigging workspace
 /rumi_rig/

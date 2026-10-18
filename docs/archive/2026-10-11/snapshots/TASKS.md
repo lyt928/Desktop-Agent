@@ -35,7 +35,7 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 | [T04](../../../task_done/T04.md) | 우클릭 메뉴와 사용자 통제 | Codex | DONE | T03 |
 | [T05](../../../task_done/T05.md) | 함께 보기·집중과 M0 검증 | Codex | DONE | T04 |
 | [T21](../../../task_done/T21.md) | 구현 범위 UI 디자인 | — | DONE | T05 |
-| [T32](../../../tasks/T32.md) | 공통 이벤트 SQLite 저장소 | 미배정 · 공통 기반 | DOING | T05; 메뉴 통합 T22 |
+| [T32](../../../task_done/T32.md) | 공통 이벤트 SQLite 저장소 | 미배정 · 공통 기반 | DOING | T05; 메뉴 통합 T22 |
 | [T22](../../../task_done/T22.md) | 공동개발 작업 재편·공통 메뉴 구조 | 임연택 | DONE | T05·T21 |
 | [T06](../../../task_done/T06.md) | 펫 창고 입력과 탐색 | 임연택 | DONE | T05·T22 |
 | [T07](../../../task_done/T07.md) | 펫 창고 저장과 분류 | 임연택 | DONE | T06 |
