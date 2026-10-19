@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using DesktopAgent.Common.Events;
 using DesktopAgent.Features.Campus;
+using DesktopAgent.Features.Calendar;
 
 internal static class CampusImportTests
 {
@@ -64,5 +65,24 @@ internal static class CampusImportTests
             Check(rejected, "start after deadline cannot be stored");
         }
         finally { Directory.Delete(root, recursive: true); }
+
+        var first = new CampusRange(Guid.NewGuid(), new DateOnly(2026, 10, 20), new DateOnly(2026, 10, 27));
+        var overlapping = new CampusRange(Guid.NewGuid(), new DateOnly(2026, 10, 22), new DateOnly(2026, 10, 25));
+        var later = new CampusRange(Guid.NewGuid(), new DateOnly(2026, 10, 28), new DateOnly(2026, 10, 30));
+        var crossing = new CampusRange(Guid.NewGuid(), new DateOnly(2026, 10, 24), new DateOnly(2026, 10, 29));
+        var ranges = new[] { first, overlapping, later, crossing };
+        var colors = CampusRangeLayout.AssignColors(ranges);
+        var firstWeek = CampusRangeLayout.PlaceWeek(new DateOnly(2026, 10, 19), ranges, colors);
+        var secondWeek = CampusRangeLayout.PlaceWeek(new DateOnly(2026, 10, 26), ranges, colors);
+        Check(firstWeek.Single(bar => bar.Id == first.Id).Lane == 0 &&
+            firstWeek.Single(bar => bar.Id == overlapping.Id).Lane == 1 &&
+            firstWeek.Single(bar => bar.Id == crossing.Id).Lane == 2 &&
+            colors[first.Id] != colors[overlapping.Id] && colors[overlapping.Id] != colors[crossing.Id],
+            "overlapping ranges stack above the bottom lane and use distinct colors");
+        Check(secondWeek.Single(bar => bar.Id == first.Id).Lane == 0 &&
+            secondWeek.Single(bar => bar.Id == crossing.Id).Lane == 1 &&
+            secondWeek.Single(bar => bar.Id == later.Id).Lane == 0 &&
+            colors[crossing.Id] != colors[later.Id],
+            "ranges continue across weeks and non-overlapping ranges reuse the bottom lane");
     }
 }

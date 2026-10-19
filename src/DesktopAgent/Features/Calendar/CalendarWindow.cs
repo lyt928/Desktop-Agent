@@ -276,22 +276,30 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         }
         eventsPanel.Children.Add(heading);
 
+        var rangeItems = visibleItems.Where(HasCampusSpan).ToDictionary(item => item.Id);
+        CampusRange[] ranges = rangeItems.Values.Select(item => new CampusRange(item.Id,
+            AnnouncementImport.ReadSource(item)!.StartDate!.Value, GetTodoDueDate(item)!.Value)).ToArray();
+        var colors = CampusRangeLayout.AssignColors(ranges);
         int dayCount = GetMonthGridDayCount();
         for (int week = 0; week < dayCount / 7; week++)
         {
             DateOnly weekStart = rangeStart.AddDays(week * 7);
-            var row = new Grid { Height = 92, Margin = new Thickness(0, 0, 0, 3) };
+            var bars = CampusRangeLayout.PlaceWeek(weekStart, ranges, colors);
+            int laneCount = bars.Count == 0 ? 0 : bars.Max(bar => bar.Lane) + 1;
+            int rowHeight = Math.Max(90, 64 + laneCount * 18);
+            var row = new Grid { Height = rowHeight, Margin = new Thickness(0, 0, 0, 3) };
             for (int column = 0; column < 7; column++) row.ColumnDefinitions.Add(new ColumnDefinition());
             for (int column = 0; column < 7; column++)
             {
                 DateOnly date = weekStart.AddDays(column);
                 WorkItem[] dayItems = visibleItems.Where(item => OccursOnDate(item, date)).ToArray();
-                var button = DesktopAgent.Appearance.ThemeControls.Button(string.Empty, 80, 90, date == visibleDate);
+                var button = DesktopAgent.Appearance.ThemeControls.Button(string.Empty, 80, rowHeight - 4, date == visibleDate);
                 button.FontFamily = FontFamily;
                 button.Width = double.NaN;
-                button.Height = 90;
+                button.Height = rowHeight - 4;
                 button.Margin = new Thickness(2);
-                button.Padding = new Thickness(2);
+                button.Padding = new Thickness(2, 6, 2, 2);
+                button.VerticalContentAlignment = VerticalAlignment.Top;
                 button.ToolTip = dayItems.Length == 0
                     ? date.ToDateTime(TimeOnly.MinValue).ToString("yyyy년 M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"))
                     : $"{date:yyyy년 M월 d일} · 일정/할 일 {dayItems.Length}개";
@@ -314,26 +322,19 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
                 Grid.SetColumn(button, column);
                 row.Children.Add(button);
             }
-            var ranges = visibleItems.Where(HasCampusSpan)
-                .Select(item => (Item: item, Start: AnnouncementImport.ReadSource(item)!.StartDate!.Value,
-                    End: GetTodoDueDate(item)!.Value))
-                .Where(range => range.Start <= weekStart.AddDays(6) && range.End >= weekStart)
-                .OrderBy(range => range.Start).ThenBy(range => range.Item.Title).ToArray();
-            int lane = 0;
-            foreach (var range in ranges.Take(3))
+            foreach (var placement in bars)
             {
-                int first = Math.Max(0, range.Start.DayNumber - weekStart.DayNumber);
-                int last = Math.Min(6, range.End.DayNumber - weekStart.DayNumber);
-                var bar = new Border { Background = CampusBarColor(range.Item.Title), CornerRadius = new CornerRadius(5),
-                    Height = 15, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(3, 42 + lane * 17, 3, 0),
-                    IsHitTestVisible = false, ToolTip = range.Item.Title };
-                bar.Child = new TextBlock { Text = range.Item.Title, Foreground = Brushes.White, FontSize = 10,
+                WorkItem item = rangeItems[placement.Id];
+                var bar = new Border { Background = CampusBarColor(placement.ColorIndex), CornerRadius = new CornerRadius(5),
+                    Height = 15, VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(3, rowHeight - 22 - placement.Lane * 18, 3, 0),
+                    IsHitTestVisible = false, ToolTip = item.Title };
+                bar.Child = new TextBlock { Text = item.Title, Foreground = Brushes.White, FontSize = 10,
                     FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
                     Margin = new Thickness(4, 0, 4, 0) };
-                Grid.SetColumn(bar, first);
-                Grid.SetColumnSpan(bar, last - first + 1);
+                Grid.SetColumn(bar, placement.FirstColumn);
+                Grid.SetColumnSpan(bar, placement.LastColumn - placement.FirstColumn + 1);
                 row.Children.Add(bar);
-                lane++;
             }
             eventsPanel.Children.Add(row);
         }
@@ -345,14 +346,25 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private static bool HasCampusSpan(WorkItem item) => item.Type == WorkItemType.Todo &&
         AnnouncementImport.ReadSource(item)?.StartDate is DateOnly start && GetTodoDueDate(item) is DateOnly end && start < end;
 
-    private static Brush CampusBarColor(string title)
+    private static Brush CampusBarColor(int index)
     {
-        Brush[] colors = [new SolidColorBrush(Color.FromRgb(42, 145, 179)),
-            new SolidColorBrush(Color.FromRgb(132, 91, 189)), new SolidColorBrush(Color.FromRgb(36, 151, 116)),
-            new SolidColorBrush(Color.FromRgb(207, 104, 89))];
-        uint hash = 2166136261;
-        foreach (char ch in title) hash = (hash ^ ch) * 16777619;
-        return colors[hash % (uint)colors.Length];
+        Color[] palette = [Color.FromRgb(45, 139, 166), Color.FromRgb(179, 89, 139),
+            Color.FromRgb(118, 92, 186), Color.FromRgb(58, 148, 103),
+            Color.FromRgb(196, 103, 76), Color.FromRgb(78, 113, 190),
+            Color.FromRgb(160, 122, 51), Color.FromRgb(74, 146, 137)];
+        if (index < palette.Length) return new SolidColorBrush(palette[index]);
+        double hue = (index * 137.508) % 360 / 60;
+        double chroma = 0.52;
+        double secondary = chroma * (1 - Math.Abs(hue % 2 - 1));
+        double baseValue = 0.20;
+        (double red, double green, double blue) = (int)hue switch
+        {
+            0 => (chroma, secondary, 0d), 1 => (secondary, chroma, 0d),
+            2 => (0d, chroma, secondary), 3 => (0d, secondary, chroma),
+            4 => (secondary, 0d, chroma), _ => (chroma, 0d, secondary)
+        };
+        return new SolidColorBrush(Color.FromRgb((byte)((red + baseValue) * 255),
+            (byte)((green + baseValue) * 255), (byte)((blue + baseValue) * 255)));
     }
 
     private async Task SelectMonthDateAsync(DateOnly date)
