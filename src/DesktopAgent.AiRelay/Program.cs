@@ -18,9 +18,9 @@ public static class Program
                 return 0;
             }
             // No default activation. No app startup hook, no key probing in ordinary WPF runs.
-            if (args.Length != 1 || args[0] is not ("serve-approved-trial" or "serve-chat-trial" or "test-chat-trial" or "test-approved-trial" or "test-interruption-approved-trial"))
+            if (args.Length != 1 || args[0] is not ("serve-desktop-trial" or "test-recording-trial" or "serve-approved-trial" or "serve-chat-trial" or "test-chat-trial" or "test-approved-trial" or "test-interruption-approved-trial"))
             {
-                Console.WriteLine("configure-key | inspect-approved-trial | serve-approved-trial | serve-chat-trial | test-chat-trial | test-approved-trial | test-interruption-approved-trial");
+                Console.WriteLine("configure-key | inspect-approved-trial | serve-approved-trial | serve-chat-trial | serve-desktop-trial | test-recording-trial | test-chat-trial | test-approved-trial | test-interruption-approved-trial");
                 return 2;
             }
             if (DateTimeOffset.UtcNow >= LiveTrial.ExpiresAt) throw new InvalidOperationException();
@@ -31,14 +31,17 @@ public static class Program
                 var checks = await TrialInterruptionChecks.RunAsync(directory, secrets.ReadKey);
                 return checks.Length == 2 && checks.All(x => x.Passed) ? 0 : 1;
             }
-            if (args[0] is "serve-approved-trial" or "serve-chat-trial")
+            if(args[0]=="test-recording-trial")return await RecordingTrialChecks.RunAsync(directory,secrets.ReadClientToken());
+            if (args[0] is "serve-approved-trial" or "serve-chat-trial" or "serve-desktop-trial")
             {
                 secrets.ReadKey(); // Fail before opening a listener when key storage is unavailable.
                 string token = secrets.EnsureClientToken();
                 using var http = OpenAiTextProvider.CreateHttpClient();
-                bool tasks = args[0] == "serve-chat-trial";
-                await using var host = RelayHost.Build(directory, token, new OpenAiTextProvider(http, secrets.ReadKey, tasks), allowChatTasks: tasks);
-                Console.WriteLine("로컬 승인 시험 중계: 127.0.0.1:47831 · 공유 최대 10건/$0.10 · 본문 로그 없음");
+                bool tasks = args[0] != "serve-approved-trial";
+                await using var host = RelayHost.Build(directory, token, new OpenAiTextProvider(http, secrets.ReadKey, tasks), allowChatTasks: tasks,
+                    recordingProvider:args[0]=="serve-desktop-trial"?new OpenAiRecordingProvider(http,secrets.ReadKey):null);
+                Console.WriteLine("로컬 승인 시험 중계: 127.0.0.1:47831 · 채팅 최대 10건/$0.10"+
+                    (args[0]=="serve-desktop-trial"?" · 별도 T13 최대 10건/$0.10":"")+" · 본문 로그 없음");
                 await host.RunAsync();
                 return 0;
             }

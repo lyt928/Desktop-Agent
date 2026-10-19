@@ -16,6 +16,7 @@ internal sealed class ChatAiConnection : IDisposable
 {
     private Process? relay;
     private LocalAiRelayClient? client;
+    private LocalRecordingRelayClient? recordingClient;
     private readonly SemaphoreSlim gate = new(1, 1);
     internal static string RelayExecutable()
     {
@@ -36,6 +37,20 @@ internal sealed class ChatAiConnection : IDisposable
     {
         if (!TaskAiContract.Allows(request) || DateTimeOffset.UtcNow >= TaskAiContract.ExpiresAt)
             return new(request.RequestId, AiStatus.Rejected, ErrorCode: "scope_or_trial_expired");
+        await EnsureAsync(cancellationToken);
+        return await client!.SendAsync(request,cancellationToken);
+    }
+
+    public async Task<RecordingAiResult> SendRecordingAsync(RecordingAiRequest request,CancellationToken cancellationToken)
+    {
+        if(DateTimeOffset.UtcNow>=RecordingAiPolicy.ExpiresAt)return new(request.RequestId,AiStatus.Rejected,ErrorCode:"scope_or_trial_expired");
+        // Connection failures before entering the HTTP client prove that this request was not sent.
+        try{await EnsureAsync(cancellationToken);}
+        catch{return new(request.RequestId,AiStatus.NotSent,ErrorCode:"relay_not_connected",SettledMicroUsd:0);}
+        return await recordingClient!.SendAsync(request,cancellationToken);
+    }
+    private async Task EnsureAsync(CancellationToken cancellationToken)
+    {
         await gate.WaitAsync(cancellationToken);
         try
         {
@@ -59,7 +74,7 @@ internal sealed class ChatAiConnection : IDisposable
                     string executable = await Task.Run(RelayExecutable, cancellationToken);
                     var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
                         WorkingDirectory = Path.GetDirectoryName(executable)! };
-                    start.ArgumentList.Add("serve-chat-trial");
+                    start.ArgumentList.Add("serve-desktop-trial");
                     relay = Process.Start(start) ?? throw new IOException();
                     bool ready = false;
                     for (int i = 0; i < 50 && !relay.HasExited; i++)
@@ -71,8 +86,8 @@ internal sealed class ChatAiConnection : IDisposable
                 }
                 client = await Task.Run(() => new LocalAiRelayClient(new Uri("http://127.0.0.1:47831/"), token,
                     new LocalAiResultStore(Path.Combine(root, "AiClient", "chat-results.db")), cacheResults: false), cancellationToken);
+                recordingClient = new LocalRecordingRelayClient(new Uri("http://127.0.0.1:47831/"),token);
             }
-            return await client.SendAsync(request, cancellationToken);
         }
         finally { gate.Release(); }
     }
@@ -87,6 +102,7 @@ internal sealed class ChatAiConnection : IDisposable
     public void Dispose()
     {
         client?.Dispose();
+        recordingClient?.Dispose();
         if (relay is not null) { try { if (!relay.HasExited) relay.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } relay.Dispose(); }
     }
 }

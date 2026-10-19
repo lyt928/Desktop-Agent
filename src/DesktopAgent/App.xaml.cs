@@ -72,7 +72,9 @@ public partial class App : Application
         _ = MaintainChatAsync();
         FeatureCatalog.ConfigureRecording(async () => {
             if (recording == null) {
-                recording = new Features.Recording.RecordingWindow(new Features.Recording.RecordingStore(RecordingRoot ?? Features.Recording.RecordingStore.DefaultRoot));
+                var recordingStore = new Features.Recording.RecordingStore(RecordingRoot ?? Features.Recording.RecordingStore.DefaultRoot);
+                recording = new Features.Recording.RecordingWindow(recordingStore,processor:new Features.Recording.RecordingProcessor(recordingStore,
+                    (request,stop)=>(chatAi??=new Features.Chat.ChatAiConnection()).SendRecordingAsync(request,stop)));
                 recording.ScheduleRequested = async input => { OpenChat(); var target = chat!; await target.ImportScheduleAsync(input); };
                 recording.Show(); await recording.InitializeAsync();
             } else { recording.Show(); recording.Activate(); }
@@ -248,6 +250,8 @@ public partial class App : Application
     }
     private async System.Threading.Tasks.Task MaintainChatAsync()
     {
+        try { await System.Threading.Tasks.Task.Run(()=>new Features.Recording.RecordingStore(RecordingRoot??Features.Recording.RecordingStore.DefaultRoot).PruneProcessing(DateTimeOffset.UtcNow)); }
+        catch(Exception) { System.Diagnostics.Trace.TraceError("Recording retention cleanup failed."); }
         if(!System.IO.Directory.Exists(ChatRoot)) return;
         try { using var cleanup=await Features.Chat.ChatSession.CreateAsync(ChatRoot); await cleanup.PruneAsync(); }
         catch(Exception) { System.Diagnostics.Trace.TraceError("Local mock chat retention cleanup failed."); }
