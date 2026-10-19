@@ -14,6 +14,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if(args.Length==2&&args[0]=="--t24-prepared-read")
+        {try{SchedulePreparedResultTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
         if(args.Length==2&&args[0]=="--t25-read")
         {try{WeatherTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
         if(args.Length==1&&args[0]=="--weather-live-check")
@@ -119,6 +121,8 @@ internal static class Program
                 { await ChatAiTests.RunAsync(); result = 0; return; }
                 if (args.Length == 1 && args[0] == "--schedule-inputs-only")
                 { await ScheduleInputTests.RunAsync(); result = 0; return; }
+                if (args.Length == 1 && args[0] is "--schedule-prepared-only" or "--schedule-prepared-real")
+                { await SchedulePreparedResultTests.RunAsync(args[0] == "--schedule-prepared-real"); result = 0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-only") { await AppearanceTests.RunAsync((CharacterWindow)application.MainWindow); result=0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-extra") { await AppearanceTests.ExtraAsync((CharacterWindow)application.MainWindow); result=0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-controls") { await AppearanceTests.ControlsAsync((CharacterWindow)application.MainWindow); result=0; return; }
@@ -252,6 +256,7 @@ internal static class Program
                 await ChatTaskTests.RunAsync();
                 await ChatAiTests.RunAsync();
                 await ScheduleInputTests.RunAsync();
+                await SchedulePreparedResultTests.RunAsync();
                 await ScheduleAutomationTests.RunAsync();
                 await TodoStoreTests.RunAsync();
                 await OrganizerTests.RunAsync();

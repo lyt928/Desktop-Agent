@@ -83,5 +83,6 @@ public static class RecordingScheduleAdapter
         input = input with { SourceRef = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input.SourceRef))) };
         input.Validate(); return input;
     });
+    internal static bool SameResult(RecordingResult left, RecordingResult right) => Fingerprint(left) == Fingerprint(right);
     private static string Fingerprint(RecordingResult result) => Convert.ToHexString(SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(result)));
 }

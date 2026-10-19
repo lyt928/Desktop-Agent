@@ -41,6 +41,7 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
     private readonly TextBlock badgeText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer ticker = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private RecordingResult? transcript;
+    private RecordingResult? persistedTranscript;
     private double pendingSeek;
     private bool playbackRequested;
     private string previousStatus = "";
@@ -92,7 +93,7 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
         panel.Children.Add(trashView);
         trashView.Checked += async (_, _) => await ChangeListAsync();
         trashView.Unchecked += async (_, _) => await ChangeListAsync();
-        recordings.SelectionChanged += (_, _) => { transcript = null; results.Children.Clear(); approvedRecording=null; aiPreview.Text=""; if(aiConfirm is not null)aiConfirm.Visibility=Visibility.Collapsed; StopPlayback(); };
+        recordings.SelectionChanged += (_, _) => { transcript = null; persistedTranscript = null; results.Children.Clear(); approvedRecording=null; aiPreview.Text=""; if(aiConfirm is not null)aiConfirm.Visibility=Visibility.Collapsed; StopPlayback(); };
         Add(panel, "선택 원본 재생", async () => { var info = Selected(); await PlayAsync(info.Id, 0); });
         Add(panel, "재생 중지", () => { StopPlayback(); return Task.CompletedTask; });
         export = Add(panel, "원본 WAV 내보내기", () => ManageAsync("Export"));
@@ -314,7 +315,7 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
     }
     private void ShowProcessing(RecordingProcessingState state)
     {
-        transcript=state.Result;results.Children.Clear();if(transcript is not null)RenderResult();
+        transcript=state.Result;persistedTranscript=transcript;results.Children.Clear();if(transcript is not null)RenderResult();
         aiStatus.Text=state.State switch
         {
             "transcribed"=>"전사 결과를 저장했습니다. 문장별 시각에서 원본을 확인할 수 있습니다.",
@@ -341,12 +342,27 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
         var input = segmentId is not null ? await RecordingScheduleAdapter.FromSegmentAsync(store, result, segmentId)
             : await RecordingScheduleAdapter.FromSummaryAsync(store, result, summaryIndex ?? -1);
         var validate = input.RevalidateSource!;
+        bool fromSavedResult = ReferenceEquals(persistedTranscript, result);
         input = input with { RevalidateSource = async () => {
-            if (shuttingDown || !ReferenceEquals(transcript, result) || Selected().Id != result.RecordingId)
-                throw new InvalidOperationException("선택한 전사·요약이 바뀌었습니다. 현재 항목에서 다시 가져와 주세요.");
+            CheckCurrentSelection();
             await validate();
+            if (fromSavedResult)
+            {
+                // Reopen enforces T13's retention and source checks without sending a request.
+                // A window snapshot cannot authorize saving an expired or replaced result.
+                var latest = await processor!.ReopenAsync(result.RecordingId);
+                if (latest.Result is null || !RecordingScheduleAdapter.SameResult(latest.Result, result))
+                    throw new InvalidOperationException("저장된 전사·요약이 만료되거나 바뀌었습니다. 현재 결과를 다시 열어 주세요.");
+            }
+            CheckCurrentSelection();
         } };
         await ScheduleRequested(input);
+
+        void CheckCurrentSelection()
+        {
+            if (shuttingDown || !ReferenceEquals(transcript, result) || Selected().Id != result.RecordingId)
+                throw new InvalidOperationException("선택한 전사·요약이 바뀌었습니다. 현재 항목에서 다시 가져와 주세요.");
+        }
     }
     public void Shutdown()
     {
