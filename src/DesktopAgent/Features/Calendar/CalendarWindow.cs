@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using DesktopAgent.Common.Events;
+using DesktopAgent.Features.Campus;
 
 namespace DesktopAgent.Features.Calendar;
 
@@ -222,7 +223,11 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
             TimeZoneId = TimeZoneInfo.Local.Id
         };
         IReadOnlyList<WorkItem> items = await provider.ListAsync(query);
-        visibleItems = items
+        // A deadline can be in a later month while its start is visible now.
+        IReadOnlyList<WorkItem> allTodos = await provider.ListAsync(new WorkItemQuery { Type = WorkItemType.Todo });
+        var spanning = allTodos.Where(item => AnnouncementImport.ReadSource(item)?.StartDate is DateOnly start &&
+            start < rangeEndExclusive && GetTodoDueDate(item) is DateOnly end && end >= rangeStart);
+        visibleItems = items.Concat(spanning).DistinctBy(item => item.Id)
             .Where(item => item.Type is WorkItemType.Event or WorkItemType.Todo && item.Status != WorkItemStatus.Cancelled)
             .OrderBy(item => item.AllDay ? 0 : 1)
             .ThenBy(GetLocalSortValue)
@@ -271,48 +276,83 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         }
         eventsPanel.Children.Add(heading);
 
-        var days = new UniformGrid { Columns = 7, Margin = new Thickness(0, 0, 0, 12) };
         int dayCount = GetMonthGridDayCount();
-        for (int offset = 0; offset < dayCount; offset++)
+        for (int week = 0; week < dayCount / 7; week++)
         {
-            DateOnly date = rangeStart.AddDays(offset);
-            WorkItem[] dayItems = visibleItems.Where(item => OccursOnDate(item, date)).ToArray();
-            var button = DesktopAgent.Appearance.ThemeControls.Button(string.Empty, 80, 66, date == visibleDate);
-            button.FontFamily = FontFamily;
-            button.Width = double.NaN;
-            button.Height = 66;
-            button.Margin = new Thickness(2);
-            button.Padding = new Thickness(2);
-            button.ToolTip = dayItems.Length == 0
-                ? date.ToDateTime(TimeOnly.MinValue).ToString("yyyy년 M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"))
-                : $"{date:yyyy년 M월 d일} · 일정/할 일 {dayItems.Length}개";
-            if (date.Year != visibleDate.Year || date.Month != visibleDate.Month)
-                button.Opacity = 0.48;
-
-            var cell = new StackPanel
+            DateOnly weekStart = rangeStart.AddDays(week * 7);
+            var row = new Grid { Height = 92, Margin = new Thickness(0, 0, 0, 3) };
+            for (int column = 0; column < 7; column++) row.ColumnDefinitions.Add(new ColumnDefinition());
+            for (int column = 0; column < 7; column++)
             {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            cell.Children.Add(new TextBlock
+                DateOnly date = weekStart.AddDays(column);
+                WorkItem[] dayItems = visibleItems.Where(item => OccursOnDate(item, date)).ToArray();
+                var button = DesktopAgent.Appearance.ThemeControls.Button(string.Empty, 80, 90, date == visibleDate);
+                button.FontFamily = FontFamily;
+                button.Width = double.NaN;
+                button.Height = 90;
+                button.Margin = new Thickness(2);
+                button.Padding = new Thickness(2);
+                button.ToolTip = dayItems.Length == 0
+                    ? date.ToDateTime(TimeOnly.MinValue).ToString("yyyy년 M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"))
+                    : $"{date:yyyy년 M월 d일} · 일정/할 일 {dayItems.Length}개";
+                if (date.Year != visibleDate.Year || date.Month != visibleDate.Month) button.Opacity = 0.48;
+                var cell = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
+                cell.Children.Add(new TextBlock
+                {
+                    Text = date.Day.ToString(CultureInfo.InvariantCulture),
+                    FontSize = 14, TextAlignment = TextAlignment.Center
+                });
+                int points = dayItems.Count(item => !HasCampusSpan(item));
+                cell.Children.Add(new TextBlock
+                {
+                    Text = points == 0 ? " " : $"● {points}", FontSize = 10,
+                    FontWeight = FontWeights.Bold, Foreground = DesktopAgent.Appearance.ThemeControls.Accent,
+                    TextAlignment = TextAlignment.Center
+                });
+                button.Content = cell;
+                button.Click += async (_, _) => await SelectMonthDateAsync(date);
+                Grid.SetColumn(button, column);
+                row.Children.Add(button);
+            }
+            var ranges = visibleItems.Where(HasCampusSpan)
+                .Select(item => (Item: item, Start: AnnouncementImport.ReadSource(item)!.StartDate!.Value,
+                    End: GetTodoDueDate(item)!.Value))
+                .Where(range => range.Start <= weekStart.AddDays(6) && range.End >= weekStart)
+                .OrderBy(range => range.Start).ThenBy(range => range.Item.Title).ToArray();
+            int lane = 0;
+            foreach (var range in ranges.Take(3))
             {
-                Text = date.Day.ToString(CultureInfo.InvariantCulture),
-                FontSize = 14,
-                TextAlignment = TextAlignment.Center
-            });
-            cell.Children.Add(new TextBlock
-            {
-                Text = dayItems.Length == 0 ? " " : $"● {dayItems.Length}",
-                FontSize = 10,
-                FontWeight = FontWeights.Bold,
-                Foreground = DesktopAgent.Appearance.ThemeControls.Accent,
-                TextAlignment = TextAlignment.Center
-            });
-            button.Content = cell;
-            button.Click += async (_, _) => await SelectMonthDateAsync(date);
-            days.Children.Add(button);
+                int first = Math.Max(0, range.Start.DayNumber - weekStart.DayNumber);
+                int last = Math.Min(6, range.End.DayNumber - weekStart.DayNumber);
+                var bar = new Border { Background = CampusBarColor(range.Item.Title), CornerRadius = new CornerRadius(5),
+                    Height = 15, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(3, 42 + lane * 17, 3, 0),
+                    IsHitTestVisible = false, ToolTip = range.Item.Title };
+                bar.Child = new TextBlock { Text = range.Item.Title, Foreground = Brushes.White, FontSize = 10,
+                    FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(4, 0, 4, 0) };
+                Grid.SetColumn(bar, first);
+                Grid.SetColumnSpan(bar, last - first + 1);
+                row.Children.Add(bar);
+                lane++;
+            }
+            eventsPanel.Children.Add(row);
         }
-        eventsPanel.Children.Add(days);
+    }
+
+    private static DateOnly? GetTodoDueDate(WorkItem item) => item.DueDate ??
+        (item.DueAt is DateTimeOffset due ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.Local).DateTime) : null);
+
+    private static bool HasCampusSpan(WorkItem item) => item.Type == WorkItemType.Todo &&
+        AnnouncementImport.ReadSource(item)?.StartDate is DateOnly start && GetTodoDueDate(item) is DateOnly end && start < end;
+
+    private static Brush CampusBarColor(string title)
+    {
+        Brush[] colors = [new SolidColorBrush(Color.FromRgb(42, 145, 179)),
+            new SolidColorBrush(Color.FromRgb(132, 91, 189)), new SolidColorBrush(Color.FromRgb(36, 151, 116)),
+            new SolidColorBrush(Color.FromRgb(207, 104, 89))];
+        uint hash = 2166136261;
+        foreach (char ch in title) hash = (hash ^ ch) * 16777619;
+        return colors[hash % (uint)colors.Length];
     }
 
     private async Task SelectMonthDateAsync(DateOnly date)
@@ -407,9 +447,14 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private string GetTimeLabel(WorkItem item)
     {
         if (item.Type == WorkItemType.Todo)
+        {
+            var source = AnnouncementImport.ReadSource(item);
+            if (source?.StartTime is string startTime && item.DueAt is DateTimeOffset dueAt)
+                return $"{startTime}–{TimeZoneInfo.ConvertTime(dueAt, TimeZoneInfo.Local):HH:mm}";
             return item.DueAt is DateTimeOffset due
                 ? TimeZoneInfo.ConvertTime(due, TimeZoneInfo.Local).ToString("HH:mm", CultureInfo.InvariantCulture)
                 : "시간 미정";
+        }
         if (item.AllDay && item.StartDate is not null && item.EndDateExclusive is not null)
         {
             DateOnly finalDate = item.EndDateExclusive.Value.AddDays(-1);
@@ -430,9 +475,11 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private static bool OccursOnDate(WorkItem item, DateOnly date)
     {
         if (item.Type == WorkItemType.Todo)
-            return item.DueAt is DateTimeOffset due
-                ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.Local).DateTime) == date
-                : item.DueDate == date;
+        {
+            DateOnly? end = GetTodoDueDate(item);
+            DateOnly? start = AnnouncementImport.ReadSource(item)?.StartDate;
+            return end is not null && date <= end && date >= (start is not null && start < end ? start : end);
+        }
         if (item.AllDay && item.StartDate is not null)
             return date >= item.StartDate.Value && item.EndDateExclusive is not null && date < item.EndDateExclusive.Value;
         if (item.StartAt is null) return false;
