@@ -19,8 +19,18 @@ internal static class CampusImportTests
         Check(parsed.Subject == "산학협력" && parsed.Title == "중간 발표 자료" &&
             parsed.DueDate == new DateTime(2026, 10, 23) && parsed.DueTime == "18:00" && parsed.Format == "PDF",
             "Korean notice extracts reviewable subject, title, deadline and format");
-        var ambiguous = AnnouncementParser.Parse("과제: 보고서\n제출 기간: 2026-10-21 ~ 2026-10-23\nPDF 제출");
-        Check(ambiguous.DueDate is null, "date range does not silently pick the opening date");
+        const string campusNotice = "여러분 안녕하세요\n중간시험과 과제 공지합니다.\n중간시험:\n시험범위 : 1주~7주 강의\n시험날짜 : 2026년 10월 21일 (수) 17:00 ~ 22:00 (오후 10시)\n중간과제 :\n<1과~6과 교재 뒤 워크북 쓰기>\n<이지 중국어> 교재 뒤 워크북 1과(P4-5), 3과(P12-13), 5과(P20-21)를 작성하여 매 과 우측 상단에 학교/학과/이름 기입하고 핸드폰 가로사진 1장으로 찍어(모두 3장) 과제에 업로드 제출.\n제출날짜 : 2026년 10월 20일 ~ 10월 27일 23:59";
+        var candidates = AnnouncementParser.ParseAll(campusNotice);
+        Check(candidates.Count == 2 && candidates[0].Title.Contains("중간시험") &&
+            candidates[0].DueDate == new DateTime(2026, 10, 21) && candidates[0].DueTime == "22:00",
+            "exam is separate from assignment and preserves its closing time");
+        var assignment = candidates[1];
+        Check(assignment.Subject == "이지 중국어" && assignment.Title.Contains("워크북") &&
+            assignment.DueDate == new DateTime(2026, 10, 27) && assignment.DueTime == "23:59" &&
+            assignment.Requirements.Contains("학교/학과/이름") && assignment.Requirements.Contains("모두 3장"),
+            "pasted notice fills subject, workbook details, and submission window deadline");
+        var range = AnnouncementParser.Parse("과제: 보고서\n제출날짜: 2026-10-21 ~ 2026-10-23\nPDF 제출");
+        Check(range.DueDate == new DateTime(2026, 10, 23), "dated submission window uses its final day");
         var missing = AnnouncementParser.Parse("과제: 보고서\nPDF 제출");
         Check(missing.DueDate is null, "missing deadline remains for manual review");
         string root = Path.Combine(Path.GetTempPath(), "DesktopAgent-Campus-" + Guid.NewGuid());

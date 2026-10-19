@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
@@ -14,6 +15,7 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
     private static AnnouncementWindow? current;
     private readonly LocalProvider provider;
     private readonly TextBox recognized = TextArea(130);
+    private readonly ComboBox candidates = new() { Margin = new Thickness(0, 0, 0, 5) };
     private readonly TextBox subject = Entry();
     private readonly TextBox title = Entry();
     private readonly System.Windows.Controls.DatePicker dueDate = new() { Width = 170, HorizontalAlignment = HorizontalAlignment.Left };
@@ -27,6 +29,8 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
     private byte[]? capturedPng;
     private string originalText = "";
     private bool busy;
+    private readonly List<AnnouncementDraft> drafts = new();
+    private int activeIndex = -1;
 
     private AnnouncementWindow()
     {
@@ -54,6 +58,8 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
         stack.Children.Add(preview);
         AddLabel(stack, "인식한 문장 · 필요하면 고친 뒤 다시 분석", recognized);
         AddButton(stack, "문장에서 정보 찾기", ParseText);
+        AddLabel(stack, "찾은 시험·과제 (선택해서 각각 확인)", candidates);
+        candidates.SelectionChanged += (_, _) => SelectDraft(candidates.SelectedIndex);
         AddLabel(stack, "과목명 (선택)", subject);
         AddLabel(stack, "할 일 이름", title);
         stack.Children.Add(new TextBlock { Text = "마감일", Margin = new Thickness(0, 10, 0, 3) });
@@ -61,7 +67,7 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
         AddLabel(stack, "마감 시각 (없으면 비워두기, 예: 18:00)", dueTime);
         AddLabel(stack, "제출 형식 (예: PDF)", format);
         AddLabel(stack, "세부 요구사항 · 확인한 원문을 참고해 수정", requirements);
-        AddButton(stack, "확인한 내용으로 Todo·캘린더에 등록", async () => await SaveAsync());
+        AddButton(stack, "찾은 항목 모두 Todo·캘린더에 등록", async () => await SaveAsync());
         stack.Children.Add(status);
         stack.Children.Add(new TextBlock { Text = "등록한 공지", FontSize = 18, FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 16, 0, 8) });
@@ -180,14 +186,30 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
     {
         try
         {
-            var draft = AnnouncementParser.Parse(recognized.Text);
-            subject.Text = draft.Subject; title.Text = draft.Title; dueDate.SelectedDate = draft.DueDate;
-            dueTime.Text = draft.DueTime ?? ""; format.Text = draft.Format; requirements.Text = draft.Requirements;
-            status.Text = draft.DueDate is null ? "마감일은 자동으로 확정하지 않았어요. 원본을 보고 직접 선택해 주세요." :
-                "찾은 정보를 원본과 비교한 뒤 등록해 주세요.";
+            drafts.Clear(); drafts.AddRange(AnnouncementParser.ParseAll(recognized.Text));
+            activeIndex = -1; candidates.Items.Clear();
+            foreach (var draft in drafts) candidates.Items.Add(draft.Title);
+            candidates.SelectedIndex = 0;
+            status.Text = drafts.Any(draft => draft.DueDate is null)
+                ? "일부 날짜를 확정하지 못했어요. 항목별로 원본을 확인해 주세요."
+                : $"{drafts.Count}개 항목을 찾았어요. 각각 확인한 뒤 한 번에 등록할 수 있어요.";
         }
         catch (Exception ex) { status.Text = ex.Message; }
     }
+
+    private void SelectDraft(int index)
+    {
+        if (activeIndex >= 0 && activeIndex < drafts.Count) drafts[activeIndex] = CurrentDraft(drafts[activeIndex]);
+        activeIndex = index;
+        if (index < 0 || index >= drafts.Count) return;
+        var draft = drafts[index];
+        subject.Text = draft.Subject; title.Text = draft.Title; dueDate.SelectedDate = draft.DueDate;
+        dueTime.Text = draft.DueTime ?? ""; format.Text = draft.Format; requirements.Text = draft.Requirements;
+    }
+
+    private AnnouncementDraft CurrentDraft(AnnouncementDraft previous) => new(subject.Text, title.Text,
+        dueDate.SelectedDate, string.IsNullOrWhiteSpace(dueTime.Text) ? null : dueTime.Text.Trim(),
+        format.Text, requirements.Text, previous.OriginalText);
 
     private async System.Threading.Tasks.Task SaveAsync()
     {
@@ -195,17 +217,34 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
         busy = true;
         try
         {
-            if (dueDate.SelectedDate is null) throw new ArgumentException("원본 공지에서 마감일을 확인하고 선택해 주세요.");
-            string? time = string.IsNullOrWhiteSpace(dueTime.Text) ? null : dueTime.Text.Trim();
-            if (time is not null && !System.Text.RegularExpressions.Regex.IsMatch(time, @"^(?:[01]\d|2[0-3]):[0-5]\d$"))
-                throw new ArgumentException("마감 시각은 24시간제 HH:mm으로 적어 주세요.");
-            var draft = new AnnouncementDraft(subject.Text, title.Text, dueDate.SelectedDate, time,
-                format.Text, requirements.Text, originalText.Length == 0 ? recognized.Text : originalText);
-            await AnnouncementImport.SaveAsync(provider, draft, capturedPng);
-            status.Text = "Todo·캘린더에 등록했어요. 아래에서 원본 공지를 다시 볼 수 있어요.";
+            if (drafts.Count == 0) throw new ArgumentException("먼저 공지 문장에서 정보를 찾아 주세요.");
+            if (activeIndex >= 0) drafts[activeIndex] = CurrentDraft(drafts[activeIndex]);
+            foreach (var draft in drafts)
+            {
+                if (draft.DueDate is null || string.IsNullOrWhiteSpace(draft.Title))
+                    throw new ArgumentException($"'{draft.Title}'의 이름과 날짜를 확인해 주세요.");
+                if (draft.DueTime is not null && !System.Text.RegularExpressions.Regex.IsMatch(draft.DueTime, @"^(?:[01]\d|2[0-3]):[0-5]\d$"))
+                    throw new ArgumentException($"'{draft.Title}'의 시각은 24시간제 HH:mm으로 적어 주세요.");
+            }
+            int saved = 0;
+            activeIndex = -1; candidates.Items.Clear();
+            while (drafts.Count > 0)
+            {
+                await AnnouncementImport.SaveAsync(provider, drafts[0], capturedPng);
+                drafts.RemoveAt(0); saved++;
+            }
+            status.Text = $"{saved}개 항목을 Todo·캘린더에 등록했어요. 아래에서 원본 공지를 다시 볼 수 있어요.";
             await RefreshHistoryAsync();
         }
-        catch (Exception ex) { status.Text = "등록하지 않았어요: " + ex.Message; }
+        catch (Exception ex)
+        {
+            if (candidates.Items.Count == 0 && drafts.Count > 0)
+            {
+                foreach (var draft in drafts) candidates.Items.Add(draft.Title);
+                candidates.SelectedIndex = 0;
+            }
+            status.Text = "남은 항목을 등록하지 못했어요: " + ex.Message;
+        }
         finally { busy = false; }
     }
 
