@@ -14,6 +14,10 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if(args.Length==2&&args[0]=="--t25-read")
+        {try{WeatherTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+        if(args.Length==1&&args[0]=="--weather-live-check")
+        {try{return WeatherTests.LiveAsync().GetAwaiter().GetResult();}catch{Console.Error.WriteLine("FAIL T25 live check; credential and URL details omitted.");return 1;}}
         if(args.Length==3&&args[0]=="--t13-results-read")
         {try{RecordingProcessingTests.ReadProcessAsync(args[1],args[2]).GetAwaiter().GetResult();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
         if(args.Length==1&&args[0]=="--recording-ai-connection-check")
@@ -93,6 +97,8 @@ internal static class Program
         application.StorageWebProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-StorageWebTests-"+Guid.NewGuid());
         application.NewsDataPath = Path.Combine(Path.GetTempPath(), "DesktopAgent-NewsAppTests-" + Guid.NewGuid(), "news.json");
         application.NewsKeyReader = () => System.Threading.Tasks.Task.FromResult<string?>(null);
+        application.WeatherDataPath=Path.Combine(Path.GetTempPath(),"DesktopAgent-WeatherAppTests-"+Guid.NewGuid(),"weather.json");
+        application.WeatherKeyReader=()=>System.Threading.Tasks.Task.FromResult("");
         DesktopAgent.Appearance.AppTheme.MotionOverride = true;
         application.InitializeComponent();
         int result = 1;
@@ -153,8 +159,9 @@ internal static class Program
                     noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck(); result = 0; return;
                 }
                 if (args.Length == 1 && args[0] == "--news-only") { await NewsTests.RunAsync(); result = 0; return; }
+                if(args.Length==1&&args[0]=="--weather-only"){await WeatherTests.RunAsync();result=0;return;}
                 await NewsTests.RunAsync();
-                WeatherApiSettingsTests.Run();
+                await WeatherTests.RunAsync();
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;
                 await LocalProviderTests.RunAsync();

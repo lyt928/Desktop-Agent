@@ -51,6 +51,11 @@ public partial class App : Application
     private Features.News.NewsService? news;
     private Features.News.NewsWindow? newsWindow;
     private readonly System.Windows.Threading.DispatcherTimer newsTimer = new() { Interval = System.TimeSpan.FromMinutes(1) };
+    public string WeatherDataPath {get;set;}=Features.Weather.WeatherStore.DefaultPath;
+    public System.Func<System.Threading.Tasks.Task<string>>? WeatherKeyReader {get;set;}
+    private Features.Weather.WeatherService? weather;
+    private Features.Weather.WeatherForecastWindow? weatherWindow;
+    private readonly System.Windows.Threading.DispatcherTimer weatherTimer=new(){Interval=TimeSpan.FromMinutes(1)};
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -89,6 +94,13 @@ public partial class App : Application
             newsWindow.Show(); newsWindow.Activate();
             _ = news.RefreshAsync();
         });
+        weather=new Features.Weather.WeatherService(new Features.Weather.WeatherStore(WeatherDataPath),new Features.Weather.KmaWeatherClient(),WeatherKeyReader,
+            notify:text=>mainCharacter.ShowNotification(text),suppressed:()=>mainCharacter.IsNotificationSuppressed||!mainCharacter.IsVisible);
+        FeatureCatalog.ConfigureWeather(()=>
+        {
+            if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherForecastWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
+            weatherWindow.Show();weatherWindow.Activate();_=weather.RefreshAsync();
+        });
         tray = new TrayController(mainCharacter, RequestShutdown);
         var notificationPresenter = new CharacterNotificationPresenter(mainCharacter);
         var localNotifications = new LocalNotificationService(
@@ -113,6 +125,7 @@ public partial class App : Application
         localNotifications.Start();
         newsTimer.Tick += async (_, _) => { if (news is not null) await news.TickAsync(); };
         newsTimer.Start();
+        weatherTimer.Tick+=async(_,_)=>{if(weather is not null)await weather.TickAsync();};weatherTimer.Start();_=weather.TickAsync();
 
         _ = news.RefreshAsync();
 
@@ -174,6 +187,8 @@ public partial class App : Application
         FeatureCatalog.ConfigureRecording(null);
         calendar?.Close();
         newsTimer.Stop(); newsWindow?.Close(); FeatureCatalog.ConfigureNews(null);
+        weatherTimer.Stop();weatherWindow?.Close();FeatureCatalog.ConfigureWeather(null);
+        if(weather is not null)await weather.DisposeAsync();
         if (news is not null) await news.DisposeAsync();
         if (timerSession != null && updateTimerBadge != null) {
             timerSession.Engine.Updated -= updateTimerBadge;
@@ -199,6 +214,7 @@ public partial class App : Application
     {
         if (character is { IsNotificationSuppressed: false })
             notifications?.RequestImmediateCheck();
+        if(weather is not null)_=weather.TickAsync();
     }
 
     private void OpenChat()
@@ -262,12 +278,14 @@ public partial class App : Application
         bool hidden = !(bool)e.NewValue;
         Volatile.Write(ref characterHidden, hidden);
         if (!hidden) notifications?.RequestImmediateCheck();
+        if(!hidden&&weather is not null)_=weather.TickAsync();
     }
 
     private void OnNotificationTimeChanged(object? sender, EventArgs e)
     {
         TimeZoneInfo.ClearCachedData();
         notifications?.RequestImmediateCheck();
+        if(weather is not null)Dispatcher.BeginInvoke(new Action(async()=>await weather.TickAsync()));
     }
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
@@ -292,6 +310,6 @@ public partial class App : Application
     private void OnNewsPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
         if (e.Mode == Microsoft.Win32.PowerModes.Resume)
-            Dispatcher.BeginInvoke(new System.Action(async () => { if (news is not null) await news.TickAsync(); }));
+            Dispatcher.BeginInvoke(new System.Action(async () => { if (news is not null) await news.TickAsync(); if(weather is not null)await weather.TickAsync(); }));
     }
 }

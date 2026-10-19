@@ -39,6 +39,8 @@ public static class FeatureCatalog
     private static Action? recordingOpen;
     private static Action? chatOpen;
     private static Action? newsOpen;
+    private static Action? weatherOpen;
+    public static void ConfigureWeather(Action? open) { weatherOpen = open; Groups = BuildGroups(); }
     public static void ConfigureNews(Action? open) { newsOpen = open; Groups = BuildGroups(); }
     public static void ConfigureChat(Action? open) { chatOpen = open; Groups = BuildGroups(); }
     public static void ConfigureRecording(Action? open) { recordingOpen = open; Groups = BuildGroups(); }
@@ -106,135 +108,7 @@ public static class FeatureCatalog
 
         new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
             new FeatureEntry("News", "데일리 신문", newsOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, newsOpen),
-            new FeatureEntry("Weather", "날씨 안내", FeatureAvailability.Available, () => {
-                Application.Current.Dispatcher.Invoke(() => {
-                    var mainWindow = Application.Current.MainWindow;
-
-                    var inputDialog = new CityInputDialog();
-                    inputDialog.Owner = mainWindow;
-
-                    bool? result = inputDialog.ShowDialog();
-
-                    if (result != true || string.IsNullOrWhiteSpace(inputDialog.InputCity))
-                        return;
-
-                    string cityName = inputDialog.InputCity.Trim();
-
-                    var coords = cityName switch
-                    {
-                        "서울" => (nx: "60", ny: "127"),
-                        "부산" => (nx: "98", ny: "76"),
-                        "인천" => (nx: "55", ny: "124"),
-                        "대구" => (nx: "89", ny: "90"),
-                        "대전" => (nx: "67", ny: "100"),
-                        "광주" => (nx: "58", ny: "74"),
-                        "울산" => (nx: "102", ny: "84"),
-                        "화성" => (nx: "60", ny: "120"),
-                        "제주" => (nx: "52", ny: "38"),
-                        _      => (nx: "60", ny: "127")
-                    };
-
-                    Task.Run(async () => {
-                        try
-                        {
-                            string apiKey = DesktopAgent.Features.Weather.WeatherApiSettings.Read();
-
-                            string baseDate = DateTime.Now.ToString("yyyyMMdd");
-                            string baseTime = "0500";
-
-                            string url = $"https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst?" +
-                                         $"serviceKey={Uri.EscapeDataString(apiKey)}&numOfRows=1000&pageNo=1&dataType=JSON" +
-                                         $"&base_date={baseDate}&base_time={baseTime}&nx={coords.nx}&ny={coords.ny}";
-
-                            using var client = new HttpClient();
-                            string responseString = await client.GetStringAsync(url);
-
-                            using var doc = JsonDocument.Parse(responseString);
-                            var items = doc.RootElement
-                                .GetProperty("response")
-                                .GetProperty("body")
-                                .GetProperty("items")
-                                .GetProperty("item");
-
-                            var dailyData = new Dictionary<string, (double minTemp, double maxTemp, string skyCondition)>();
-
-                            foreach (var item in items.EnumerateArray())
-                            {
-                                string fcstDate = item.GetProperty("fcstDate").GetString() ?? "";
-                                string category = item.GetProperty("category").GetString() ?? "";
-                                string fcstValue = item.GetProperty("fcstValue").GetString() ?? "";
-
-                                if (fcstDate.Length == 8)
-                                {
-                                    string dateKey = $"{fcstDate.Substring(4, 2)}-{fcstDate.Substring(6, 2)}";
-
-                                    if (!dailyData.ContainsKey(dateKey))
-                                    {
-                                        dailyData[dateKey] = (999, -999, "맑음");
-                                    }
-
-                                    var current = dailyData[dateKey];
-
-                                    if (category == "TMP" && double.TryParse(fcstValue, out double temp))
-                                    {
-                                        if (temp < current.minTemp) current.minTemp = temp;
-                                        if (temp > current.maxTemp) current.maxTemp = temp;
-                                    }
-                                    else if (category == "SKY")
-                                    {
-                                        string sky = fcstValue switch
-                                        {
-                                            "1" => "맑음",
-                                            "3" => "구름많음",
-                                            "4" => "흐림",
-                                            _ => "맑음"
-                                        };
-                                        current.skyCondition = sky;
-                                    }
-
-                                    dailyData[dateKey] = current;
-                                }
-                            }
-
-                            var weatherList = new List<WeatherModel>();
-                            foreach (var kvp in dailyData)
-                            {
-                                if (weatherList.Count < 3)
-                                {
-                                    weatherList.Add(new WeatherModel
-                                    {
-                                        Date = kvp.Key,
-                                        Condition = kvp.Value.skyCondition,
-                                        TempRange = $"{kvp.Value.minTemp:F0}°C / {kvp.Value.maxTemp:F0}°C"
-                                    });
-                                }
-                            }
-
-                            Application.Current.Dispatcher.Invoke(() => {
-                                var weatherWindow = new WeatherWindow(cityName, weatherList);
-                                weatherWindow.Owner = mainWindow;
-
-                                if (mainWindow != null)
-                                {
-                                    weatherWindow.WindowStartupLocation = WindowStartupLocation.Manual;
-                                    weatherWindow.Loaded += (s, e) => {
-                                        weatherWindow.Left = mainWindow.Left + (mainWindow.Width / 2) - (weatherWindow.ActualWidth / 2);
-                                        weatherWindow.Top = mainWindow.Top - weatherWindow.ActualHeight - 5;
-                                    };
-                                }
-
-                                weatherWindow.ShowDialog();
-                            });
-                        }
-                        catch (Exception ex)
-                        {
-                            Application.Current.Dispatcher.Invoke(() => {
-                                DesktopAgent.Appearance.ProductDialog.Show(ex is DesktopAgent.Features.Weather.WeatherConfigurationException ? ex.Message : "기상청 날씨 정보를 불러오는 데 실패했습니다. 네트워크 또는 API 설정을 확인하세요.", "오류");
-                            });
-                        }
-                    });
-                });
-            })
+            new FeatureEntry("Weather", "날씨 안내", weatherOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, weatherOpen)
         })),
 
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
