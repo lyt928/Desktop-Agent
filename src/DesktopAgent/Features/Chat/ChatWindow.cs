@@ -108,7 +108,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
             }
         };
 
-        Closed += (_, _) => { closed = true; CancelAi(); session?.Dispose(); ForgetDrafts?.Invoke(); };
+        Closed += (_, _) => { closed = true; CancelAi(); importStop?.Cancel(); session?.Dispose(); ForgetDrafts?.Invoke(); };
         Closing += (_, e) => { if (localTaskBusy || CanForgetDrafts?.Invoke() == false) e.Cancel = true; };
         Update();
         Ready = InitializeAsync(create);
@@ -155,7 +155,9 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         send.Padding = new Thickness(12, 6, 12, 6);
         row.Children.Add(send);
         panel.Children.Add(row);
-        if (taskTools is not null) panel.Children.Add(BuildSavedTaskButton());
+        var localActions = new WrapPanel { Margin = new Thickness(0, 0, 0, 0) };
+        if (taskTools is not null) localActions.Children.Add(BuildSavedTaskButton());
+        localActions.Children.Add(BuildPasteButton()); panel.Children.Add(localActions);
         panel.Children.Add(BuildAiActions());
 
         var hint = new TextBlock
@@ -418,6 +420,12 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
             Margin = new Thickness(0, 4, 0, 0),
             Foreground = Appearance.AppTheme.Brush("ink")
         });
+        card.Children.Add(new TextBlock
+        {
+            Text = ScheduleInput.SourceLabel(result.Source) + (result.Method == EventExtractionMethod.Ai ? " · AI" : " · 로컬") +
+                (result.ReferenceTime is { } reference ? "\n해석 기준: " + reference.ToOffset(TimeSpan.FromHours(9)).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " (서울)" : ""),
+            FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Foreground = Appearance.AppTheme.Brush("muted")
+        });
         if (!string.IsNullOrWhiteSpace(result.Guidance))
             card.Children.Add(new TextBlock { Text = result.Guidance, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted"), Margin = new Thickness(0, 6, 0, 0) });
         if (result.UncertainFields.Count > 0)
@@ -545,13 +553,13 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
     private void CompleteActionPanel(Panel actions, string result)
     {
         actions.Children.Clear();
-        actions.Children.Add(new TextBlock { Text = result, FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") });
+        actions.Children.Add(new TextBlock { Text = result, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") });
         pendingActionPanels.Remove(actions);
     }
 
     private async Task RegisterDraftAsync(EventExtractionResult result, Panel actions)
     {
-        if (RegisterRequested is null || extracting || CanForgetDrafts?.Invoke() == false) return;
+        if (RegisterRequested is null || extracting || !ReferenceEquals(extraction, result) || CanForgetDrafts?.Invoke() == false) return;
         extracting = true;
         Update(false);
         try

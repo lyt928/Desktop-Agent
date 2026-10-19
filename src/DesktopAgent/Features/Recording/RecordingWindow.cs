@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using DesktopAgent.Features.ScheduleAutomation;
 
 namespace DesktopAgent.Features.Recording;
 
@@ -44,6 +45,7 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
     private string previousStatus = "";
     private bool busy;
     private bool shuttingDown;
+    public Func<ScheduleInput, Task>? ScheduleRequested { get; set; }
     private sealed record Row(RecordingInfo Info)
     {
         public string Label => $"{Info.Created.ToLocalTime():MM-dd HH:mm} · {(Info.Synthetic ? "합성 시험" : "마이크")} · {Info.DurationSeconds:F1}초 · {StateLabel}";
@@ -119,13 +121,13 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
         catch { status.Text = "녹음 저장소 확인 실패 · 기존 원본은 보존됩니다."; }
         finally { busy = false; UpdateState(); }
     }
-    private Button Add(Panel panel, string title, Func<Task> action)
+    private Button Add(Panel panel, string title, Func<Task> action, string? successNotice = null)
     {
         var button = new Button { Content = title, Margin = new Thickness(0, 3, 0, 3), Padding = new Thickness(6) };
         button.Click += async (_, _) => {
             if (busy) return;
             busy = true; UpdateState();
-            try { await action(); status.Text = Session.Status; }
+            try { await action(); status.Text = successNotice ?? Session.Status; }
             catch (OperationCanceledException) { managementStatus.Text = "작업을 취소했습니다. 원본은 보존됩니다."; }
             catch (Exception e) { status.Text = e is InvalidOperationException ? e.Message : "작업 실패 · 원본은 보존됩니다. 장치와 저장 공간을 확인해 주세요."; }
             finally { busy = false; UpdateState(); }
@@ -229,19 +231,46 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
     {
         results.Children.Clear(); var result = transcript!;
         foreach (var segment in result.Segments)
+        {
             Add(results, $"{segment.StartSeconds:F1}초 · {segment.Text}", async () => {
                 double seconds = await Task.Run(() => store.EvidenceTime(result, segment.Id));
                 await PlayAsync(result.RecordingId, seconds);
             });
+            AddScheduleAction(result, segment.Id, null, "이 전사 문장으로 일정 초안");
+        }
+        int summaryIndex = 0;
         foreach (var item in result.Summary)
         {
+            int selectedIndex = summaryIndex++;
             results.Children.Add(new TextBlock { Text = item.Text, TextWrapping = TextWrapping.Wrap });
             foreach (string reference in item.SegmentIds)
                 Add(results, "요약 근거 · " + result.Segments.Single(x => x.Id == reference).StartSeconds + "초", async () => {
                     double seconds = await Task.Run(() => store.EvidenceTime(result, reference));
                     await PlayAsync(result.RecordingId, seconds);
                 });
+            AddScheduleAction(result, null, selectedIndex, "이 요약으로 일정 초안");
         }
+    }
+    private void AddScheduleAction(RecordingResult result, string? segmentId, int? summaryIndex, string label)
+    {
+        if (ScheduleRequested is null) return;
+        var button = Add(results, label, () => SendScheduleAsync(result, segmentId, summaryIndex),
+            "선택 문장을 일정 확인 화면에 전달했습니다. 아직 등록하지 않았습니다.");
+        System.Windows.Automation.AutomationProperties.SetName(button, label);
+    }
+    internal async Task SendScheduleAsync(RecordingResult result, string? segmentId, int? summaryIndex)
+    {
+        if (ScheduleRequested is null || shuttingDown || !ReferenceEquals(transcript, result) || Selected().Id != result.RecordingId)
+            throw new InvalidOperationException("현재 선택한 전사·요약에서 다시 시도해 주세요.");
+        var input = segmentId is not null ? await RecordingScheduleAdapter.FromSegmentAsync(store, result, segmentId)
+            : await RecordingScheduleAdapter.FromSummaryAsync(store, result, summaryIndex ?? -1);
+        var validate = input.RevalidateSource!;
+        input = input with { RevalidateSource = async () => {
+            if (shuttingDown || !ReferenceEquals(transcript, result) || Selected().Id != result.RecordingId)
+                throw new InvalidOperationException("선택한 전사·요약이 바뀌었습니다. 현재 항목에서 다시 가져와 주세요.");
+            await validate();
+        } };
+        await ScheduleRequested(input);
     }
     public void Shutdown()
     {

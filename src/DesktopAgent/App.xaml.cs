@@ -73,6 +73,7 @@ public partial class App : Application
         FeatureCatalog.ConfigureRecording(async () => {
             if (recording == null) {
                 recording = new Features.Recording.RecordingWindow(new Features.Recording.RecordingStore(RecordingRoot ?? Features.Recording.RecordingStore.DefaultRoot));
+                recording.ScheduleRequested = async input => { OpenChat(); var target = chat!; await target.ImportScheduleAsync(input); };
                 recording.Show(); await recording.InitializeAsync();
             } else { recording.Show(); recording.Activate(); }
         });

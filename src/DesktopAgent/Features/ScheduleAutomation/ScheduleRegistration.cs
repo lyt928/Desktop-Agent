@@ -41,11 +41,12 @@ internal sealed class ScheduleRegistration
     {
         Extraction = extraction ?? throw new ArgumentNullException(nameof(extraction));
         Draft = extraction.Draft ?? throw new ArgumentException("A registration needs an extracted draft.", nameof(extraction));
+        if (!ScheduleInput.AllowedSource(extraction.Source)) throw new ArgumentException("지원하지 않는 입력 출처입니다.");
         this.provider = provider ?? throw new ArgumentNullException(nameof(provider));
         string sourceRef = string.IsNullOrWhiteSpace(Draft.SourceRef)
             ? Guid.NewGuid().ToString("N")
             : Draft.SourceRef;
-        Id = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes("chat-schedule:" + sourceRef)).AsSpan(0, 16));
+        Id = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(extraction.Source.ToString().ToLowerInvariant() + "-schedule:" + sourceRef)).AsSpan(0, 16));
         Notice = "등록 전입니다.";
     }
 
@@ -76,10 +77,12 @@ internal sealed class ScheduleRegistration
         Notice = "로컬에 저장 중입니다.";
         try
         {
+            await RevalidateSourceAsync();
             await provider.InitializeAsync();
             var stored = await provider.GetAsync(Id);
             if (stored is null)
             {
+                await RevalidateSourceAsync();
                 await provider.CreateAsync(attempt);
                 stored = await provider.GetAsync(Id);
             }
@@ -93,12 +96,25 @@ internal sealed class ScheduleRegistration
                 (attempt.AllDay ? " 종일 일정으로 저장했습니다." : " 시작 10분 전 알림이 적용됩니다.");
             return true;
         }
+        catch (SourceChangedException)
+        {
+            Notice = "가져온 전사·요약의 원본/근거 또는 선택을 확인하지 못했습니다. 최신 항목에서 다시 가져와 주세요.";
+            return false;
+        }
         catch (Exception)
         {
             Notice = "저장 결과를 확인하지 못했습니다. 입력을 유지합니다. 재시도하면 같은 번호로 확인하며 중복 등록하지 않습니다.";
             return false;
         }
         finally { Busy = false; }
+    }
+
+    private sealed class SourceChangedException : Exception { }
+    private async Task RevalidateSourceAsync()
+    {
+        if (Extraction.RevalidateSource is null) return;
+        try { await Extraction.RevalidateSource(); }
+        catch (Exception) { throw new SourceChangedException(); }
     }
 
     private bool TryCreateAttempt(string title, string dateText, string startText, string endText,
@@ -126,7 +142,7 @@ internal sealed class ScheduleRegistration
             {
                 Id = Id, Type = WorkItemType.Event, Title = title.Trim(),
                 AllDay = true, StartDate = date, EndDateExclusive = date.AddDays(1),
-                TimeZoneId = Draft.TimeZoneId, Source = WorkItemSource.Chat,
+                TimeZoneId = Draft.TimeZoneId, Source = Extraction.Source,
                 Status = WorkItemStatus.Confirmed
             };
             error = string.Empty;
@@ -162,7 +178,7 @@ internal sealed class ScheduleRegistration
         {
             Id = Id, Type = WorkItemType.Event, Title = title.Trim(),
             StartAt = startAt, EndAt = endAt, TimeZoneId = Draft.TimeZoneId,
-            Source = WorkItemSource.Chat, Status = WorkItemStatus.Confirmed,
+            Source = Extraction.Source, Status = WorkItemStatus.Confirmed,
             RemindAt = startAt.AddMinutes(-10)
         };
         error = string.Empty;

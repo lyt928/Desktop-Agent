@@ -104,7 +104,8 @@ internal sealed partial class ChatWindow
             if (!CalendarEventDraft.TryCreate(draft.Title, date!.Value, time,
                 TimeOnly.ParseExact(draft.EndTime!, "HH:mm", CultureInfo.InvariantCulture), "Asia/Seoul", requestId, out var calendar, out _))
             { AddBotMessage("일정 필드를 확인하지 못했어요. 캘린더에서 직접 입력해 주세요.", ManualCalendarRequested is not null ? AddManualButton : null); return; }
-            extraction = new(EventExtractionStatus.DraftReady, calendar, Array.Empty<EventDraftField>(), "AI 일정 초안 · 확인 후 등록하세요.");
+            extraction = new(EventExtractionStatus.DraftReady, calendar, Array.Empty<EventDraftField>(), "AI 일정 초안 · 확인 후 등록하세요.")
+                { Method = EventExtractionMethod.Ai, ReferenceTime = DateTimeOffset.UtcNow };
             AddScheduleCard(extraction); return;
         }
         if (taskTools is null) { AddBotMessage("해당 도구가 연결되지 않았습니다. 작업을 실행하지 않았습니다."); return; }

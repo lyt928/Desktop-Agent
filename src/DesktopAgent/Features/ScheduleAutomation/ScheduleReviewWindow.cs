@@ -31,7 +31,8 @@ internal sealed class ScheduleReviewWindow : DesktopAgent.Appearance.ProductWind
         Content = panel;
         panel.Children.Add(new TextBlock
         {
-            Text = "로컬 규칙 추출 초안\n확인·등록 전에는 일정이 저장되지 않습니다.",
+            Text = (registration.Extraction.Method == EventExtractionMethod.Ai ? "AI 일정 초안" : "로컬 규칙 추출 초안") +
+                " · " + ScheduleInput.SourceLabel(registration.Extraction.Source) + "\n확인·등록 전에는 일정이 저장되지 않습니다.",
             TextWrapping = TextWrapping.Wrap
         });
 

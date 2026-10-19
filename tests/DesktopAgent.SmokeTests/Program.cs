@@ -14,6 +14,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if(args.Length==2&&args[0]=="--t24-inputs-read")
+        {try{ScheduleInputTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
         if(args.Length==1&&args[0]=="--chat-ai-connection-check")
         {try{ChatAiTests.CheckConfiguredConnectionAsync().GetAwaiter().GetResult();return 0;}catch{Console.Error.WriteLine("FAIL T14 configured gateway connection; credentials and exception details omitted.");return 1;}}
         if (args.Length == 2 && args[0] == "--t14-tasks-read")
@@ -105,6 +107,8 @@ internal static class Program
                 { await ChatTaskTests.RunAsync(); result = 0; return; }
                 if (args.Length == 1 && args[0] == "--chat-ai-only")
                 { await ChatAiTests.RunAsync(); result = 0; return; }
+                if (args.Length == 1 && args[0] == "--schedule-inputs-only")
+                { await ScheduleInputTests.RunAsync(); result = 0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-only") { await AppearanceTests.RunAsync((CharacterWindow)application.MainWindow); result=0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-extra") { await AppearanceTests.ExtraAsync((CharacterWindow)application.MainWindow); result=0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-controls") { await AppearanceTests.ControlsAsync((CharacterWindow)application.MainWindow); result=0; return; }
@@ -234,6 +238,7 @@ internal static class Program
                 await ChatTests.RunAsync();
                 await ChatTaskTests.RunAsync();
                 await ChatAiTests.RunAsync();
+                await ScheduleInputTests.RunAsync();
                 await ScheduleAutomationTests.RunAsync();
                 await TodoStoreTests.RunAsync();
                 await OrganizerTests.RunAsync();
