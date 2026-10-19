@@ -162,6 +162,7 @@ public partial class App : Application
         var enabledWindows = Windows.Cast<Window>().Where(w => w.IsEnabled).ToArray();
         foreach (var window in enabledWindows) window.IsEnabled = false;
         try {
+            await FeatureCatalog.StopTranslationAsync();
             while(scheduleRegistration?.Busy==true) await System.Threading.Tasks.Task.Delay(50);
             if (await Features.PersonalOrganizerWindow.FlushForShutdownAsync()) Shutdown();
         }

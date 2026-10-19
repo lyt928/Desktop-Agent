@@ -40,6 +40,21 @@ public static class FeatureCatalog
     private static Action? chatOpen;
     private static Action? newsOpen;
     private static Action? weatherOpen;
+    private static SubtitleWindow? translation;
+    public static Task StopTranslationAsync() => translation?.ShutdownAsync() ?? Task.CompletedTask;
+    private static void OpenTranslation()
+    {
+        if (translation is not null) { translation.Activate(); return; }
+        var window = translation = new SubtitleWindow { Owner = Application.Current.MainWindow };
+        window.Closed += (_, _) => { if (ReferenceEquals(translation, window)) translation = null; };
+        window.Loaded += (_, _) => {
+            var owner = window.Owner; if (owner is null) return;
+            var area = SystemParameters.WorkArea;
+            window.Left = Math.Clamp(owner.Left + (owner.Width - window.ActualWidth) / 2, area.Left, Math.Max(area.Left, area.Right - window.ActualWidth));
+            window.Top = Math.Clamp(owner.Top + owner.Height + 10, area.Top, Math.Max(area.Top, area.Bottom - window.ActualHeight));
+        };
+        window.Show();
+    }
     public static void ConfigureWeather(Action? open) { weatherOpen = open; Groups = BuildGroups(); }
     public static void ConfigureNews(Action? open) { newsOpen = open; Groups = BuildGroups(); }
     public static void ConfigureChat(Action? open) { chatOpen = open; Groups = BuildGroups(); }
@@ -58,38 +73,7 @@ public static class FeatureCatalog
         new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
             new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),
             new FeatureEntry("WatchTogether", "같이보기"),
-            new FeatureEntry("Translation", "실시간 음성 번역", FeatureAvailability.Available, () => {
-                Application.Current.Dispatcher.Invoke(() => {
-                    var mainWindow = Application.Current.MainWindow;
-
-                    var subtitleWindow = new SubtitleWindow();
-                    subtitleWindow.Owner = mainWindow;
-
-                    if (mainWindow != null)
-                    {
-                        subtitleWindow.WindowStartupLocation = WindowStartupLocation.Manual;
-                        subtitleWindow.Loaded += (s, e) => {
-                            subtitleWindow.Left = mainWindow.Left + (mainWindow.Width / 2) - (subtitleWindow.ActualWidth / 2);
-                            subtitleWindow.Top = mainWindow.Top + mainWindow.Height + 10;
-                        };
-                    }
-
-                    subtitleWindow.Show();
-
-                    var speechService = new SpeechService();
-                    speechService.OnSpeechRecognized += (sender, recognizedText) => {
-                        Application.Current.Dispatcher.Invoke(() => {
-                            subtitleWindow.SubtitleTextBlock.Text = recognizedText;
-                        });
-                    };
-
-                    speechService.StartListening();
-
-                    subtitleWindow.Closed += (s, e) => {
-                        speechService.StopListening();
-                    };
-                });
-            })
+            new FeatureEntry("Translation", "음성 자막 · 번역 준비 중", FeatureAvailability.Available, OpenTranslation)
         })),
 
         new FeatureGroup("Schedule", "일정·메모", Array.AsReadOnly(new[] {

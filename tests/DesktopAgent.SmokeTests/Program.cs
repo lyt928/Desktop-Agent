@@ -121,6 +121,8 @@ internal static class Program
                 { await ChatAiTests.RunAsync(); result = 0; return; }
                 if (args.Length == 1 && args[0] == "--schedule-inputs-only")
                 { await ScheduleInputTests.RunAsync(); result = 0; return; }
+                if (args.Length == 1 && args[0] == "--translation-recovery-only")
+                { await TranslationRecoveryTests.RunAsync(); result = 0; return; }
                 if (args.Length == 1 && args[0] is "--schedule-prepared-only" or "--schedule-prepared-real")
                 { await SchedulePreparedResultTests.RunAsync(args[0] == "--schedule-prepared-real"); result = 0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-only") { await AppearanceTests.RunAsync((CharacterWindow)application.MainWindow); result=0; return; }
@@ -274,6 +276,7 @@ internal static class Program
                 await TimerIntegrationTests.RunAsync(window);
                 await RecordingTests.RunAsync();
                 await RecordingProcessingTests.RunAsync();
+                await TranslationRecoveryTests.RunAsync();
                 noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck();
                 result = 0;
             }
