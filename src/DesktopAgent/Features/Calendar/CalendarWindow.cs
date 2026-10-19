@@ -388,7 +388,12 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         if (item.Type == WorkItemType.Todo && item.Status == WorkItemStatus.Done) metadata += " · 완료";
         if (!string.IsNullOrWhiteSpace(item.Location)) metadata += "  ·  " + item.Location;
         if (item.Type == WorkItemType.Event && item.Status == WorkItemStatus.Pending) metadata += "  ·  확인 전";
-        if (!string.IsNullOrWhiteSpace(item.RecurrenceRule)) metadata += "  ·  반복 규칙 보존";
+        if (!string.IsNullOrWhiteSpace(item.RecurrenceRule))
+        {
+            var start = item.StartAt ?? DateTimeOffset.UtcNow;
+            bool supported = DesktopAgent.Common.Notifications.NotificationRecurrence.TryExpand(item, start, start, out _, out var reason);
+            metadata += "  ·  반복 규칙 보존" + (supported ? " · 회차별 알림 지원" : " · 반복 알림 미지원: " + reason);
+        }
         details.Children.Add(new TextBlock
         {
             Text = metadata,

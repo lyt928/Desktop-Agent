@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Interop;
@@ -14,6 +16,7 @@ internal sealed class CharacterNotificationBubbleWindow : DesktopAgent.Appearanc
 {
     private readonly CharacterWindow character;
     private readonly StackPanel itemsPanel = new() { Margin = new Thickness(14, 6, 14, 12) };
+    public Func<NotificationCandidate, Task<string?>>? Snooze { get; set; }
 
     public CharacterNotificationBubbleWindow(CharacterWindow character)
     {
@@ -52,6 +55,7 @@ internal sealed class CharacterNotificationBubbleWindow : DesktopAgent.Appearanc
             FontSize = 12
         };
         closeButton.Click += (_, _) => Close();
+        AutomationProperties.SetName(closeButton, "알림 말풍선 닫기");
 
         var header = new DockPanel { Margin = new Thickness(14, 12, 12, 4) };
         DockPanel.SetDock(closeButton, Dock.Right);
@@ -120,6 +124,36 @@ internal sealed class CharacterNotificationBubbleWindow : DesktopAgent.Appearanc
                 Foreground = DesktopAgent.Appearance.AppTheme.Brush("muted"),
                 TextWrapping = TextWrapping.Wrap
             });
+            if (item.Key.Kind == NotificationKind.StartReminder && Snooze is not null)
+            {
+                var snooze = new Button { Content = "10분 뒤 다시 알림", FontSize = 13,
+                    HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0),
+                    Padding = new Thickness(10, 6, 10, 6), Tag = item.Key };
+                AutomationProperties.SetName(snooze, item.Title + " · 10분 뒤 다시 알림");
+                var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12,
+                    Foreground = DesktopAgent.Appearance.AppTheme.Brush("danger"), Visibility = Visibility.Collapsed,
+                    Margin = new Thickness(0, 5, 0, 0) };
+                AutomationProperties.SetLiveSetting(feedback, AutomationLiveSetting.Polite);
+                if (item.ExpiresAtUtc is DateTimeOffset end && DateTimeOffset.UtcNow.AddMinutes(10) >= end)
+                {
+                    snooze.IsEnabled = false; feedback.Visibility = Visibility.Visible;
+                    feedback.Text = "10분 뒤에는 일정이 끝나요.";
+                }
+                snooze.Click += async (_, _) =>
+                {
+                    if (!snooze.IsEnabled) return;
+                    snooze.IsEnabled = false; snooze.Content = "저장 중…"; feedback.Visibility = Visibility.Collapsed;
+                    string? error;
+                    try { error = await Snooze(item); }
+                    catch { error = "다시 알림을 저장하지 못했어요. 다시 시도해 주세요."; }
+                    if (error is not null)
+                    {
+                        feedback.Text = error; feedback.Visibility = Visibility.Visible;
+                        snooze.Content = "10분 뒤 다시 알림"; snooze.IsEnabled = true;
+                    }
+                };
+                row.Children.Add(snooze); row.Children.Add(feedback);
+            }
             itemsPanel.Children.Add(row);
         }
     }

@@ -232,6 +232,7 @@ public sealed class StorageController
     public StorageController(StorageSession? session = null, StorageScanner? scanner = null)
     { this.session = session ?? new(new StorageRepository(StorageRepository.DefaultPath)); this.scanner = scanner; }
     private StorageWindow? window;
+    public StorageSession Session => session;
     public StorageWindow Show()
     {
         if (window is null) { window = new StorageWindow(session, scanner, Feedback); window.Initialization = window.InitializeAsync(); }

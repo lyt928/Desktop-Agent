@@ -37,6 +37,7 @@ public sealed record AiResult(string RequestId, AiStatus Status, string? Answer 
     long ReservedMicroUsd = 0, long? SettledMicroUsd = null, string? ProviderRequestId = null)
 {
     public string CostBasis { get; init; } = "simulated";
+    public AiTaskDraft? TaskDraft { get; init; }
     public bool IsExecutionSuccess => false; // A model response never registers a calendar event.
 }
 
@@ -61,7 +62,10 @@ public sealed record MockPolicy(long RequestLimit = 250_000, long DayLimit = 1_0
 }
 
 public sealed record MockReply(AiStatus Status, string? Answer, ScheduleDraft? Draft,
-    AiUsage Usage, string ProviderRequestId);
+    AiUsage Usage, string ProviderRequestId)
+{
+    public AiTaskDraft? TaskDraft { get; init; }
+}
 
 public interface IAiProvider
 {

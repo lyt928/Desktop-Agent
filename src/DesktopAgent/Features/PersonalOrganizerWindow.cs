@@ -366,6 +366,26 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         pendingTransfers.Add(transfer);
         return FinishTransferAsync(transfer);
     }
+    internal static async Task SaveChatTodoAsync(DesktopAgent.Common.Events.LocalProvider provider, DesktopAgent.Common.Events.WorkItem item)
+    {
+        if (item.Type != DesktopAgent.Common.Events.WorkItemType.Todo) throw new ArgumentException("할 일만 저장할 수 있어요.");
+        var window = current;
+        if (window is not null)
+        {
+            if (window.scheduleDrafts.Count > 0) throw new System.IO.IOException("할 일 창의 적용 전 기한/알림 변경을 먼저 적용하거나 취소해 주세요.");
+            window.saveTimer.Stop();
+            if (window.dirty && !await window.PersistAsync()) throw new System.IO.IOException("열린 할 일 창의 편집을 저장하지 못했어요.");
+        }
+        bool enabled = window?.IsEnabled ?? true;
+        if (window is not null) window.IsEnabled = false;
+        try
+        {
+            await provider.CreateAsync(item);
+            if (window is not null) await window.ReloadAsync();
+            Saved?.Invoke();
+        }
+        finally { if (window is not null) window.IsEnabled = enabled; }
+    }
     private static async Task<bool> FinishTransferAsync(Task<bool> transfer)
     {
         try { return await transfer; }

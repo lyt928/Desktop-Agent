@@ -2,7 +2,8 @@ using DesktopAgent.Common.Services;
 
 namespace DesktopAgent.AiRelay;
 
-// Session approval: 2026-10-19, synthetic text only, <=10 sends and <=USD 0.10.
+// Session approval: 2026-10-19, fixed fixtures by default; explicitly opted-in current chat text
+// shares the SAME <=10 sends and <=USD 0.10 grant. Never rotate the policy/ledger for a new scope.
 // Expiry prevents reusing the grant after the 90-day accounting retention window.
 public static class LiveTrial
 {
@@ -28,7 +29,8 @@ public sealed class LiveUsageLedger(string path) : UsageLedger(path, "live");
 
 public sealed class LiveAiService : AiRequestService
 {
-    public LiveAiService(LiveUsageLedger ledger, IAiProvider provider, Func<DateTimeOffset>? clock = null)
+    public LiveAiService(LiveUsageLedger ledger, IAiProvider provider, Func<DateTimeOffset>? clock = null, bool allowChatTasks = false)
         : base(ledger, provider, LiveTrial.Policy, clock, "live",
-            r => (clock?.Invoke() ?? DateTimeOffset.UtcNow) < LiveTrial.ExpiresAt && LiveTrial.Allows(r)) { }
+            r => (clock?.Invoke() ?? DateTimeOffset.UtcNow) < LiveTrial.ExpiresAt &&
+                (LiveTrial.Allows(r) || allowChatTasks && TaskAiContract.Allows(r)), allowChatTasks) { }
 }

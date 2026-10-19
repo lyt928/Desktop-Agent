@@ -26,6 +26,8 @@ public partial class App : Application
     private Features.Chat.ChatWindow? chat;
     private Features.ScheduleAutomation.ScheduleReviewWindow? scheduleReview;
     private Features.ScheduleAutomation.ScheduleRegistration? scheduleRegistration;
+    private Features.Chat.LocalTaskService? chatTools;
+    private Features.Chat.ChatAiConnection? chatAi;
     private readonly System.Windows.Threading.DispatcherTimer chatCleanup = new() { Interval=TimeSpan.FromDays(1) };
     public StorageController Storage { get; }
     public LocalProvider WorkItems { get; }
@@ -85,15 +87,18 @@ public partial class App : Application
             _ = news.RefreshAsync();
         });
         tray = new TrayController(mainCharacter, RequestShutdown);
+        var notificationPresenter = new CharacterNotificationPresenter(mainCharacter);
         var localNotifications = new LocalNotificationService(
             localWorkItems,
             localWorkItems,
-            new CharacterNotificationPresenter(mainCharacter),
+            notificationPresenter,
             () => mainCharacter.IsNotificationSuppressed || Volatile.Read(ref characterHidden));
         notifications = localNotifications;
+        notificationPresenter.Snooze = localNotifications.SnoozeAsync;
         mainCharacter.NotificationSuppressionChanged += OnNotificationSuppressionChanged;
         mainCharacter.IsVisibleChanged += OnCharacterVisibilityChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.TimeChanged += OnNotificationTimeChanged;
         SystemEvents.PowerModeChanged += OnNewsPowerModeChanged;
         mainCharacter.MouseRightButtonUp += (_, args) =>
         {
@@ -155,6 +160,7 @@ public partial class App : Application
         Appearance.GenieMotion.StopAll();
         chatCleanup.Stop(); chat?.Close(); FeatureCatalog.ConfigureChat(null);
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.TimeChanged -= OnNotificationTimeChanged;
         SystemEvents.PowerModeChanged -= OnNewsPowerModeChanged;
         if (character is not null)
         {
@@ -171,6 +177,7 @@ public partial class App : Application
             timerSession.Countdown.Updated -= updateTimerBadge;
         }
         timerSession?.Dispose();
+        chatAi?.Dispose();
         Common.Navigation.FeatureCatalog.OpenTimer = null;
         tray?.Dispose();
         try
@@ -194,9 +201,20 @@ public partial class App : Application
     private void OpenChat()
     {
         if(chat is null) {
+            chatTools ??= new Features.Chat.LocalTaskService(WorkItems,
+                new Features.Chat.LocalTaskStore(System.IO.Path.Combine(ChatRoot,"confirmed-tasks.db")), Storage.Session)
+            {
+                OpenMemo = async (id, text) => { await Dispatcher.InvokeAsync(() => Features.StickyNotes.StickyNoteWindow.OpenDraft(id, text)); },
+                SaveTodo = item => Features.PersonalOrganizerWindow.SaveChatTodoAsync(WorkItems, item),
+                OpenTimer = async seconds => {
+                    if (timerSession is null) throw new InvalidOperationException("타이머가 아직 준비되지 않았어요.");
+                    await timerSession.LoadCountdownDraftAsync(seconds);
+                }
+            };
             chat=new Features.Chat.ChatWindow(
                 ()=>Features.Chat.ChatSession.CreateAsync(ChatRoot),
-                new Features.ScheduleAutomation.LocalRuleExtractor(), WorkItems);
+                new Features.ScheduleAutomation.LocalRuleExtractor(), WorkItems, chatTools);
+            chat.AiSend = (request, stop) => (chatAi ??= new Features.Chat.ChatAiConnection()).SendAsync(request, stop);
             chat.CanForgetDrafts=()=>scheduleRegistration?.Busy!=true;
             chat.ForgetDrafts=()=> { scheduleReview?.Close(); scheduleRegistration=null; };
             chat.ManualCalendarRequested=()=>OpenCalendar(character!);
@@ -239,6 +257,12 @@ public partial class App : Application
         bool hidden = !(bool)e.NewValue;
         Volatile.Write(ref characterHidden, hidden);
         if (!hidden) notifications?.RequestImmediateCheck();
+    }
+
+    private void OnNotificationTimeChanged(object? sender, EventArgs e)
+    {
+        TimeZoneInfo.ClearCachedData();
+        notifications?.RequestImmediateCheck();
     }
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)

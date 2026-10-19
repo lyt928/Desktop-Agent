@@ -120,6 +120,15 @@ internal sealed class StickyNoteWindow : DesktopAgent.Appearance.ProductWindow
     }
 
     public static void OpenNew() => new StickyNoteWindow().Show();
+    private static readonly System.Collections.Generic.Dictionary<Guid, StickyNoteWindow> drafts = new();
+    internal static StickyNoteWindow OpenDraft(Guid id, string text)
+    {
+        if (id == Guid.Empty || string.IsNullOrWhiteSpace(text) || text.Length > 8000) throw new ArgumentException("임시 메모 내용을 확인하세요.");
+        if (drafts.TryGetValue(id, out var existing)) { existing.Activate(); return existing; }
+        var note = new StickyNoteWindow(); note.editor.Text = text; drafts.Add(id, note);
+        note.Closed += (_, _) => drafts.Remove(id);
+        note.Show(); return note;
+    }
 
     private async Task MoveToTodo()
     {

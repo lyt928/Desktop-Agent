@@ -11,7 +11,7 @@ namespace DesktopAgent.AiRelay;
 public static class RelayHost
 {
     public static WebApplication Build(string directory, string token, IAiProvider provider, int port = 47831,
-        Func<DateTimeOffset>? clock = null)
+        Func<DateTimeOffset>? clock = null, bool allowChatTasks = false)
     {
         if (token.Length < 64 || port < 0 || port > 65535) throw new ArgumentException("Invalid relay settings.");
         Directory.CreateDirectory(directory);
@@ -23,7 +23,7 @@ public static class RelayHost
             var now = clock ?? (() => DateTimeOffset.UtcNow);
             var ledger = new LiveUsageLedger(Path.Combine(directory, "live-usage.db"));
             ledger.Read(LiveTrial.Policy, now()); // Startup expiry and policy compatibility, before listening.
-            var service = new LiveAiService(ledger, provider, now);
+            var service = new LiveAiService(ledger, provider, now, allowChatTasks);
             var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = Array.Empty<string>() });
             builder.Logging.ClearProviders(); // No bodies, headers, key, or provider exception logging.
             builder.WebHost.UseKestrel(options =>

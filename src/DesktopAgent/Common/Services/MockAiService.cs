@@ -18,12 +18,13 @@ public class AiRequestService
     private readonly IAiProvider provider;
     private readonly string mode;
     private readonly Func<AiRequest, bool>? allowedInput;
+    private readonly bool allowTaskScope;
     private readonly Func<DateTimeOffset> clock;
     private readonly ConcurrentDictionary<string, Task<AiResult>> inFlight = new();
 
     protected AiRequestService(UsageLedger ledger, IAiProvider provider,
         MockPolicy? policy = null, Func<DateTimeOffset>? clock = null,
-        string mode = "mock", Func<AiRequest, bool>? allowedInput = null)
+        string mode = "mock", Func<AiRequest, bool>? allowedInput = null, bool allowTaskScope = false)
     {
         this.ledger = ledger;
         this.provider = provider;
@@ -31,6 +32,7 @@ public class AiRequestService
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.mode = mode;
         this.allowedInput = allowedInput;
+        this.allowTaskScope = allowTaskScope;
     }
 
     public async Task<AiResult> SendAsync(MockAccess access, AiRequest request, CancellationToken cancellationToken = default)
@@ -99,9 +101,9 @@ public class AiRequestService
         {
             var result = await settlement.WaitAsync(remaining, cancellationToken).ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested)
-                return result with { Status = AiStatus.Cancelled, Answer = null, Draft = null };
+                return result with { Status = AiStatus.Cancelled, Answer = null, Draft = null, TaskDraft = null };
             if (clock() >= request.Deadline)
-                return result with { Status = AiStatus.PendingSettlement, Answer = null, Draft = null, ErrorCode = "deadline_elapsed" };
+                return result with { Status = AiStatus.PendingSettlement, Answer = null, Draft = null, TaskDraft = null, ErrorCode = "deadline_elapsed" };
             return result;
         }
         catch (TimeoutException)
@@ -156,12 +158,14 @@ public class AiRequestService
             if (stop.IsCancellationRequested)
                 return new(request.RequestId, AiStatus.Cancelled, Usage: usage, ReservedMicroUsd: reserve,
                     SettledMicroUsd: cost, ProviderRequestId: reply.ProviderRequestId);
-            bool valid = request.Operation == "chat.answer"
+            bool valid = request.Operation == "task.draft"
+                ? reply.Status == AiStatus.Draft && reply.TaskDraft?.Valid() == true && reply.Answer is null && reply.Draft is null
+                : reply.TaskDraft is null && (request.Operation == "chat.answer"
                 ? reply.Status == AiStatus.Answer && !string.IsNullOrWhiteSpace(reply.Answer) && reply.Answer.Length <= 8000 && reply.Draft == null
-                : ValidDraft(reply, request);
+                : ValidDraft(reply, request));
             return new(request.RequestId, valid ? reply.Status : AiStatus.Rejected,
                 valid ? reply.Answer : null, valid ? reply.Draft : null, valid ? null : "invalid_output",
-                usage, reserve, cost, reply.ProviderRequestId);
+                usage, reserve, cost, reply.ProviderRequestId) { TaskDraft = valid ? reply.TaskDraft : null };
         }
         finally { stop.Dispose(); }
     }
@@ -189,8 +193,8 @@ public class AiRequestService
     {
         if (!access.Allowed || string.IsNullOrWhiteSpace(access.TeamId) || access.TeamId.Length > 64) return "access_denied";
         if (!policy.Valid) return "policy_unavailable";
-        if (r.ContractVersion != 1 || r.Mode != mode || r.ConsentScopeId != "synthetic-text-v1" ||
-            r.Operation is not ("chat.answer" or "schedule.draft")) return "scope_denied";
+        bool legacyScope = r.ConsentScopeId == "synthetic-text-v1" && r.Operation is "chat.answer" or "schedule.draft";
+        if (r.ContractVersion != 1 || r.Mode != mode || !(legacyScope || allowTaskScope && TaskAiContract.Allows(r))) return "scope_denied";
         if (allowedInput != null && !allowedInput(r)) return "synthetic_fixture_required";
         if (string.IsNullOrEmpty(r.RequestId) || !AiRequestIds.TryGetIssuedAt(r.RequestId, out var issued) ||
             issued > now || issued.AddDays(90) <= now) return "request_expired_or_invalid";

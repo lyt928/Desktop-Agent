@@ -14,9 +14,9 @@ namespace DesktopAgent.Common.Events;
 /// SQLite-backed provider for shared event, todo, and memo records.
 /// Synchronous SQLite work is moved to the thread pool so callers can await it from WPF.
 /// </summary>
-public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
+public sealed partial class LocalProvider : IWorkItemProvider, INotificationDeliveryStore
 {
-    private const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
     private readonly string connectionString;
     private readonly SemaphoreSlim initializationGate = new(1, 1);
     private volatile bool initialized;
@@ -156,9 +156,20 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
             create.Transaction = transaction;
             create.CommandText = SchemaV2;
             create.ExecuteNonQuery();
+            version = 2;
+        }
+        if (version == 2)
+        {
+            using SqliteCommand create = connection.CreateCommand();
+            create.Transaction = transaction;
+            create.CommandText = SchemaV3;
+            create.ExecuteNonQuery();
+        }
+        if (version < CurrentSchemaVersion)
+        {
             using SqliteCommand setVersion = connection.CreateCommand();
             setVersion.Transaction = transaction;
-            setVersion.CommandText = "PRAGMA user_version = 2;";
+            setVersion.CommandText = $"PRAGMA user_version = {CurrentSchemaVersion};";
             setVersion.ExecuteNonQuery();
         }
         transaction.Commit();

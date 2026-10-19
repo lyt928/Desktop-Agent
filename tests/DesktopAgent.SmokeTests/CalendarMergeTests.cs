@@ -74,7 +74,7 @@ internal static class CalendarMergeTests
         {
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "DROP TABLE notification_log; PRAGMA user_version=1;";
+            command.CommandText = "DROP TABLE notification_delivery; DROP TABLE notification_log; PRAGMA user_version=1;";
             command.ExecuteNonQuery();
         }
         provider = new LocalProvider(database);
@@ -121,11 +121,11 @@ internal static class CalendarMergeTests
         private int count;
         public int Count => Volatile.Read(ref count);
         public NotificationCandidate[] Items = Array.Empty<NotificationCandidate>();
-        public Task PresentAsync(NotificationBatch batch, CancellationToken cancellationToken = default)
+        public Task<bool> PresentAsync(NotificationBatch batch, CancellationToken cancellationToken = default)
         {
             Items = batch.Items.ToArray();
             Interlocked.Increment(ref count);
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
     private static bool Busy(CalendarWindow window) => (bool)typeof(CalendarWindow).GetField("busy", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;

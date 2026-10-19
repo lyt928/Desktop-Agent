@@ -50,11 +50,11 @@ internal static class T32PersistenceTests
             await SchemaGuardsAsync(root);
             string concurrent = Path.Combine(root, "concurrent.db");
             await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => new LocalProvider(concurrent).InitializeAsync()));
-            Check(Scalar(concurrent, "PRAGMA user_version") == "2" && Scalar(concurrent, "PRAGMA integrity_check") == "ok",
+            Check(Scalar(concurrent, "PRAGMA user_version") == LocalProvider.CurrentSchemaVersion.ToString() && Scalar(concurrent, "PRAGMA integrity_check") == "ok",
                 "independent providers initialize one fresh database concurrently without schema races");
             string processConcurrent = Path.Combine(root, "process-concurrent.db");
             await Task.WhenAll(ChildAsync("--t32-init", processConcurrent), ChildAsync("--t32-init", processConcurrent));
-            Check(Scalar(processConcurrent, "PRAGMA user_version") == "2" && Scalar(processConcurrent, "PRAGMA integrity_check") == "ok",
+            Check(Scalar(processConcurrent, "PRAGMA user_version") == LocalProvider.CurrentSchemaVersion.ToString() && Scalar(processConcurrent, "PRAGMA integrity_check") == "ok",
                 "two separate processes initialize the same LocalAppData fixture safely");
         }
         catch (Exception ex)
@@ -81,7 +81,7 @@ internal static class T32PersistenceTests
         if (command == "--t32-init")
         {
             await provider.InitializeAsync();
-            Check(Scalar(path, "PRAGMA user_version") == "2", "independent process initializes supported schema");
+            Check(Scalar(path, "PRAGMA user_version") == LocalProvider.CurrentSchemaVersion.ToString(), "independent process initializes supported schema");
             return 0;
         }
         if (command == "--t32-seed")
@@ -135,7 +135,7 @@ internal static class T32PersistenceTests
 
         string migration = Path.Combine(root, "migration.db");
         await new LocalProvider(migration).CreateAsync(new WorkItem { Id = MemoId, Type = WorkItemType.Memo, Title = "T32 migration sentinel" });
-        Execute(migration, "DROP TABLE notification_log; CREATE INDEX ix_notification_log_created ON work_items(title); PRAGMA user_version=1;");
+        Execute(migration, "DROP TABLE notification_delivery; DROP TABLE notification_log; CREATE INDEX ix_notification_log_created ON work_items(title); PRAGMA user_version=1;");
         bool failed = false;
         try { await new LocalProvider(migration).InitializeAsync(); } catch (SqliteException) { failed = true; }
         Check(failed && Scalar(migration, "PRAGMA user_version") == "1" &&
@@ -145,7 +145,7 @@ internal static class T32PersistenceTests
         Execute(migration, "DROP INDEX ix_notification_log_created;");
         var retry = new LocalProvider(migration);
         await retry.InitializeAsync();
-        Check(Scalar(migration, "PRAGMA user_version") == "2" && (await retry.GetAsync(MemoId))?.Title == "T32 migration sentinel",
+        Check(Scalar(migration, "PRAGMA user_version") == LocalProvider.CurrentSchemaVersion.ToString() && (await retry.GetAsync(MemoId))?.Title == "T32 migration sentinel",
             "migration retries safely after the injected cause is removed");
         string corrupt = Path.Combine(root, "corrupt.db");
         File.WriteAllText(corrupt, "T32 deliberately invalid SQLite fixture");

@@ -14,6 +14,15 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if(args.Length==1&&args[0]=="--chat-ai-connection-check")
+        {try{ChatAiTests.CheckConfiguredConnectionAsync().GetAwaiter().GetResult();return 0;}catch{Console.Error.WriteLine("FAIL T14 configured gateway connection; credentials and exception details omitted.");return 1;}}
+        if (args.Length == 2 && args[0] == "--t14-tasks-read")
+        { try { ChatTaskTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult(); return 0; } catch(Exception ex) { Console.Error.WriteLine(ex); return 1; } }
+        if (args.Length == 2 && args[0] == "--t18-pending")
+        {
+            try { T18NotificationTests.SeedPendingAsync(args[1]).GetAwaiter().GetResult(); return 0; }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
         if (args.Length == 2 && args[0] is "--t32-seed" or "--t32-verify" or "--t32-init")
         {
             try { return T32PersistenceTests.ProcessAsync(args[0], args[1]).GetAwaiter().GetResult(); }
@@ -88,6 +97,14 @@ internal static class Program
             timer.Stop();
             try
             {
+                if (args.Length == 1 && args[0] == "--notifications-only")
+                {
+                    await T18NotificationTests.RunAsync((CharacterWindow)application.MainWindow); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--chat-tasks-only")
+                { await ChatTaskTests.RunAsync(); result = 0; return; }
+                if (args.Length == 1 && args[0] == "--chat-ai-only")
+                { await ChatAiTests.RunAsync(); result = 0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-only") { await AppearanceTests.RunAsync((CharacterWindow)application.MainWindow); result=0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-extra") { await AppearanceTests.ExtraAsync((CharacterWindow)application.MainWindow); result=0; return; }
                 if (args.Length == 1 && args[0] == "--appearance-controls") { await AppearanceTests.ControlsAsync((CharacterWindow)application.MainWindow); result=0; return; }
@@ -215,11 +232,14 @@ internal static class Program
                 await MenuTests.RunAsync(window);
                 await GlassMenuTests.RunAsync(window);
                 await ChatTests.RunAsync();
+                await ChatTaskTests.RunAsync();
+                await ChatAiTests.RunAsync();
                 await ScheduleAutomationTests.RunAsync();
                 await TodoStoreTests.RunAsync();
                 await OrganizerTests.RunAsync();
                 await TodoScheduleTests.RunAsync();
                 await CalendarMergeTests.RunAsync(window);
+                await T18NotificationTests.RunAsync(window);
                 await StorageTests.RunAsync();
                 await StoragePersistenceTests.RunAsync();
                 await StorageFeedbackTests.RunAsync();
