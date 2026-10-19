@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DesktopAgent.Features;
 using DesktopAgent.Features.StickyNotes;
+using DesktopAgent.Features.Campus;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -82,6 +83,7 @@ public static class FeatureCatalog
                 : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
             new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
             new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew),
+            new FeatureEntry("CampusAnnouncement", "과제 공지 캡처·등록", FeatureAvailability.Available, AnnouncementWindow.Open),
             new FeatureEntry("ScheduleAutomation", "일정 등록", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
 
         new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {

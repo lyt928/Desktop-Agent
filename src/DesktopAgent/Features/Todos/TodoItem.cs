@@ -6,6 +6,7 @@ internal sealed class TodoItem
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = "";
+    public string? Body { get; set; }
     public DateTime? DueDate { get; set; }
     public DateTimeOffset? DueAt { get; set; }
     public string? TimeZoneId { get; set; }

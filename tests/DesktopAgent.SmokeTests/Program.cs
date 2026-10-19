@@ -66,6 +66,11 @@ internal static class Program
                 return 1;
             }
         }
+        if (args.Length == 1 && args[0] == "--campus-only")
+        {
+            try { CampusImportTests.RunAsync().GetAwaiter().GetResult(); return 0; }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
 
         if (args.Length == 2 && args[0] is "--storage-seed" or "--storage-verify")
         {
@@ -263,6 +268,7 @@ internal static class Program
                 await TodoStoreTests.RunAsync();
                 await OrganizerTests.RunAsync();
                 await TodoScheduleTests.RunAsync();
+                await CampusImportTests.RunAsync();
                 await CalendarMergeTests.RunAsync(window);
                 await T18NotificationTests.RunAsync(window);
                 await StorageTests.RunAsync();

@@ -11,6 +11,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DesktopAgent.Features.Todos;
+using DesktopAgent.Features.Campus;
 
 namespace DesktopAgent.Features;
 
@@ -201,6 +202,12 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
                 ScheduleSave(); Render();
             };
             actions.Children.Add(archive); holder.Children.Add(actions);
+            if (item.Body?.StartsWith("campus-announcement:v1\n", StringComparison.Ordinal) == true)
+            {
+                var source = new Button { Content = "원본 공지", Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(5, 0, 0, 0) };
+                source.Click += async (_, _) => await AnnouncementWindow.OpenSourceForTodoAsync(item.Id);
+                actions.Children.Add(source);
+            }
         }
 
         void UpdateRow()

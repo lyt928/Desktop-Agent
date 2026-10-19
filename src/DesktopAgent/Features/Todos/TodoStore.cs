@@ -137,6 +137,7 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
             signature.Append(JsonSerializer.Serialize(raw));
             items.Add(new TodoItem {
                 Id = Guid.Parse(reader.GetString(0)), Title = reader.GetString(1),
+                Body = reader.IsDBNull(8) ? null : reader.GetString(8),
                 DueDate = reader.IsDBNull(2) ? null : DateOnly.Parse(reader.GetString(2)).ToDateTime(TimeOnly.MinValue),
                 DueAt = reader.IsDBNull(9) ? null : DateTimeOffset.Parse(reader.GetString(9), System.Globalization.CultureInfo.InvariantCulture),
                 RemindAt = reader.IsDBNull(10) ? null : DateTimeOffset.Parse(reader.GetString(10), System.Globalization.CultureInfo.InvariantCulture),
