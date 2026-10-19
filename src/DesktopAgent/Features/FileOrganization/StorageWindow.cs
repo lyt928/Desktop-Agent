@@ -199,15 +199,7 @@ public sealed partial class StorageWindow : Window
         pageLabel.Text = $"{page + 1} / {pages} · {visibleItems.Count}개";
         SelectionChanged();
     }
-    private sealed record InventorySlot(StorageItem? Item)
-    {
-        public bool HasItem => Item is not null;
-        public string Label => Item?.Name ?? "";
-        public string IconPath => Item is null ? "" : !Item.Accessible ? "M20,2 L38,20 L20,38 L2,20 Z M20,10 V23 M20,27 V30" : Item.IsDirectory ? "M2,10 V34 H38 V10 H19 L15,5 H2 Z" : "M8,2 H25 L34,11 V38 H8 Z M25,2 V11 H34";
-        public string IconFill => Item?.IsDirectory == true ? "#EDCF9D" : Item?.Accessible == false ? "#F2CF9C" : System.IO.Path.GetExtension(Item?.Path ?? "").Equals(".pdf", StringComparison.OrdinalIgnoreCase) ? "#F6B4C4" : "#B4D8FF";
-        public string Format => Item is null ? "" : !Item.Accessible ? "확인 필요" : Item.IsDirectory ? "폴더" : System.IO.Path.GetExtension(Item.Path).TrimStart('.').ToUpperInvariant();
-        public string Description => Item is null ? "빈 슬롯 · 여기에 파일을 건네세요" : Item.Path + (Item.Reason.Length > 0 ? "\n" + Item.Reason : "");
-    }
+    private sealed record InventorySlot(StorageItem? Item);
     private static string? ParentPath(string path)
     {
         try { return System.IO.Path.GetDirectoryName(path); }
@@ -240,6 +232,7 @@ public sealed class StorageController
     public StorageController(StorageSession? session = null, StorageScanner? scanner = null)
     { this.session = session ?? new(new StorageRepository(StorageRepository.DefaultPath)); this.scanner = scanner; }
     private StorageWindow? window;
+    public StorageSession Session => session;
     public StorageWindow Show()
     {
         if (window is null) { window = new StorageWindow(session, scanner, Feedback); window.Initialization = window.InitializeAsync(); }

@@ -23,12 +23,19 @@ public sealed partial class StorageWindow
     private string? backdropError;
     private IntPtr previousBackdropOwner;
     private (int X,int Y,int Width,int Height,bool Visible,bool Topmost)? backdropPosition;
+    private (int Width,int Height,int Inset,int Diameter)? appliedRegion;
+    internal bool HasGlass=>backdropSource is not null&&Appearance.AppTheme.GlassAvailable;
 
     private void ConfigureBackdrop()
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10,0,22621)) return;
+        void Transition(Window owner) {if(ReferenceEquals(owner,this))UpdateBackdrop(true);}
+        Appearance.GenieMotion.TransitionChanged+=Transition;
+        Closed+=(_,_)=>Appearance.GenieMotion.TransitionChanged-=Transition;
+        Appearance.AppTheme.Changed+=OnBackdropThemeChanged;
+        Closed+=(_,_)=>Appearance.AppTheme.Changed-=OnBackdropThemeChanged;
         SourceInitialized += (_,_) =>
         {
+            if(!Appearance.AppTheme.GlassAvailable){QueueBackdropUpdate();return;}
             try
             {
                 if(Windows.System.DispatcherQueue.GetForCurrentThread() is null)
@@ -81,6 +88,7 @@ public sealed partial class StorageWindow
         Closed += (_,_) => topmostChange.RemoveValueChanged(this,updateTopmost);
         Closed += (_,_) => DisposeBackdrop();
     }
+    private void OnBackdropThemeChanged()=>UpdateBackdrop(true);
     private void DisposeBackdrop()
     {
         var helper=new WindowInteropHelper(this);
@@ -92,20 +100,22 @@ public sealed partial class StorageWindow
     private void QueueBackdropUpdate() => Dispatcher.InvokeAsync(()=>UpdateBackdrop(),DispatcherPriority.Render);
     private void UpdateBackdrop(bool force=false)
     {
+        var handle=new WindowInteropHelper(this).Handle;if(handle==IntPtr.Zero||!BackdropGetWindowRect(handle,out var rect))return;
+        float scale=(float)VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int inset=(int)Math.Round(6*scale),diameter=(int)Math.Round(48*scale);
+        var requestedRegion=(rect.Right-rect.Left,rect.Bottom-rect.Top,inset,diameter);
+        if(appliedRegion!=requestedRegion) {
+            IntPtr region=BackdropCreateRoundRectRgn(inset,inset,requestedRegion.Item1-inset+1,requestedRegion.Item2-inset+1,diameter,diameter);
+            if(region!=IntPtr.Zero){if(BackdropSetWindowRgn(handle,region,true)==0)BackdropDeleteObject(region);else appliedRegion=requestedRegion;}
+        }
         if(backdropSource is null||backdropVisual is null||backdropGeometry is null)return;
-        var handle=new WindowInteropHelper(this).Handle;if(!BackdropGetWindowRect(handle,out var rect))return;
-        bool visible=IsVisible&&WindowState!=WindowState.Minimized;
+        bool visible=IsVisible&&WindowState!=WindowState.Minimized&&Appearance.AppTheme.GlassAvailable&&!Appearance.GenieMotion.IsActive(this);
         var position=(rect.Left,rect.Top,rect.Right-rect.Left,rect.Bottom-rect.Top,visible,Topmost);
         if(!force&&backdropPosition==position)return;backdropPosition=position;
-        float scale=(float)VisualTreeHelper.GetDpi(this).DpiScaleX;
         backdropVisual.Offset=new Vector3(6*scale,6*scale,0);
         backdropVisual.Size=new Vector2(Math.Max(0,position.Item3-12*scale),Math.Max(0,position.Item4-12*scale));
         backdropGeometry.Size=backdropVisual.Size;backdropGeometry.CornerRadius=new Vector2(24*scale);
         BackdropSetWindowPos(backdropSource.Handle,new IntPtr(Topmost?-1:-2),position.Item1,position.Item2,position.Item3,position.Item4,0x10|(visible?0x40u:0x80u));
-        // Exclude the transparent margin from native hit testing, including windows in other processes.
-        int inset=(int)Math.Round(6*scale),diameter=(int)Math.Round(48*scale);
-        IntPtr region=BackdropCreateRoundRectRgn(inset,inset,position.Item3-inset+1,position.Item4-inset+1,diameter,diameter);
-        if(region!=IntPtr.Zero&&BackdropSetWindowRgn(backdropSource.Handle,region,true)==0)BackdropDeleteObject(region);
     }
     [StructLayout(LayoutKind.Sequential)]private struct BackdropQueueOptions {public int Size,ThreadType,ApartmentType;}
     [StructLayout(LayoutKind.Sequential)]private struct BackdropRect {public int Left,Top,Right,Bottom;}

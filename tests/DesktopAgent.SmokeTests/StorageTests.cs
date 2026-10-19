@@ -111,15 +111,10 @@ internal static class StorageTests
             window.Close();
             Check(!window.IsVisible && session.Items.Count > 0, "close hides without clearing session");
             window.Show(); window.Browse(null); window.UpdateLayout();
+            await window.WebReady.WaitAsync(TimeSpan.FromSeconds(20));
             var output = Environment.GetEnvironmentVariable("DESKTOP_AGENT_STORAGE_PREVIEW");
-            if (!string.IsNullOrEmpty(output))
-            {
-                var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(window);
-                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                using var stream = File.Create(output); encoder.Save(stream);
-            }
-            Check(window.ActualWidth >= 620 && window.ActualHeight >= 420, "real WPF storage layout rendered");
+            if(!string.IsNullOrEmpty(output)) { using var stream=File.Create(output);await window.CaptureAsync(stream); }
+            Check(await window.EvaluateScriptAsync("document.querySelector('.pg-window').getBoundingClientRect().width>500") == "true","current web storage surface is rendered");
             await window.PreviewAsync(new[] { Path.Combine(root, "missing"), "relative" });
             Check(window.VisibleItems.All(x => !x.Accessible) && !((Button)window.FindName("AcceptScan")).IsEnabled,
                 "excluded preview exposes reasons and cannot be registered");

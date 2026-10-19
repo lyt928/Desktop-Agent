@@ -2,12 +2,13 @@ using System.Windows;
 
 namespace DesktopAgent.Views
 {
-    public partial class CityInputDialog : Window
+    public partial class CityInputDialog : DesktopAgent.Appearance.ProductWindow
     {
         public string InputCity { get; private set; } = string.Empty;
 
         public CityInputDialog()
         {
+        LocalMotion=true;
             InitializeComponent();
             CityTextBox.Focus();
         }

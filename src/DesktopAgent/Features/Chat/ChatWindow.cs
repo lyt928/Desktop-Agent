@@ -16,11 +16,11 @@ using DesktopAgent.Features.ScheduleAutomation;
 
 namespace DesktopAgent.Features.Chat;
 
-internal sealed class ChatWindow : Window
+internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
 {
-    private static readonly Brush ChatBackground = BrushFromHex("#B7CAD7");
-    private static readonly Brush UserBubble = BrushFromHex("#FEE500");
-    private static readonly Brush BotBubble = Brushes.White;
+    private static readonly Brush ChatBackground = Appearance.AppTheme.Brush("hover");
+    private static readonly Brush UserBubble = Appearance.AppTheme.Brush("selected");
+    private static readonly Brush BotBubble = Appearance.AppTheme.Brush("hover");
 
     private ChatSession? session;
     private readonly IEventExtractor eventExtractor;
@@ -41,12 +41,12 @@ internal sealed class ChatWindow : Window
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         Padding = new Thickness(10, 8, 10, 8),
         BorderThickness = new Thickness(0),
-        Background = Brushes.White
+        Background = Appearance.AppTheme.Brush("hover")
     };
 
     private readonly Button send = new() { Content = "전송", MinWidth = 64, MinHeight = 42 };
     private readonly Button clear = new() { Content = "대화 지우기", Padding = new Thickness(10, 5, 10, 5) };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DimGray };
+    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") };
     private readonly StackPanel messages = new();
     private readonly ScrollViewer conversation = new()
     {
@@ -65,19 +65,25 @@ internal sealed class ChatWindow : Window
     internal CalendarEventDraft? CurrentDraft => extraction?.Draft;
     internal EventExtractionResult? CurrentExtraction => extraction;
 
-    public ChatWindow(Func<Task<ChatSession>> create, IEventExtractor? extractor = null, IWorkItemProvider? workItems = null)
+    public ChatWindow(Func<Task<ChatSession>> create, IEventExtractor? extractor = null, IWorkItemProvider? workItems = null, LocalTaskService? taskTools = null)
     {
+        this.taskTools = taskTools;
         eventExtractor = extractor ?? new LocalRuleExtractor();
         if (workItems is not null) deletionService = new LocalEventDeletionService(workItems, eventExtractor);
-        Title = "일정 도우미";
+        Title = "작업 도우미";
         Width = 560;
         Height = 700;
         MinWidth = 420;
         MinHeight = 500;
-        Background = Brushes.White;
+        Background = Appearance.AppTheme.Brush("hover");
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         conversation.Content = messages;
+        conversation.SizeChanged += (_, _) =>
+        {
+            foreach (var bubble in messages.Children.OfType<Grid>().SelectMany(row => row.Children.OfType<Border>()))
+                if (bubble.Tag is bool isUser) bubble.MaxWidth = BubbleMaxWidth(isUser);
+        };
         var layout = new DockPanel();
         Content = layout;
 
@@ -102,39 +108,39 @@ internal sealed class ChatWindow : Window
             }
         };
 
-        Closed += (_, _) => { closed = true; session?.Dispose(); ForgetDrafts?.Invoke(); };
-        Closing += (_, e) => { if (CanForgetDrafts?.Invoke() == false) e.Cancel = true; };
+        Closed += (_, _) => { closed = true; CancelAi(); importStop?.Cancel(); session?.Dispose(); ForgetDrafts?.Invoke(); };
+        Closing += (_, e) => { if (localTaskBusy || CanForgetDrafts?.Invoke() == false) e.Cancel = true; };
         Update();
         Ready = InitializeAsync(create);
     }
 
     private UIElement BuildHeader()
     {
-        var bar = new Grid { Background = Brushes.White, Margin = new Thickness(0), Height = 62 };
+        var bar = new Grid { Background = Appearance.AppTheme.Brush("hover"), Margin = new Thickness(0), Height = 62 };
         bar.ColumnDefinitions.Add(new ColumnDefinition());
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
-        title.Children.Add(new TextBlock { Text = "일정 도우미", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black });
-        title.Children.Add(new TextBlock { Text = "일정 문장을 이 PC에서 처리합니다", FontSize = 11, Foreground = Brushes.Gray, Margin = new Thickness(0, 2, 0, 0) });
+        title.Children.Add(new TextBlock { Text = "작업 도우미", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Appearance.AppTheme.Brush("ink") });
+        title.Children.Add(new TextBlock { Text = "기본 로컬 · AI는 전송 전 별도 확인", FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted"), Margin = new Thickness(0, 2, 0, 0) });
         bar.Children.Add(title);
         Grid.SetColumn(clear, 1);
         clear.Margin = new Thickness(0, 0, 16, 0);
         clear.VerticalAlignment = VerticalAlignment.Center;
         bar.Children.Add(clear);
-        return new Border { BorderBrush = BrushFromHex("#E5E5E5"), BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
+        return new Border { BorderBrush = Appearance.AppTheme.Brush("rule"), BorderThickness = new Thickness(0, 0, 0, 1), Child = bar };
     }
 
     private UIElement BuildComposer()
     {
-        var panel = new StackPanel { Background = BrushFromHex("#F5F5F5") };
+        var panel = new StackPanel { Background = Appearance.AppTheme.Brush("hover") };
 
         var row = new Grid { Margin = new Thickness(12, 10, 12, 4) };
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var inputFrame = new Border
         {
-            Background = Brushes.White,
-            BorderBrush = BrushFromHex("#DDDDDD"),
+            Background = Appearance.AppTheme.Brush("hover"),
+            BorderBrush = Appearance.AppTheme.Brush("control-edge"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Child = Input,
@@ -143,18 +149,22 @@ internal sealed class ChatWindow : Window
         row.Children.Add(inputFrame);
         Grid.SetColumn(send, 1);
         send.Background = UserBubble;
-        send.Foreground = Brushes.Black;
+        send.Foreground = Appearance.AppTheme.Brush("ink");
         send.BorderThickness = new Thickness(0);
         send.FontWeight = FontWeights.SemiBold;
         send.Padding = new Thickness(12, 6, 12, 6);
         row.Children.Add(send);
         panel.Children.Add(row);
+        var localActions = new WrapPanel { Margin = new Thickness(0, 0, 0, 0) };
+        if (taskTools is not null) localActions.Children.Add(BuildSavedTaskButton());
+        localActions.Children.Add(BuildPasteButton()); panel.Children.Add(localActions);
+        panel.Children.Add(BuildAiActions());
 
         var hint = new TextBlock
         {
             Text = "예: 내일 오후 3시 팀 회의 · Enter 전송, Shift+Enter 줄바꿈",
-            FontSize = 11,
-            Foreground = Brushes.Gray,
+            FontSize = 12,
+            Foreground = Appearance.AppTheme.Brush("muted"),
             Margin = new Thickness(14, 0, 14, 4)
         };
         panel.Children.Add(hint);
@@ -167,6 +177,7 @@ internal sealed class ChatWindow : Window
     {
         try
         {
+            if (taskTools is not null) await taskTools.Storage.LoadAsync();
             var sessionTask = create();
             var avatarTask = CharacterAssets.LoadAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Character"));
             session = await sessionTask;
@@ -175,6 +186,7 @@ internal sealed class ChatWindow : Window
             if (closed) { session.Dispose(); return; }
             await session.PruneAsync();
             await RefreshAsync();
+            if (!closed && status.Text == "대화 기록을 불러오는 중이에요.") status.Text = "기본 전송은 로컬 처리입니다. AI 사용은 별도로 확인합니다.";
         }
         catch (Exception)
         {
@@ -185,7 +197,9 @@ internal sealed class ChatWindow : Window
 
     private void Update(bool notice = true)
     {
-        bool canWork = session is not null && !session.Busy && !extracting && CanForgetDrafts?.Invoke() != false;
+        bool canWork = session is not null && !session.Busy && !extracting && !aiPending && CanForgetDrafts?.Invoke() != false;
+        aiButton.IsEnabled = canWork && AiSend is not null;
+        aiCancel.Visibility = aiPending ? Visibility.Visible : Visibility.Collapsed;
         Input.IsEnabled = send.IsEnabled = canWork;
         clear.IsEnabled = session is not null && !extracting && CanForgetDrafts?.Invoke() != false;
         if (notice && extraction is null && session is null && status.Text.Length == 0)
@@ -210,18 +224,33 @@ internal sealed class ChatWindow : Window
 
     internal async Task SendMessageAsync()
     {
-        if (session is null || session.Busy || extracting || CanForgetDrafts?.Invoke() == false) return;
+        if (session is null || session.Busy || extracting || aiPending || CanForgetDrafts?.Invoke() == false) return;
         string input = Input.Text.Trim();
         if (string.IsNullOrWhiteSpace(input)) return;
+        if (input.Length > 8000) { status.Text = "요청은 8,000자 이내로 입력하세요. 내용을 유지했습니다."; return; }
 
         InvalidateCurrentDraft();
         Input.Clear();
         AddUserMessage(input);
         extracting = true;
-        status.Text = "일정 문장을 살펴보고 있어요.";
+        status.Text = "요청을 로컬에서 살펴보고 있어요.";
         Update(false);
         try
         {
+            var local = LocalTaskExtractor.Parse(input, taskTools?.Storage.Categories ?? Array.Empty<DesktopAgent.Features.FileOrganization.StorageCategory>());
+            if (local.Handled)
+            {
+                if (!await session.SaveLocalExchangeAsync(input, local.Guidance))
+                {
+                    Input.Text = input; status.Text = "대화 기록을 저장하지 못했어요. 입력을 유지했습니다. 다시 시도해 주세요.";
+                    return;
+                }
+                if (closed) return;
+                if (local.Draft is not null && taskTools is not null) AddLocalTaskCard(local.Draft, local.Guidance);
+                else AddBotMessage(local.Draft is null ? local.Guidance : "이 창에는 해당 도구가 연결되지 않았어요.");
+                status.Text = "로컬 추출 · 아직 저장/실행하지 않았습니다.";
+                return;
+            }
             if (deletionService is not null && LocalEventDeletionService.IsDeleteCommand(input))
             {
                 var deletion = await deletionService.FindCandidatesAsync(input, DateTimeOffset.Now, "Asia/Seoul");
@@ -259,7 +288,7 @@ internal sealed class ChatWindow : Window
             }
 
             if (!await session.SaveLocalExchangeAsync(input, reply))
-                status.Text = "대화 기록 저장에 실패했어요. 화면의 초안은 계속 사용할 수 있습니다.";
+            { Input.Text = input; status.Text = "대화 기록 저장에 실패했어요. 입력과 화면의 초안을 유지했습니다."; }
             else
                 status.Text = "로컬 규칙으로 처리 · 외부 전송 없음";
         }
@@ -318,10 +347,11 @@ internal sealed class ChatWindow : Window
 
     private void InvalidateCurrentDraft()
     {
+        localDraft = null;
         foreach (Panel panel in pendingActionPanels)
         {
             panel.Children.Clear();
-            panel.Children.Add(new TextBlock { Text = "새 입력으로 확인을 취소했습니다.", FontSize = 11, Foreground = Brushes.Gray });
+            panel.Children.Add(new TextBlock { Text = "새 입력으로 확인을 취소했습니다.", FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") });
         }
         pendingActionPanels.Clear();
         extraction = null;
@@ -331,23 +361,23 @@ internal sealed class ChatWindow : Window
     private void AddWelcomeMessage()
     {
         messages.Children.Clear();
-        AddBotMessage("안녕하세요! 일정 내용을 말해주시면 초안을 만들게요.\n예: 내일 오후 3시 팀 회의");
+        AddBotMessage("요청을 초안으로 만든 뒤 확인받고 저장해요.\n일정: 내일 오후 3시 팀 회의\n다른 작업: 할 일: 보고서 제출 / 메모: 준비물 확인 / 타이머: 25분 집중 / 파일 규칙: PDF를 보고서 분류에 넣기");
     }
 
     private void AddUserMessage(string text) => AddBubble(
-        new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Black }, isUser: true);
+        new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Appearance.AppTheme.Brush("ink") }, isUser: true);
 
     private Border AddBotMessage(string text, Action<Panel>? addAction = null)
     {
         var body = new StackPanel();
         body.Children.Add(new TextBlock
         {
-            Text = "일정 도우미",
+            Text = "작업 도우미",
             FontSize = 10,
-            Foreground = Brushes.Gray,
+            Foreground = Appearance.AppTheme.Brush("muted"),
             Margin = new Thickness(0, 0, 0, 4)
         });
-        body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Black });
+        body.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Appearance.AppTheme.Brush("ink") });
         addAction?.Invoke(body);
         return AddBubble(body, isUser: false);
     }
@@ -373,7 +403,7 @@ internal sealed class ChatWindow : Window
         {
             Text = "일정 초안",
             FontSize = 10,
-            Foreground = Brushes.Gray,
+            Foreground = Appearance.AppTheme.Brush("muted"),
             Margin = new Thickness(0, 0, 0, 5)
         });
         card.Children.Add(new TextBlock
@@ -382,23 +412,29 @@ internal sealed class ChatWindow : Window
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.Black
+            Foreground = Appearance.AppTheme.Brush("ink")
         });
         card.Children.Add(new TextBlock
         {
             Text = FormatDraft(draft),
             Margin = new Thickness(0, 4, 0, 0),
-            Foreground = Brushes.Black
+            Foreground = Appearance.AppTheme.Brush("ink")
+        });
+        card.Children.Add(new TextBlock
+        {
+            Text = ScheduleInput.SourceLabel(result.Source) + (result.Method == EventExtractionMethod.Ai ? " · AI" : " · 로컬") +
+                (result.ReferenceTime is { } reference ? "\n해석 기준: " + reference.ToOffset(TimeSpan.FromHours(9)).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " (서울)" : ""),
+            FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Foreground = Appearance.AppTheme.Brush("muted")
         });
         if (!string.IsNullOrWhiteSpace(result.Guidance))
-            card.Children.Add(new TextBlock { Text = result.Guidance, TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DarkSlateGray, Margin = new Thickness(0, 6, 0, 0) });
+            card.Children.Add(new TextBlock { Text = result.Guidance, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted"), Margin = new Thickness(0, 6, 0, 0) });
         if (result.UncertainFields.Count > 0)
-            card.Children.Add(new TextBlock { Text = "한 번 더 확인해 주세요: " + string.Join(" · ", result.UncertainFields.Select(FormatField)), TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DarkOrange, Margin = new Thickness(0, 5, 0, 0) });
+            card.Children.Add(new TextBlock { Text = "한 번 더 확인해 주세요: " + string.Join(" · ", result.UncertainFields.Select(FormatField)), TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Appearance.AppTheme.Brush("danger"), Margin = new Thickness(0, 5, 0, 0) });
 
         var actions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         var register = MakeButton("등록하기", UserBubble);
-        var edit = MakeButton("수정", Brushes.White);
-        var cancel = MakeButton("취소", Brushes.White);
+        var edit = MakeButton("수정", Appearance.AppTheme.Brush("hover"));
+        var cancel = MakeButton("취소", Appearance.AppTheme.Brush("hover"));
         register.Margin = edit.Margin = cancel.Margin = new Thickness(0, 0, 6, 0);
         register.Click += async (_, _) => await RegisterDraftAsync(result, actions);
         edit.Click += (_, _) =>
@@ -411,7 +447,7 @@ internal sealed class ChatWindow : Window
             extraction = null;
             ForgetDrafts?.Invoke();
             actions.Children.Clear();
-            actions.Children.Add(new TextBlock { Text = "저장하지 않았어요.", FontSize = 11, Foreground = Brushes.Gray });
+            actions.Children.Add(new TextBlock { Text = "저장하지 않았어요.", FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") });
             pendingActionPanels.Remove(actions);
             status.Text = "일정 초안을 취소했습니다.";
         };
@@ -433,7 +469,7 @@ internal sealed class ChatWindow : Window
         for (int i = 0; i < visibleCount; i++)
         {
             WorkItem item = candidates[i];
-            var choose = MakeButton(FormatCalendarItem(item), Brushes.White);
+            var choose = MakeButton(FormatCalendarItem(item), Appearance.AppTheme.Brush("hover"));
             choose.HorizontalContentAlignment = HorizontalAlignment.Left;
             choose.HorizontalAlignment = HorizontalAlignment.Stretch;
             choose.Margin = new Thickness(0, 0, 0, 5);
@@ -449,8 +485,8 @@ internal sealed class ChatWindow : Window
             {
                 Text = $"일정이 {candidates.Count}개라 처음 {visibleCount}개만 표시했어요. 날짜나 제목을 더 구체적으로 말해 주세요.",
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = 11,
-                Foreground = Brushes.Gray,
+                FontSize = 12,
+                Foreground = Appearance.AppTheme.Brush("muted"),
                 Margin = new Thickness(0, 3, 0, 0)
             });
         AddBotMessage("일정이 여러 개 찾아졌어요. 삭제할 일정을 선택해 주세요.", panel => panel.Children.Add(actions));
@@ -460,8 +496,9 @@ internal sealed class ChatWindow : Window
     private void AddDeleteConfirmationCard(WorkItem item)
     {
         var actions = new WrapPanel { Margin = new Thickness(0, 9, 0, 0) };
-        var delete = MakeButton("영구 삭제", BrushFromHex("#FFD8D8"));
-        var keep = MakeButton("유지", Brushes.White);
+        var delete = MakeButton("영구 삭제", Appearance.AppTheme.Brush("hover"));
+        delete.Foreground=Appearance.AppTheme.Brush("danger");
+        var keep = MakeButton("유지", Appearance.AppTheme.Brush("hover"));
         delete.Margin = keep.Margin = new Thickness(0, 0, 6, 0);
         delete.Click += async (_, _) => await DeleteEventAsync(item, actions);
         keep.Click += async (_, _) =>
@@ -516,13 +553,13 @@ internal sealed class ChatWindow : Window
     private void CompleteActionPanel(Panel actions, string result)
     {
         actions.Children.Clear();
-        actions.Children.Add(new TextBlock { Text = result, FontSize = 11, Foreground = Brushes.Gray });
+        actions.Children.Add(new TextBlock { Text = result, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted") });
         pendingActionPanels.Remove(actions);
     }
 
     private async Task RegisterDraftAsync(EventExtractionResult result, Panel actions)
     {
-        if (RegisterRequested is null || extracting || CanForgetDrafts?.Invoke() == false) return;
+        if (RegisterRequested is null || extracting || !ReferenceEquals(extraction, result) || CanForgetDrafts?.Invoke() == false) return;
         extracting = true;
         Update(false);
         try
@@ -532,7 +569,7 @@ internal sealed class ChatWindow : Window
             if (outcome.Success)
             {
                 actions.Children.Clear();
-                actions.Children.Add(new TextBlock { Text = "등록 완료", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brushes.DarkGreen });
+                actions.Children.Add(new TextBlock { Text = "등록 완료", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Appearance.AppTheme.Brush("accent-text") });
                 pendingActionPanels.Remove(actions);
                 extraction = null;
             }
@@ -559,7 +596,8 @@ internal sealed class ChatWindow : Window
             Background = isUser ? UserBubble : BotBubble,
             CornerRadius = new CornerRadius(13),
             Padding = new Thickness(12, 9, 12, 9),
-            MaxWidth = 410,
+            MaxWidth = BubbleMaxWidth(isUser),
+            Tag = isUser,
             Child = content as UIElement,
             HorizontalAlignment = isUser ? HorizontalAlignment.Right : HorizontalAlignment.Left
         };
@@ -588,6 +626,10 @@ internal sealed class ChatWindow : Window
         return bubble;
     }
 
+    private double BubbleMaxWidth(bool isUser) => Math.Clamp(
+        (conversation.ActualWidth > 0 ? conversation.ActualWidth : Width - 12) -
+        conversation.Padding.Left - conversation.Padding.Right - 24 - (isUser ? 0 : 46), 190, 410);
+
     private UIElement CreateAvatarView()
     {
         UIElement face;
@@ -604,7 +646,7 @@ internal sealed class ChatWindow : Window
             Width = 38,
             Height = 38,
             CornerRadius = new CornerRadius(19),
-            Background = Brushes.White,
+            Background = Appearance.AppTheme.Brush("hover"),
             Child = face,
             VerticalAlignment = VerticalAlignment.Top
         };
@@ -614,8 +656,8 @@ internal sealed class ChatWindow : Window
     {
         Content = text,
         Background = background,
-        Foreground = Brushes.Black,
-        BorderBrush = BrushFromHex("#DDDDDD"),
+        Foreground = Appearance.AppTheme.Brush("ink"),
+        BorderBrush = Appearance.AppTheme.Brush("control-edge"),
         BorderThickness = new Thickness(1),
         Padding = new Thickness(10, 6, 10, 6),
         Cursor = Cursors.Hand
@@ -679,7 +721,9 @@ internal sealed class ChatWindow : Window
     internal async Task ClearAsync()
     {
         if (session is null || extracting || CanForgetDrafts?.Invoke() == false) return;
+        CancelAi();
         ForgetDrafts?.Invoke();
+        localDraft = null;
         extraction = null;
         pendingActionPanels.Clear();
         try
@@ -687,7 +731,7 @@ internal sealed class ChatWindow : Window
             await session.ClearAsync();
             Input.Clear();
             AddWelcomeMessage();
-            status.Text = "대화를 지웠어요. 확정한 일정은 그대로 유지됩니다.";
+            status.Text = "대화를 지웠어요. 확정한 항목과 저장한 규칙·설정은 그대로 유지됩니다.";
         }
         catch (Exception)
         {

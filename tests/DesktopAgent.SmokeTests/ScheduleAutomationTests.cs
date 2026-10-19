@@ -127,7 +127,7 @@ internal static class ScheduleAutomationTests
             "WPF send creates a local draft and clears the submitted input");
         Buttons(chat).Single(b => Equals(b.Content, "수정")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var review = Application.Current.Windows.OfType<ScheduleReviewWindow>().Single();
-        Check(review.StartInput.BorderBrush == System.Windows.Media.Brushes.DarkOrange,
+        Check(review.StartInput.BorderBrush == DesktopAgent.Appearance.AppTheme.Brush("danger"),
             "confirmation card highlights an inferred meridiem");
         review.TitleInput.Text = "UI 합성 일정";
         review.DateInput.Text = "2026-10-14";

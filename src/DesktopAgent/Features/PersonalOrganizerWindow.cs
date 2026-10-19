@@ -15,13 +15,13 @@ using DesktopAgent.Features.Todos;
 namespace DesktopAgent.Features;
 
 // A compact checklist: editing, checking and deleting all happen in this window.
-internal sealed class PersonalOrganizerWindow : Window
+internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductWindow
 {
     private static PersonalOrganizerWindow? current;
     internal static event Action? Saved;
-    internal static Action<Window, string> ReportError = (owner, message) => MessageBox.Show(owner, message);
+    internal static Action<Window, string> ReportError = (owner, message) => DesktopAgent.Appearance.ProductDialog.Show(owner, message);
     internal static Func<TodoStore> CreateStore = () => new TodoStore(((App)Application.Current).WorkItems, LocalStore.LegacyTodoPath);
-    internal static Func<Window, bool> ConfirmReload = owner => MessageBox.Show(owner,
+    internal static Func<Window, bool> ConfirmReload = owner => DesktopAgent.Appearance.ProductDialog.Show(owner,
         "저장하지 못한 편집을 버리고 최신 목록을 읽을까요? 필요한 내용을 먼저 복사해 두세요.", "새로 읽기", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
     private readonly TodoStore store = CreateStore();
     private readonly List<TodoItem> tasks = new();
@@ -34,7 +34,7 @@ internal sealed class PersonalOrganizerWindow : Window
     private bool reportingError;
     private readonly HashSet<TodoItem> scheduleDrafts = new();
     private string view = "목록";
-    private readonly TextBlock saveStatus = new() { Text = "불러오는 중", FontSize = 11, Margin = new Thickness(12, 2, 4, 2) };
+    private readonly TextBlock saveStatus = new() { Text = "불러오는 중", FontSize = 12, Margin = new Thickness(12, 2, 4, 2) };
     private readonly StackPanel rows = new();
     private readonly TextBlock count = new();
     private readonly Button pin;
@@ -44,9 +44,10 @@ internal sealed class PersonalOrganizerWindow : Window
 
     private PersonalOrganizerWindow()
     {
+        Headerless = true;
         Title = "오리의 할 일";
-        Width = 420;
-        Height = 520;
+        Width = 480;
+        Height = 600;
         MinWidth = 340;
         MinHeight = 300;
         WindowStyle = WindowStyle.None;
@@ -55,70 +56,30 @@ internal sealed class PersonalOrganizerWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Ink;
 
-        var frame = new Border { BorderThickness = new Thickness(4), BorderBrush = Ink, Background = Blue };
-        Content = frame;
-        var layout = new Grid();
-        frame.Child = layout;
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(20) });
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
-
-        var clip = new Border { Width = 112, Height = 18, Background = Ink,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
-        clip.Child = new Border { Width = 92, Height = 10, Background = ClipGray,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
-        Grid.SetRow(clip, 0);
-        layout.Children.Add(clip);
-        clip.PreviewMouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
-
-        var header = new DockPanel { Margin = new Thickness(9, 2, 8, 2), LastChildFill = true, Background = Brushes.Transparent };
-        Grid.SetRow(header, 1);
-        layout.Children.Add(header);
-        header.PreviewMouseLeftButtonDown += (_, e) =>
-        {
-            if (e.ClickCount != 1 || IsInButton(e.OriginalSource as DependencyObject, header)) return;
-            DragMove();
-        };
+        var layout = new DockPanel { Margin = new Thickness(22,18,22,16) };
+        Content = layout;
+        var header = new DockPanel { Margin = new Thickness(0,0,0,22) };
+        DockPanel.SetDock(header,Dock.Top); layout.Children.Add(header);
         var close = HeaderButton("×", "닫기", Close);
-        DockPanel.SetDock(close, Dock.Right);
-        header.Children.Add(close);
+        DockPanel.SetDock(close,Dock.Right);header.Children.Add(close);
         pin = HeaderButton("◇", "항상 위에 표시", TogglePin);
-        DockPanel.SetDock(pin, Dock.Right);
-        header.Children.Add(pin);
-        var duck = DuckMark();
-        DockPanel.SetDock(duck, Dock.Left);
-        header.Children.Add(duck);
-        header.Children.Add(new TextBlock { Text = "오리의 할 일", FontFamily = new FontFamily("Consolas"),
-            FontSize = 21, FontWeight = FontWeights.Bold, Foreground = Ink,
-            VerticalAlignment = VerticalAlignment.Center });
-
-        var paper = new Border { Margin = new Thickness(9, 0, 9, 0), BorderThickness = new Thickness(3),
-            BorderBrush = Ink, Background = Paper };
-        Grid.SetRow(paper, 2);
-        layout.Children.Add(paper);
-        var body = new DockPanel(); paper.Child = body;
-        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6) };
-        DockPanel.SetDock(tabs, Dock.Top); body.Children.Add(tabs);
+        DockPanel.SetDock(pin,Dock.Right);header.Children.Add(pin);
+        var title = new TextBlock {Text="할 일",FontSize=21,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
+        title.MouseLeftButtonDown+=(_,_)=>DragMove();header.Children.Add(title);
+        var tabs = new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,16)};
+        DockPanel.SetDock(tabs,Dock.Top);layout.Children.Add(tabs);
         foreach (var name in new[] { "목록", "보관함", "휴지통" }) {
-            var tab = new Button { Content = name, Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(2) };
+            var tab = new Button { Content = name, Padding = new Thickness(12,7,12,7), Margin = new Thickness(0,0,5,0) };
             tab.Click += (_, _) => { if (view == name || !ConfirmScheduleDiscard()) return; view = name; Render(); }; tabs.Children.Add(tab);
         }
-        var reload = new Button { Content = "새로 읽기", Padding = new Thickness(5), Margin = new Thickness(2) };
+        var reload = new Button { Content = "새로 읽기",Padding=new Thickness(8,7,8,7) };
         reload.Click += async (_, _) => { if ((!dirty && scheduleDrafts.Count == 0) || ConfirmReload(this)) await ReloadAsync(true); };
         tabs.Children.Add(reload);
-        DockPanel.SetDock(saveStatus, Dock.Bottom); body.Children.Add(saveStatus);
-        body.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(10, 6, 7, 10) });
-
-        count.FontFamily = new FontFamily("Consolas");
-        count.FontSize = 12;
-        count.FontWeight = FontWeights.Bold;
-        count.Foreground = Ink;
-        count.VerticalAlignment = VerticalAlignment.Center;
-        count.Margin = new Thickness(13, 0, 0, 0);
-        Grid.SetRow(count, 3);
-        layout.Children.Add(count);
+        saveStatus.Margin=new Thickness(0,10,0,0);saveStatus.TextWrapping=TextWrapping.Wrap;
+        DockPanel.SetDock(saveStatus,Dock.Bottom);layout.Children.Add(saveStatus);
+        count.FontSize=12;count.Margin=new Thickness(0,0,0,12);
+        DockPanel.SetDock(count,Dock.Top);layout.Children.Add(count);
+        layout.Children.Add(new ScrollViewer { Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new Thickness(0,0,3,8) });
 
         saveTimer.Tick += async (_, _) => { saveTimer.Stop(); await PersistAsync(); };
         Closing += OnClosing;
@@ -136,7 +97,7 @@ internal sealed class PersonalOrganizerWindow : Window
             if (current is null) { current = new PersonalOrganizerWindow(); current.Show(); }
             else { if (current.WindowState == WindowState.Minimized) current.WindowState = WindowState.Normal; current.Show(); current.Activate(); }
         }
-        catch (Exception ex) { MessageBox.Show("할 일 목록을 열지 못했습니다: " + ex.Message); }
+        catch (Exception ex) { DesktopAgent.Appearance.ProductDialog.Show("할 일 목록을 열지 못했습니다: " + ex.Message); }
     }
 
     private void Render()
@@ -160,8 +121,8 @@ internal sealed class PersonalOrganizerWindow : Window
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(51) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(29) });
         holder.Children.Add(line);
-        var check = new Button { Width = 27, Height = 27, BorderThickness = new Thickness(3), BorderBrush = Ink,
-            Background = Brushes.White, FontSize = 20, FontWeight = FontWeights.Bold,
+        var check = new Button { Width = 27, Height = 27, MinWidth=0, MinHeight=0, Padding=new Thickness(0), HorizontalContentAlignment=HorizontalAlignment.Center, BorderThickness = new Thickness(3), BorderBrush = Ink,
+            Background = Appearance.AppTheme.Brush("field"), FontSize = 20, FontWeight = FontWeights.Bold,
             Foreground = Green, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
         Grid.SetColumn(check, 0);
         line.Children.Add(check);
@@ -174,12 +135,12 @@ internal sealed class PersonalOrganizerWindow : Window
         var text = new TextBox { Text = item?.Title ?? "", MaxLength = 2000, AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, MinHeight = 32, MaxHeight = 110,
             Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            FontFamily = new FontFamily("Malgun Gothic"), FontSize = 15, Foreground = Ink,
+            FontFamily = DesktopAgent.Appearance.AppTheme.Font, FontSize = 15, Foreground = Ink,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(3, 2, 3, 2) };
         entry.Children.Add(text);
         var date = new Button { Width = 47, Height = 27, Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0), Foreground = BlueDark, FontSize = 11,
-            FontFamily = new FontFamily("Consolas"), ToolTip = "기한 설정" };
+            BorderThickness = new Thickness(0), Foreground = BlueDark, FontSize = 12,
+            FontFamily = DesktopAgent.Appearance.AppTheme.Font, ToolTip = "기한 설정" };
         Grid.SetColumn(date, 2);
         line.Children.Add(date);
         var remove = new Button { Content = "×", Width = 25, Height = 27, FontSize = 19,
@@ -194,7 +155,7 @@ internal sealed class PersonalOrganizerWindow : Window
         var localDue = item?.DueAt is DateTimeOffset instant ? TimeZoneInfo.ConvertTime(instant, zone).DateTime : item?.DueDate;
         var dateLine = new StackPanel { Orientation = Orientation.Horizontal };
         dateEditor.Children.Add(dateLine);
-        var picker = new DatePicker { Width = 135, SelectedDate = localDue?.Date };
+        var picker = new Appearance.ThemedDatePicker { Width = 135, SelectedDate = localDue?.Date };
         dateLine.Children.Add(picker);
         var clearDate = new Button { Content = "기한 지우기", Margin = new Thickness(5, 0, 0, 0) };
         dateLine.Children.Add(clearDate);
@@ -210,7 +171,7 @@ internal sealed class PersonalOrganizerWindow : Window
         var lead = new ComboBox { Width = 110, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4),
             ItemsSource = new[] { "10분 전", "기한 시각" }, SelectedIndex = item?.DueAt is not null && item.RemindAt == item.DueAt ? 1 : 0 };
         dateEditor.Children.Add(lead);
-        var scheduleStatus = new TextBlock { Text = "시간·알림 변경 후 적용을 눌러주세요.", FontSize = 11, TextWrapping = TextWrapping.Wrap };
+        var scheduleStatus = new TextBlock { Text = "시간·알림 변경 후 적용을 눌러주세요.", FontSize = 12, TextWrapping = TextWrapping.Wrap };
         var apply = new Button { Content = "시간·알림 적용", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 3, 6, 3) };
         dateEditor.Children.Add(apply); dateEditor.Children.Add(scheduleStatus);
         void ToggleTime() {
@@ -245,7 +206,11 @@ internal sealed class PersonalOrganizerWindow : Window
         void UpdateRow()
         {
             var complete = item?.Completed == true;
-            check.Content = complete ? "✓" : "";
+            var tick=Appearance.ProductWindow.DrawIcon("M 2,9 L 7,14 L 17,3");tick.Stroke=Appearance.AppTheme.Brush("accent-text");
+            check.Content = complete ? tick : null;
+            check.Background=Appearance.AppTheme.Brush(complete?"selected":"field");
+            check.BorderBrush=Appearance.AppTheme.Brush(complete?"accent":"control-edge");
+            System.Windows.Automation.AutomationProperties.SetName(check,(complete?"완료 해제: ":"완료로 표시: ")+(item?.Title??"새 할 일"));
             check.IsEnabled = item is not null;
             remove.Visibility = item is null || item.Deleted ? Visibility.Hidden : Visibility.Visible;
             remove.ToolTip = "휴지통으로 이동";
@@ -379,7 +344,7 @@ internal sealed class PersonalOrganizerWindow : Window
     }
 
     private static readonly HashSet<Task<bool>> pendingTransfers = new();
-    internal static Func<Window, bool> ConfirmUnappliedSchedule = owner => MessageBox.Show(owner,
+    internal static Func<Window, bool> ConfirmUnappliedSchedule = owner => DesktopAgent.Appearance.ProductDialog.Show(owner,
         "아직 적용하지 않은 시간·알림 변경이 있습니다. 이 변경을 버리고 계속할까요?", "적용 전 변경", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
     private bool ConfirmScheduleDiscard()
     {
@@ -400,6 +365,26 @@ internal sealed class PersonalOrganizerWindow : Window
         var transfer = AppendNoteCoreAsync(content, id);
         pendingTransfers.Add(transfer);
         return FinishTransferAsync(transfer);
+    }
+    internal static async Task SaveChatTodoAsync(DesktopAgent.Common.Events.LocalProvider provider, DesktopAgent.Common.Events.WorkItem item)
+    {
+        if (item.Type != DesktopAgent.Common.Events.WorkItemType.Todo) throw new ArgumentException("할 일만 저장할 수 있어요.");
+        var window = current;
+        if (window is not null)
+        {
+            if (window.scheduleDrafts.Count > 0) throw new System.IO.IOException("할 일 창의 적용 전 기한/알림 변경을 먼저 적용하거나 취소해 주세요.");
+            window.saveTimer.Stop();
+            if (window.dirty && !await window.PersistAsync()) throw new System.IO.IOException("열린 할 일 창의 편집을 저장하지 못했어요.");
+        }
+        bool enabled = window?.IsEnabled ?? true;
+        if (window is not null) window.IsEnabled = false;
+        try
+        {
+            await provider.CreateAsync(item);
+            if (window is not null) await window.ReloadAsync();
+            Saved?.Invoke();
+        }
+        finally { if (window is not null) window.IsEnabled = enabled; }
     }
     private static async Task<bool> FinishTransferAsync(Task<bool> transfer)
     {
@@ -461,41 +446,18 @@ internal sealed class PersonalOrganizerWindow : Window
     private static Button HeaderButton(string label, string tip, Action action)
     {
         var button = new Button { Content = label, Width = 31, Height = 29, FontSize = 20,
-            FontFamily = new FontFamily("Consolas"), FontWeight = FontWeights.Bold,
+            FontFamily = DesktopAgent.Appearance.AppTheme.Font, FontWeight = FontWeights.Bold,
             Foreground = Ink, Background = Brushes.Transparent, BorderThickness = new Thickness(0), ToolTip = tip };
         button.Click += (_, _) => action();
         return button;
     }
 
-    private static Canvas DuckMark()
-    {
-        var canvas = new Canvas { Width = 37, Height = 29, Margin = new Thickness(0, 0, 5, 0) };
-        void Pixel(double x, double y, double width, double height, Brush color)
-        {
-            var square = new System.Windows.Shapes.Rectangle { Width = width, Height = height, Fill = color };
-            Canvas.SetLeft(square, x);
-            Canvas.SetTop(square, y);
-            canvas.Children.Add(square);
-        }
-        Pixel(4, 13, 25, 13, Ink);
-        Pixel(8, 17, 17, 5, DuckYellow);
-        Pixel(8, 4, 17, 17, Ink);
-        Pixel(12, 8, 9, 9, DuckYellow);
-        Pixel(25, 12, 9, 5, Beak);
-        Pixel(19, 9, 3, 3, Ink);
-        Pixel(10, 25, 8, 3, Beak);
-        return canvas;
-    }
-
-    private static readonly Brush Ink = Brush("#171A22");
-    private static readonly Brush Blue = Brush("#6999BA");
-    private static readonly Brush BlueDark = Brush("#466F9C");
-    private static readonly Brush Paper = Brush("#F4F5FA");
-    private static readonly Brush ClipGray = Brush("#A4AABC");
-    private static readonly Brush Green = Brush("#4D9B45");
-    private static readonly Brush Muted = Brush("#838B9A");
-    private static readonly Brush Rule = Brush("#9DB0CE");
-    private static readonly Brush DuckYellow = Brush("#FFE785");
-    private static readonly Brush Beak = Brush("#F6A84A");
-    private static Brush Brush(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+    private static readonly Brush Ink = Appearance.AppTheme.Brush("ink");
+    private static readonly Brush Blue = Appearance.AppTheme.Brush("hover");
+    private static readonly Brush BlueDark = Appearance.AppTheme.Brush("accent-text");
+    private static readonly Brush Paper = Appearance.AppTheme.Brush("field");
+    private static readonly Brush ClipGray = Appearance.AppTheme.Brush("muted");
+    private static readonly Brush Green = Appearance.AppTheme.Brush("accent");
+    private static readonly Brush Muted = Appearance.AppTheme.Brush("muted");
+    private static readonly Brush Rule = Appearance.AppTheme.Brush("rule");
 }

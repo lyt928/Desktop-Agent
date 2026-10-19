@@ -11,6 +11,14 @@ using NAudio.Wave;
 
 internal static class RecordingTests
 {
+    internal static ScrollViewer Scroller(Window window)
+    {
+        window.UpdateLayout();
+        System.Collections.Generic.IEnumerable<ScrollViewer> Find(DependencyObject node) {
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++){var child=VisualTreeHelper.GetChild(node,i);if(child is ScrollViewer scroll)yield return scroll;foreach(var nested in Find(child))yield return nested;}
+        }
+        return Find(window).First(s=>s.Content is StackPanel panel&&panel.Children.OfType<ListBox>().Any());
+    }
     private sealed class Input : IRecordingInput
     {
         public WaveFormat Format => new(16000, 16, 1);
@@ -100,7 +108,7 @@ internal static class RecordingTests
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(Path.Combine(AppContext.BaseDirectory, "recording-preview.png"))) encoder.Save(output);
         Check(window.IsVisible && bitmap.PixelWidth == 500, "recording WPF window renders");
-        var panel = (StackPanel)((ScrollViewer)window.Content).Content;
+        var panel = (StackPanel)RecordingTests.Scroller(window).Content;
         var buttons = panel.Children.OfType<Button>().ToArray();
         Check(buttons.Any(b => (string)b.Content == "합성 자료 전사 (모형)"), "UI separates mock processing from local recording");
                 Button FindButton(string text) => buttons.Single(b => (string)b.Content == text);
@@ -118,7 +126,7 @@ internal static class RecordingTests
         window.UpdateLayout(); bitmap.Render(window);
         encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(Path.Combine(AppContext.BaseDirectory, "recording-preview.png"))) encoder.Save(output);
-        ((ScrollViewer)window.Content).ScrollToEnd(); window.UpdateLayout(); bitmap.Render(window);
+        RecordingTests.Scroller(window).ScrollToEnd(); window.UpdateLayout(); bitmap.Render(window);
         encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(Path.Combine(AppContext.BaseDirectory, "recording-evidence-preview.png"))) encoder.Save(output);
         FindButton("녹음 시작").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

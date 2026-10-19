@@ -2,9 +2,6 @@
 const $=id=>document.getElementById(id);
 const send=(type,extra={})=>window.chrome.webview.postMessage({type,...extra});
 let model,selected='all',limit=6,scrollBeforeSettings=0,editing=false;
-const palettes={'라일락':'185,166,255','아이스':'141,218,246','로즈':'246,174,196'};
-function paint(){try{document.documentElement.style.setProperty('--accent',palettes[localStorage.getItem('palette')]||palettes['라일락']);}catch{}}
-paint();window.addEventListener('storage',paint);
 function text(tag,value,className){const e=document.createElement(tag);e.textContent=value;if(className)e.className=className;return e;}
 function category(code){return model.categories.find(c=>c.code===code)?.label||code;}
 function date(value){return new Intl.DateTimeFormat('ko-KR',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value));}

@@ -14,6 +14,33 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if(args.Length==2&&args[0]=="--t24-prepared-read")
+        {try{SchedulePreparedResultTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+        if(args.Length==2&&args[0]=="--t25-read")
+        {try{WeatherTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+        if(args.Length==1&&args[0]=="--weather-live-check")
+        {try{return WeatherTests.LiveAsync().GetAwaiter().GetResult();}catch{Console.Error.WriteLine("FAIL T25 live check; credential and URL details omitted.");return 1;}}
+        if(args.Length==3&&args[0]=="--t13-results-read")
+        {try{RecordingProcessingTests.ReadProcessAsync(args[1],args[2]).GetAwaiter().GetResult();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
+        if(args.Length==1&&args[0]=="--recording-ai-connection-check")
+        {try{RecordingProcessingTests.CheckConfiguredConnectionAsync().GetAwaiter().GetResult();return 0;}catch{Console.Error.WriteLine("FAIL T13 configured connection check; private details omitted.");return 1;}}
+        if(args.Length==2&&args[0]=="--t24-inputs-read")
+        {try{ScheduleInputTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
+        if(args.Length==1&&args[0]=="--chat-ai-connection-check")
+        {try{ChatAiTests.CheckConfiguredConnectionAsync().GetAwaiter().GetResult();return 0;}catch{Console.Error.WriteLine("FAIL T14 configured gateway connection; credentials and exception details omitted.");return 1;}}
+        if (args.Length == 2 && args[0] == "--t14-tasks-read")
+        { try { ChatTaskTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult(); return 0; } catch(Exception ex) { Console.Error.WriteLine(ex); return 1; } }
+        if (args.Length == 2 && args[0] == "--t18-pending")
+        {
+            try { T18NotificationTests.SeedPendingAsync(args[1]).GetAwaiter().GetResult(); return 0; }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+        if (args.Length == 2 && args[0] is "--t32-seed" or "--t32-verify" or "--t32-init")
+        {
+            try { return T32PersistenceTests.ProcessAsync(args[0], args[1]).GetAwaiter().GetResult(); }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+        if(args.Length==3&&args[0]=="--theme-check")return AppearanceTests.RestartCheck(args[1],args[2]);
         if (args.Length == 2 && args[0].StartsWith("--todo-")) return TodoStoreTests.ProcessCommand(args[0], args[1]);
         if (args.Length == 3 && args[0] == "--recording-management-crash")
             return RecordingManagementTests.Crash(args[1], args[2]);
@@ -23,7 +50,7 @@ internal static class Program
             return AiServiceTests.CrashAfterReservation(args[1], args[2]);
         if (args.Length == 1 && args[0] == "--ai-only")
         {
-            try { AiServiceTests.RunAsync().GetAwaiter().GetResult(); return 0; }
+            try { AiServiceTests.RunAsync().GetAwaiter().GetResult(); AiRelayTests.RunAsync().GetAwaiter().GetResult(); return 0; }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         }
         if (args.Length == 1 && args[0] == "--storage-only")
@@ -65,11 +92,16 @@ internal static class Program
             new DesktopAgent.Common.Events.LocalProvider(isolatedDatabase))
         { RecordingRoot = Path.Combine(Path.GetTempPath(), "DesktopAgent-RecordingAppTests-" + Guid.NewGuid().ToString("N")), TimerSettingsPath = Path.Combine(Path.GetTempPath(), "DesktopAgent.TimerTests",
             Guid.NewGuid().ToString("N"), "app-settings.json") };
+        application.ThemeSettingsPath = Path.Combine(Path.GetTempPath(),"DesktopAgent-ThemeTests-"+Guid.NewGuid(),"appearance.json");
+        DesktopAgent.Features.PersonalOrganizerWindow.CreateStore=()=>new DesktopAgent.Features.Todos.TodoStore(application.WorkItems,Path.ChangeExtension(isolatedDatabase,"legacy-todos.json"));
         application.ChatRoot = Path.Combine(Path.GetTempPath(),"DesktopAgent-ChatTests-"+Guid.NewGuid());
         application.MenuProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-MenuTests-"+Guid.NewGuid());
         application.StorageWebProfilePath = Path.Combine(Path.GetTempPath(),"DesktopAgent-StorageWebTests-"+Guid.NewGuid());
         application.NewsDataPath = Path.Combine(Path.GetTempPath(), "DesktopAgent-NewsAppTests-" + Guid.NewGuid(), "news.json");
         application.NewsKeyReader = () => System.Threading.Tasks.Task.FromResult<string?>(null);
+        application.WeatherDataPath=Path.Combine(Path.GetTempPath(),"DesktopAgent-WeatherAppTests-"+Guid.NewGuid(),"weather.json");
+        application.WeatherKeyReader=()=>System.Threading.Tasks.Task.FromResult("");
+        DesktopAgent.Appearance.AppTheme.MotionOverride = true;
         application.InitializeComponent();
         int result = 1;
         Func<bool>? noteShutdownCheck = null;
@@ -79,6 +111,23 @@ internal static class Program
             timer.Stop();
             try
             {
+                if (args.Length == 1 && args[0] == "--notifications-only")
+                {
+                    await T18NotificationTests.RunAsync((CharacterWindow)application.MainWindow); result = 0; return;
+                }
+                if (args.Length == 1 && args[0] == "--chat-tasks-only")
+                { await ChatTaskTests.RunAsync(); result = 0; return; }
+                if (args.Length == 1 && args[0] == "--chat-ai-only")
+                { await ChatAiTests.RunAsync(); result = 0; return; }
+                if (args.Length == 1 && args[0] == "--schedule-inputs-only")
+                { await ScheduleInputTests.RunAsync(); result = 0; return; }
+                if (args.Length == 1 && args[0] == "--translation-recovery-only")
+                { await TranslationRecoveryTests.RunAsync(); result = 0; return; }
+                if (args.Length == 1 && args[0] is "--schedule-prepared-only" or "--schedule-prepared-real")
+                { await SchedulePreparedResultTests.RunAsync(args[0] == "--schedule-prepared-real"); result = 0; return; }
+                if (args.Length == 1 && args[0] == "--appearance-only") { await AppearanceTests.RunAsync((CharacterWindow)application.MainWindow); result=0; return; }
+                if (args.Length == 1 && args[0] == "--appearance-extra") { await AppearanceTests.ExtraAsync((CharacterWindow)application.MainWindow); result=0; return; }
+                if (args.Length == 1 && args[0] == "--appearance-controls") { await AppearanceTests.ControlsAsync((CharacterWindow)application.MainWindow); result=0; return; }
                 if (args.Length == 1 && args[0] == "--glass-only")
                 {
                     var pet = (CharacterWindow)application.MainWindow;
@@ -95,6 +144,11 @@ internal static class Program
                 {
                     await StorageGlassTests.RunAsync(); result = 0; return;
                 }
+                if(args.Length==1&&args[0].StartsWith("--warehouse-after-theme")) {
+                    var before=new SettingsWindow((CharacterWindow)application.MainWindow,()=>{}) {PreserveSurface=args[0].EndsWith("-plain")};before.Show();await System.Threading.Tasks.Task.Delay(100);
+                    if(args[0].EndsWith("-live"))before.Hide();else before.Close();await System.Threading.Tasks.Task.Delay(100);
+                    await StorageGlassTests.RunAsync();result=0;return;
+                }
                 if (args.Length == 1 && args[0] == "--chat-only")
                 {
                     await ChatTests.RunAsync(); await ScheduleAutomationTests.RunAsync(); result = 0; return;
@@ -103,18 +157,22 @@ internal static class Program
                 {
                     await RecordingTests.RunAsync(); result = 0; return;
                 }
+                if(args.Length==1&&args[0]=="--recording-ai-only")
+                {await RecordingProcessingTests.RunAsync();result=0;return;}
                 if (args.Length == 1 && args[0] == "--todo-only")
                 {
                     await TodoStoreTests.RunAsync(); await OrganizerTests.RunAsync(); await TodoScheduleTests.RunAsync();
                     noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck(); result = 0; return;
                 }
                 if (args.Length == 1 && args[0] == "--news-only") { await NewsTests.RunAsync(); result = 0; return; }
+                if(args.Length==1&&args[0]=="--weather-only"){await WeatherTests.RunAsync();result=0;return;}
                 await NewsTests.RunAsync();
-                WeatherApiSettingsTests.Run();
+                await WeatherTests.RunAsync();
                 var window = (CharacterWindow)application.MainWindow;
                 await window.AssetLoad;
                 await LocalProviderTests.RunAsync();
                 await AiServiceTests.RunAsync();
+                await AiRelayTests.RunAsync();
                 await CharacterAssetTests.RunAsync();
                 BehaviorTests.Run();
                 await MotionTests.RunAsync();
@@ -197,11 +255,16 @@ internal static class Program
                 await MenuTests.RunAsync(window);
                 await GlassMenuTests.RunAsync(window);
                 await ChatTests.RunAsync();
+                await ChatTaskTests.RunAsync();
+                await ChatAiTests.RunAsync();
+                await ScheduleInputTests.RunAsync();
+                await SchedulePreparedResultTests.RunAsync();
                 await ScheduleAutomationTests.RunAsync();
                 await TodoStoreTests.RunAsync();
                 await OrganizerTests.RunAsync();
                 await TodoScheduleTests.RunAsync();
                 await CalendarMergeTests.RunAsync(window);
+                await T18NotificationTests.RunAsync(window);
                 await StorageTests.RunAsync();
                 await StoragePersistenceTests.RunAsync();
                 await StorageFeedbackTests.RunAsync();
@@ -212,6 +275,8 @@ internal static class Program
                 await CountdownTests.RunAsync();
                 await TimerIntegrationTests.RunAsync(window);
                 await RecordingTests.RunAsync();
+                await RecordingProcessingTests.RunAsync();
+                await TranslationRecoveryTests.RunAsync();
                 noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck();
                 result = 0;
             }

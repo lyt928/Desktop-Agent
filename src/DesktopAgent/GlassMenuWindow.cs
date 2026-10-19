@@ -87,6 +87,7 @@ public sealed class GlassMenuWindow : Window
             core.ProcessFailed+=(_,_)=>Fail("웹 메뉴가 중단되었습니다.");
             core.SetVirtualHostNameToFolderMapping("menu.local",Path.Combine(AppContext.BaseDirectory,"WebUI"),CoreWebView2HostResourceAccessKind.DenyCors);
             core.WebMessageReceived+=(_,e)=>{if(!closing&&Trusted(e.Source))Receive(e.WebMessageAsJson);};
+            Appearance.WebTheme.Connect(this,core,Trusted);
             core.Navigate("https://menu.local/index.html");
             await Ready.WaitAsync(TimeSpan.FromSeconds(20));
         }
@@ -150,12 +151,13 @@ public sealed class GlassMenuWindow : Window
 
     private static bool Trusted(string uri)=>Uri.TryCreate(uri,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.Host=="menu.local"&&u.IsDefaultPort;
 
-    private void Receive(string json)
+    private async void Receive(string json)
     {
         try
         {
             using var document=JsonDocument.Parse(json);var root=document.RootElement;
             string? type=root.GetProperty("type").GetString();
+            if(type=="appearance-ready")return;
             if(type=="ready"){Publish("model");return;}
             if(type=="prepared"){
                 if(!ready.Task.IsCompleted){Hide();ready.TrySetResult();}return;
@@ -167,6 +169,9 @@ public sealed class GlassMenuWindow : Window
             // A sleeping/preparing web surface cannot dispatch app commands.
             if(!open||!IsPrepared)return;
             string? id=root.TryGetProperty("id",out var value)?value.GetString():null;
+            if(type=="theme-next"){_ = NextThemeAsync();return;}
+            Point? origin=null;
+            if((type=="feature"||type=="settings")&&root.TryGetProperty("origin",out var source)&&source.ValueKind==JsonValueKind.Object&&source.TryGetProperty("x",out var xx)&&source.TryGetProperty("y",out var yy)&&xx.TryGetDouble(out var x)&&yy.TryGetDouble(out var y)&&double.IsFinite(x)&&double.IsFinite(y)&&x>=0&&y>=0&&x<=ActualWidth&&y<=ActualHeight)origin=new Point(x,y);
             Action? action=type switch{
                 "close"=>()=>Dismiss(),"settings"=>settings,"exit"=>exit,
                 "quiet"=>character.ToggleDoNotDisturb,"hide"=>character.Hide,
@@ -177,12 +182,32 @@ public sealed class GlassMenuWindow : Window
                 _=>null};
             if(action==null){Error("실행할 수 없는 항목입니다.");return;}
             if(type=="close"){action();return;}
+            if(origin is Point local) {
+                int ticket=generation;
+                System.Windows.Media.Imaging.BitmapSource? icon=null;
+                if(!Appearance.AppTheme.ReducedMotion)try {
+                    using var image=new MemoryStream();await CaptureAsync(image);image.Position=0;
+                    var frame=System.Windows.Media.Imaging.BitmapFrame.Create(image,System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                    double scale=frame.PixelWidth/ActualWidth;int size=Math.Max(1,(int)Math.Round(32*scale));
+                    int left=Math.Clamp((int)Math.Round(local.X*scale)-size/2,0,Math.Max(0,frame.PixelWidth-size));
+                    int top=Math.Clamp((int)Math.Round(local.Y*scale)-size/2,0,Math.Max(0,frame.PixelHeight-size));
+                    icon=new System.Windows.Media.Imaging.CroppedBitmap(frame,new Int32Rect(left,top,Math.Min(size,frame.PixelWidth-left),Math.Min(size,frame.PixelHeight-top)));icon.Freeze();
+                }catch(Exception e) when(e is InvalidOperationException or System.Runtime.InteropServices.COMException){}
+                if(!open||closing||ticket!=generation)return;
+                Appearance.GenieMotion.From(PointToScreen(local),icon);
+            }
             Dismiss(false);action();
         }
         catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException)
         {if(open)Error("요청을 처리할 수 없습니다.");}
     }
 
+    private async Task NextThemeAsync()
+    {
+        int index=Appearance.AppTheme.Palettes.ToList().FindIndex(p=>p.Id==Appearance.AppTheme.Current.Id);
+        try {await Appearance.AppTheme.SaveAsync(Appearance.AppTheme.Palettes[(index+1)%Appearance.AppTheme.Palettes.Count].Id);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){Error("테마를 저장하지 못했습니다. 설정에서 다시 선택해 주세요.");}
+    }
     private void Publish(string type,object? origin=null)
     {
         var controls=new[]{
