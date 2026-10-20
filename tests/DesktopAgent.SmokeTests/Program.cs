@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using DesktopAgent;
+using DesktopAgent.Features.ResourceMonitoring;
 using Forms = System.Windows.Forms;
 
 internal static class Program
@@ -14,6 +15,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--resource-monitor-only")
+        {
+            try { ResourceMonitorTests.Run(); return 0; }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
         if (args.Length == 2 && args[0].StartsWith("--todo-")) return TodoStoreTests.ProcessCommand(args[0], args[1]);
         if (args.Length == 3 && args[0] == "--recording-management-crash")
             return RecordingManagementTests.Crash(args[1], args[2]);

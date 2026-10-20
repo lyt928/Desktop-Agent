@@ -8,6 +8,7 @@ using DesktopAgent.Common.Events;
 using DesktopAgent.Common.Navigation;
 using DesktopAgent.Common.Notifications;
 using DesktopAgent.Features.Calendar;
+using DesktopAgent.Features.ResourceMonitoring;
 using DesktopAgent.Features.Notifications;
 using DesktopAgent.Platform;
 using DesktopAgent.Features.FileOrganization;
@@ -35,6 +36,8 @@ public partial class App : Application
     }
     private LocalProvider? workItems;
     private CalendarWindow? calendar;
+    private ResourceMonitorSession? resourceMonitor;
+    private ResourceMonitorWindow? resourceMonitorWindow;
     private CharacterWindow? character;
     private LocalNotificationService? notifications;
     private Features.Timer.PomodoroSession? timerSession;
@@ -55,6 +58,21 @@ public partial class App : Application
         var localWorkItems = WorkItems;
         workItems = localWorkItems;
         FeatureCatalog.ConfigureCalendar(() => OpenCalendar(mainCharacter));
+        resourceMonitor = new ResourceMonitorSession(
+            new ResourceSampleStore(),
+            new ResourceMonitorSettingsStore(),
+            message =>
+            {
+                bool shown = false;
+                if (mainCharacter.Dispatcher.HasShutdownStarted) return false;
+                mainCharacter.Dispatcher.Invoke(() =>
+                {
+                    if (mainCharacter.IsVisible && !mainCharacter.IsNotificationSuppressed)
+                        shown = mainCharacter.ShowNotification(message);
+                });
+                return shown;
+            });
+        FeatureCatalog.ConfigureResources(OpenResourceMonitor);
         FeatureCatalog.ConfigureChat(OpenChat);
         chatCleanup.Tick += async (_,_)=>await MaintainChatAsync();
         chatCleanup.Start();
@@ -83,6 +101,8 @@ public partial class App : Application
         mainCharacter.Show();
         _=tray.PrepareMenuAsync();
         localNotifications.Start();
+        await resourceMonitor.InitializeAsync();
+        if (Dispatcher.HasShutdownStarted) return;
         var store = new Features.Timer.TimerSettingsStore(TimerSettingsPath ?? Features.Timer.TimerSettingsStore.DefaultPath);
         var preferences = await store.LoadAsync();
         if (Dispatcher.HasShutdownStarted) return;
@@ -128,6 +148,7 @@ public partial class App : Application
     protected override async void OnExit(ExitEventArgs e)
     {
         chatCleanup.Stop(); chat?.Close(); FeatureCatalog.ConfigureChat(null);
+        FeatureCatalog.ConfigureResources(null);
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         if (character is not null)
         {
@@ -146,18 +167,27 @@ public partial class App : Application
         tray?.Dispose();
         try
         {
-            if (notifications is not null)
-                await notifications.DisposeAsync();
+            if (resourceMonitor is not null)
+                await resourceMonitor.DisposeAsync();
         }
         finally
         {
-            Storage.Shutdown();
-            base.OnExit(e);
+            try
+            {
+                if (notifications is not null)
+                    await notifications.DisposeAsync();
+            }
+            finally
+            {
+                Storage.Shutdown();
+                base.OnExit(e);
+            }
         }
     }
 
     private void OnNotificationSuppressionChanged(object? sender, EventArgs e)
     {
+        resourceMonitor?.TryPresentPendingNotification();
         if (character is { IsNotificationSuppressed: false })
             notifications?.RequestImmediateCheck();
     }
@@ -209,7 +239,11 @@ public partial class App : Application
     {
         bool hidden = !(bool)e.NewValue;
         Volatile.Write(ref characterHidden, hidden);
-        if (!hidden) notifications?.RequestImmediateCheck();
+        if (!hidden)
+        {
+            notifications?.RequestImmediateCheck();
+            resourceMonitor?.TryPresentPendingNotification();
+        }
     }
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
@@ -229,5 +263,20 @@ public partial class App : Application
         calendar = new CalendarWindow(workItems!, character);
         calendar.Closed += (_, _) => calendar = null;
         calendar.Open();
+    }
+
+    private void OpenResourceMonitor()
+    {
+        if (resourceMonitor is null || character is null) return;
+        if (resourceMonitorWindow?.IsVisible == true)
+        {
+            resourceMonitorWindow.Activate();
+            return;
+        }
+
+        resourceMonitorWindow = new ResourceMonitorWindow(resourceMonitor, character);
+        resourceMonitorWindow.Closed += (_, _) => resourceMonitorWindow = null;
+        resourceMonitorWindow.Show();
+        resourceMonitorWindow.Activate();
     }
 }

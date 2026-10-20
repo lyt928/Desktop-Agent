@@ -33,8 +33,10 @@ public static class FeatureCatalog
     private static Action? calendarOpen;
     private static Action? recordingOpen;
     private static Action? chatOpen;
+    private static Action? resourcesOpen;
     public static void ConfigureChat(Action? open) { chatOpen=open; Groups=BuildGroups(); }
     public static void ConfigureRecording(Action? open) { recordingOpen = open; Groups = BuildGroups(); }
+    public static void ConfigureResources(Action? open) { resourcesOpen = open; Groups = BuildGroups(); }
 
     public static IReadOnlyList<FeatureGroup> Groups { get; private set; } = BuildGroups();
 
@@ -204,7 +206,8 @@ public static class FeatureCatalog
         })),
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
             new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
-            new FeatureEntry("Resources", "리소스 모니터링") }))
+            new FeatureEntry("Resources", "리소스 모니터링",
+                resourcesOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, resourcesOpen) }))
     });
 
     public static FeatureEntry CharacterInteraction { get; } = new("CharacterInteraction", "캐릭터 상호작용 추가");
