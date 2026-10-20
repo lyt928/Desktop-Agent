@@ -171,4 +171,6 @@ internal static class AnnouncementImport
         catch (JsonException) { return null; }
     }
 
+    internal static string WriteSource(AnnouncementSource source) => Prefix + JsonSerializer.Serialize(source);
+
 }

@@ -393,6 +393,47 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         }
         finally { if (window is not null) window.IsEnabled = enabled; }
     }
+
+    // Calendar changes use the same flush/reload boundary as imported Todos.
+    internal static async Task<bool> ApplyCalendarChangeAsync(Func<Task<bool>> change)
+    {
+        var window = current;
+        if (window is not null)
+        {
+            if (window.scheduleDrafts.Count > 0)
+                throw new System.IO.IOException("할 일 창의 적용 전 기한/알림 변경을 먼저 적용하거나 취소해 주세요.");
+            window.saveTimer.Stop();
+            if (!await window.PersistAsync())
+                throw new System.IO.IOException("열린 할 일 창의 편집을 저장하지 못했어요.");
+        }
+        bool enabled = window?.IsEnabled ?? true;
+        if (window is not null) window.IsEnabled = false;
+        try
+        {
+            bool changed = await change();
+            if (changed)
+            {
+                if (window is not null) await window.ReloadAsync();
+                Saved?.Invoke();
+            }
+            return changed;
+        }
+        finally { if (window is not null) window.IsEnabled = enabled; }
+    }
+
+    internal static Task<bool> MoveToTrashFromCalendarAsync(Guid id) => MoveToTrashCoreAsync(id);
+
+    private static async Task<bool> MoveToTrashCoreAsync(Guid id)
+    {
+        var store = CreateStore();
+        var snapshot = await store.LoadAsync();
+        var edited = JsonSerializer.Deserialize<List<TodoItem>>(JsonSerializer.Serialize(snapshot.Items))!;
+        var item = edited.SingleOrDefault(value => value.Id == id);
+        if (item is null || item.Deleted) return false;
+        item.Deleted = true;
+        await store.SaveAsync(snapshot, edited);
+        return true;
+    }
     private static async Task<bool> FinishTransferAsync(Task<bool> transfer)
     {
         try { return await transfer; }

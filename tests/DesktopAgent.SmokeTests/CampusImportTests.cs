@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using DesktopAgent.Common.Events;
 using DesktopAgent.Features.Campus;
 using DesktopAgent.Features.Calendar;
+using DesktopAgent.Features.Todos;
 
 internal static class CampusImportTests
 {
@@ -59,6 +60,53 @@ internal static class CampusImportTests
             Check(savedAssignment?.DueAt is not null &&
                 AnnouncementImport.ReadSource(savedAssignment)?.StartDate == new DateOnly(2026, 10, 20),
                 "start date and deadline survive reload for continuous calendar display");
+            var sourceBeforeEdit = AnnouncementImport.ReadSource(savedAssignment!)!;
+            var editedAssignment = savedAssignment! with {
+                Title = "이지 중국어 · 워크북 수정",
+                Body = AnnouncementImport.WriteSource(sourceBeforeEdit with {
+                    StartDate = new DateOnly(2026, 10, 22), Requirements = "수정된 제출 내용" }),
+                DueAt = savedAssignment.DueAt!.Value.AddDays(1)
+            };
+            Check(await provider.UpdateAsync(editedAssignment), "calendar can update imported Todo in place");
+            var afterEdit = await new LocalProvider(provider.DatabasePath).GetAsync(assignmentId);
+            Check(afterEdit?.Title == "이지 중국어 · 워크북 수정" &&
+                CalendarTodoBridge.StartDate(afterEdit) == new DateOnly(2026, 10, 22) &&
+                AnnouncementImport.ReadSource(afterEdit)?.Requirements == "수정된 제출 내용" &&
+                AnnouncementImport.ReadSource(afterEdit)?.OriginalText == sourceBeforeEdit.OriginalText,
+                "editing imported Todo keeps one ID and preserves original notice");
+            var eventItem = new WorkItem { Type = WorkItemType.Event, Title = "팀플 발표", Body = "슬라이드 검토",
+                AllDay = true, StartDate = new DateOnly(2026, 10, 20),
+                EndDateExclusive = new DateOnly(2026, 10, 28), Status = WorkItemStatus.Confirmed };
+            await provider.CreateAsync(eventItem);
+            var converted = CalendarTodoBridge.ConvertEvent(eventItem);
+            Check(await provider.UpdateAsync(converted), "manual event converts without making a duplicate");
+            var reopened = new LocalProvider(provider.DatabasePath);
+            var transferred = await reopened.GetAsync(eventItem.Id);
+            var dueDay = await reopened.ListAsync(new WorkItemQuery { Type = WorkItemType.Todo,
+                StartDate = new DateOnly(2026, 10, 27), EndDateExclusive = new DateOnly(2026, 10, 28) });
+            Check(transferred is { Type: WorkItemType.Todo, DueDate: not null } &&
+                transferred.DueDate == new DateOnly(2026, 10, 27) &&
+                CalendarTodoBridge.StartDate(transferred) == new DateOnly(2026, 10, 20) &&
+                CalendarTodoBridge.Notes(transferred) == "슬라이드 검토" &&
+                dueDay.Count(item => item.Id == eventItem.Id) == 1,
+                "converted event remains one calendar-visible Todo with its range and notes");
+            var timedEvent = new WorkItem { Type = WorkItemType.Event, Title = "시험",
+                StartAt = new DateTimeOffset(2026, 10, 21, 8, 0, 0, TimeSpan.Zero),
+                EndAt = new DateTimeOffset(2026, 10, 21, 13, 0, 0, TimeSpan.Zero) };
+            var timedTodo = CalendarTodoBridge.ConvertEvent(timedEvent);
+            Check(timedTodo.Id == timedEvent.Id && timedTodo.DueAt == timedEvent.EndAt &&
+                timedTodo.DueDate is null && CalendarTodoBridge.StartDate(timedTodo) is not null &&
+                CalendarTodoBridge.StartTime(timedTodo) is not null,
+                "timed event conversion keeps the original start and uses its end as the deadline");
+            var todoStore = new TodoStore(reopened, Path.Combine(root, "missing-legacy.json"));
+            var baseline = await todoStore.LoadAsync();
+            var edited = System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.List<TodoItem>>(
+                System.Text.Json.JsonSerializer.Serialize(baseline.Items))!;
+            edited.Single(item => item.Id == eventItem.Id).Deleted = true;
+            await todoStore.SaveAsync(baseline, edited);
+            Check((await reopened.GetAsync(eventItem.Id))?.Status == WorkItemStatus.Cancelled &&
+                (await todoStore.LoadAsync()).Items.Single(item => item.Id == eventItem.Id).Deleted,
+                "deleting a calendar-visible Todo uses the recoverable Todo trash");
             bool rejected = false;
             try { await AnnouncementImport.SaveAsync(provider, assignment with { StartDate = new DateTime(2026, 10, 28) }); }
             catch (ArgumentException) { rejected = true; }
