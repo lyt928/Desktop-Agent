@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+
+namespace DesktopAgent.Appearance;
+
+public sealed record ThemePalette(string Id, string Name, string[][] Colors, Dictionary<string,string> Tokens);
+
+public static class AppTheme
+{
+    public const string DefaultId = "aurora-cyan";
+    public static readonly IReadOnlyList<ThemePalette> Palettes = JsonSerializer.Deserialize<ThemePalette[]>(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Assets","Themes.json")),
+        new JsonSerializerOptions { PropertyNameCaseInsensitive=true })!;
+    private static readonly Dictionary<string,SolidColorBrush> brushes = new();
+    private static readonly Dictionary<string,ThemeColor> colors = new();
+    private sealed class ThemeColor : System.ComponentModel.INotifyPropertyChanged
+    {
+        private Color value;
+        public Color Value {get=>value;set {this.value=value;PropertyChanged?.Invoke(this,new System.ComponentModel.PropertyChangedEventArgs(nameof(Value)));}}
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+    private static readonly SemaphoreSlim saveGate = new(1,1);
+    public static ThemePalette Current { get; private set; } = Palettes.Single(p=>p.Id==DefaultId);
+    public static event Action? Changed;
+    public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopAgent","appearance.json");
+    private static string settingsPath = DefaultPath;
+    private static string? savedId;
+    public static bool HasSavedSelection=>savedId==Current.Id;
+    private static readonly Windows.UI.ViewManagement.UISettings effectSettings=new();
+    public static bool GlassAvailable {
+        get {
+            try {return OperatingSystem.IsWindowsVersionAtLeast(10,0,22621)&&!SystemParameters.HighContrast&&effectSettings.AdvancedEffectsEnabled&&Windows.System.Power.PowerManager.EnergySaverStatus!=Windows.System.Power.EnergySaverStatus.On;}
+            catch(System.Runtime.InteropServices.COMException){return false;}
+        }
+    }
+    internal static bool? MotionOverride { get; set; }
+    public static bool ReducedMotion => MotionOverride ?? (SystemParameters.HighContrast || !SystemParameters.ClientAreaAnimation);
+    public static FontFamily Font { get; } = new(new Uri("pack://application:,,,/DesktopAgent;component/Assets/Fonts/"), "./#Pretendard Variable");
+
+    public static SolidColorBrush Brush(string role)
+    {
+        if(!brushes.TryGetValue(role,out var brush)) {
+            var color=new ThemeColor {Value=RoleColor(role)};colors[role]=color;
+            brushes[role]=brush=new SolidColorBrush();
+            System.Windows.Data.BindingOperations.SetBinding(brush,SolidColorBrush.ColorProperty,new System.Windows.Data.Binding(nameof(ThemeColor.Value)){Source=color});
+        }
+        return brush;
+    }
+    private static Color RoleColor(string role)
+    {
+        if(SystemParameters.HighContrast) return role switch {
+            "surface" or "solid" or "field" or "switch-off" or "hover" or "hover-strong" or "solid-hover" or "field-focus" or "accent-soft" or "sheen" or "shade" or "shade-light" or "preview-field"=>SystemColors.WindowColor,
+            "accent" or "selected" or "accent-hover"=>SystemColors.HighlightColor,
+            "accent-ink"=>SystemColors.HighlightTextColor,
+            _=>SystemColors.WindowTextColor };
+        if(role=="surface"&&!GlassAvailable)role="solid";
+        return Parse(Current.Tokens.GetValueOrDefault("--"+role,Current.Tokens["--ink"]));
+    }
+    public static Color Parse(string value)
+    {
+        if(value.Contains("rgba(",StringComparison.Ordinal)) {
+            value=value[value.IndexOf("rgba(",StringComparison.Ordinal)..];
+            var parts=value[5..^1].Split(',');
+            return Color.FromArgb((byte)Math.Round(double.Parse(parts[3],System.Globalization.CultureInfo.InvariantCulture)*255),byte.Parse(parts[0]),byte.Parse(parts[1]),byte.Parse(parts[2]));
+        }
+        return (Color)ColorConverter.ConvertFromString(value);
+    }
+    public static void Apply(string id)
+    {
+        Current=Palettes.FirstOrDefault(p=>p.Id==id)??Palettes.Single(p=>p.Id==DefaultId);
+        GenieMotion.StopAll();
+        foreach(var pair in colors) pair.Value.Value=RoleColor(pair.Key);
+        Changed?.Invoke();
+    }
+    public static async Task LoadAsync(string path)
+    {
+        settingsPath=path;
+        savedId=null;
+        string id=DefaultId;
+        try {
+            if(File.Exists(path)) {
+                using var doc=JsonDocument.Parse(await File.ReadAllTextAsync(path));
+                if(doc.RootElement.TryGetProperty("themeId",out var item)&&item.ValueKind==JsonValueKind.String) {
+                    id=item.GetString()??DefaultId;
+                    if(Palettes.Any(p=>p.Id==id))savedId=id;
+                }
+            }
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException) { }
+        Apply(id);
+    }
+    public static async Task SaveAsync(string id)
+    {
+        if(!Palettes.Any(p=>p.Id==id))throw new ArgumentException("알 수 없는 테마입니다.",nameof(id));
+        await saveGate.WaitAsync();
+        string? temporary=null;
+        try {
+            string path=settingsPath;
+            await Task.Run(()=> {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                temporary=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+                using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                    JsonSerializer.Serialize(stream,new {version=1,themeId=id});stream.Flush(true);
+                }
+                File.Move(temporary,path,true);temporary=null;
+            });
+            savedId=id;Apply(id);
+        }
+        finally {
+            if(temporary is not null) { try {File.Delete(temporary);}catch(IOException){}catch(UnauthorizedAccessException){} }
+            saveGate.Release();
+        }
+    }
+    public static void Install(Application application)
+    {
+        foreach(string role in Current.Tokens.Keys.Select(k=>k[2..])) application.Resources["Theme."+role]=Brush(role);
+        application.Resources["Theme.Font"]=Font;
+        application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("/DesktopAgent;component/Appearance/Controls.xaml",UriKind.Relative) });
+        application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("/DesktopAgent;component/Appearance/DetailedControls.xaml",UriKind.Relative) });
+        SystemParameters.StaticPropertyChanged+=(_,e)=> {
+            if(e.PropertyName is nameof(SystemParameters.HighContrast) or nameof(SystemParameters.ClientAreaAnimation)) application.Dispatcher.InvokeAsync(()=>Apply(Current.Id));
+        };
+        void EffectsChanged() {if(!application.Dispatcher.HasShutdownStarted)application.Dispatcher.InvokeAsync(()=>Apply(Current.Id));}
+        effectSettings.AdvancedEffectsEnabledChanged+=(_,_)=>EffectsChanged();
+        Windows.System.Power.PowerManager.EnergySaverStatusChanged+=(_,_)=>EffectsChanged();
+        System.Windows.EventManager.RegisterClassHandler(typeof(FrameworkElement),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=> {
+            if(sender is FrameworkElement element && (Window.GetWindow(element) is ProductWindow || Window.GetWindow(element) is Features.Notifications.CharacterNotificationBubbleWindow || Window.GetWindow(element) is CharacterWindow)) ThemeElements.Apply(element);
+        }),true);
+        System.Windows.EventManager.RegisterClassHandler(typeof(System.Windows.Controls.Calendar),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>ThemeElements.ApplyCalendar((System.Windows.Controls.Calendar)sender)),true);
+    }
+}

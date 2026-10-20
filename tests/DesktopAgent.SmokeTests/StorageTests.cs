@@ -111,15 +111,10 @@ internal static class StorageTests
             window.Close();
             Check(!window.IsVisible && session.Items.Count > 0, "close hides without clearing session");
             window.Show(); window.Browse(null); window.UpdateLayout();
+            await window.WebReady.WaitAsync(TimeSpan.FromSeconds(20));
             var output = Environment.GetEnvironmentVariable("DESKTOP_AGENT_STORAGE_PREVIEW");
-            if (!string.IsNullOrEmpty(output))
-            {
-                var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(window);
-                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                using var stream = File.Create(output); encoder.Save(stream);
-            }
-            Check(window.ActualWidth >= 620 && window.ActualHeight >= 420, "real WPF storage layout rendered");
+            if(!string.IsNullOrEmpty(output)) { using var stream=File.Create(output);await window.CaptureAsync(stream); }
+            Check(await window.EvaluateScriptAsync("document.querySelector('.pg-window').getBoundingClientRect().width>500") == "true","current web storage surface is rendered");
             await window.PreviewAsync(new[] { Path.Combine(root, "missing"), "relative" });
             Check(window.VisibleItems.All(x => !x.Accessible) && !((Button)window.FindName("AcceptScan")).IsEnabled,
                 "excluded preview exposes reasons and cannot be registered");
@@ -129,22 +124,19 @@ internal static class StorageTests
         finally { window.AllowClose = true; window.Close(); }
         var pages = new StorageSession();
         // UI-only model fixtures: no file is opened or created for pagination.
-        pages.Add(new ScanResult(Enumerable.Range(0, 33).Select(i => new StorageItem(Path.Combine(root, $"자료-{i:00}.pdf"), false)).ToArray(), false, false));
+        pages.Add(new ScanResult(Enumerable.Range(0, 97).Select(i => new StorageItem(Path.Combine(root, $"자료-{i:00}.pdf"), false)).ToArray(), false, false));
         var paged = new StorageWindow(pages);
         paged.Show(); paged.UpdateLayout();
         try
         {
-            Check(paged.SlotCount == 16 && paged.VisibleItems.Count == 33, "inventory keeps 4x4 slots and all items across pages");
+            Check(paged.SlotCount == 48 && paged.VisibleItems.Count == 97, "inventory keeps 48 slots and all items across pages");
             ((Button)paged.FindName("NextPage")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(paged.CurrentPage == 1, "next inventory page");
-            paged.SelectItem(Path.Combine(root, "자료-32.pdf")); paged.UpdateLayout();
+            paged.SelectItem(Path.Combine(root, "자료-96.pdf")); paged.UpdateLayout();
             Check(paged.CurrentPage == 2 && !((Button)paged.FindName("NextPage")).IsEnabled, "selection reaches final page without losing entries");
-            var slots = (ListBox)paged.FindName("InventorySlots");
-            var first = (ListBoxItem)slots.ItemContainerGenerator.ContainerFromIndex(0);
-            var empty = (ListBoxItem)slots.ItemContainerGenerator.ContainerFromIndex(1);
-            Check(Math.Abs(first.ActualWidth - first.ActualHeight) < 0.1 && !empty.IsEnabled, "square slots and inert empty cells");
+            await StorageGlassTests.CheckLayoutAsync(paged, "square slots and inert empty cells");
             paged.Width = 620; paged.Height = 620; paged.UpdateLayout();
-            Check(Math.Abs(first.ActualWidth - first.ActualHeight) < 0.1, "square inventory survives minimum window size");
+            await StorageGlassTests.CheckLayoutAsync(paged, "square inventory survives minimum window size");
             paged.Browse(null);
             Check(paged.CurrentPage == 0, "navigation resets page");
         }

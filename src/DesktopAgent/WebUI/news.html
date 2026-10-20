@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: http:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>데일리 신문</title><link rel="stylesheet" href="menu.css"><link rel="stylesheet" href="news.css">
+<link rel="stylesheet" href="appearance.css"><script src="appearance.js" defer></script></head>
+<body class="news">
+<main class="news-shell">
+  <section id="reading" aria-label="주요 뉴스">
+    <div class="news-heading"><div><p class="eyebrow">데일리 신문</p><h1>오늘의 주요 뉴스</h1></div>
+      <div class="actions"><button id="refresh" type="button">새로고침</button><button id="settings" type="button">설정</button></div></div>
+    <p class="subtle" id="updated">저장된 뉴스를 준비하고 있습니다.</p>
+    <nav id="tabs" aria-label="관심 분야"></nav>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div id="cards" aria-label="기사 목록"></div>
+    <p id="empty" hidden>표시할 기사가 없습니다.</p>
+    <button id="more" type="button" hidden>더보기 · 최대 10개</button>
+    <p class="source-note">GNews 제공 · 무료 플랜은 기사 제공이 12시간 지연될 수 있습니다.</p>
+  </section>
+  <section id="preferences" hidden aria-labelledby="preferences-title">
+    <div class="news-heading"><h1 id="preferences-title">신문 설정</h1><button id="back" type="button" aria-label="뉴스로 돌아가기"><span aria-hidden="true">‹</span></button></div>
+    <form id="form">
+      <fieldset><legend>관심 분야 <span class="subtle">· 1개 이상</span></legend><div id="choices"></div><p class="subtle">‘국내’는 아래에서 선택한 국가의 소식입니다.</p></fieldset>
+      <div class="settings-grid"><label>국가<select id="country"></select></label><label>언어<select id="language"></select></label></div>
+      <label>갱신 방식<select id="mode"><option value="startup">앱 실행 시 및 수동 새로고침</option><option value="daily">매일 1회</option><option value="sixHours">6시간마다</option></select></label>
+      <p class="subtle">유효한 캐시는 다시 사용합니다. 기본 6시간, 매일 모드는 마지막 수집 후 24시간입니다. 앱이 종료된 동안은 갱신하지 않습니다.</p>
+      <label class="check"><input id="notifications" type="checkbox">캐릭터 뉴스 도착 알림</label>
+      <label class="check"><input id="thumbnails" type="checkbox">기사 썸네일 표시</label>
+      <details><summary>API 키 등록 방법</summary><p>환경변수 <code>DESKTOP_AGENT_GNEWS_API_KEY</code>에 개인 키를 등록하고 앱을 다시 실행하세요.</p><p>또는 <code>%LOCALAPPDATA%\DesktopAgent\news-api.local.json</code> 파일에 <code>{"ApiKey":"개인 키"}</code> 형식으로 저장하세요. 키를 Git에 올리지 마세요.</p><p>무료 플랜은 개발·비상업 용도입니다. 이미지 권리는 원 저작권자에게 있습니다.</p></details>
+      <p id="form-error" role="alert"></p><button id="save" type="submit">설정 저장</button>
+    </form>
+  </section>
+</main><script src="news.js"></script>
+</body></html>

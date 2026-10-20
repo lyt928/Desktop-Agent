@@ -7,14 +7,14 @@ using DesktopAgent.Common.Events;
 
 namespace DesktopAgent.Features.Calendar;
 
-internal sealed class CalendarEventEditorWindow : Window
+internal sealed class CalendarEventEditorWindow : DesktopAgent.Appearance.ProductWindow
 {
     private readonly WorkItem? existing;
     private readonly TextBox titleInput = new() { Name = "EventTitleInput", MaxLength = 240 };
     private readonly TextBox locationInput = new() { Name = "EventLocationInput", MaxLength = 500 };
-    private readonly DatePicker startDateInput = new() { Name = "EventStartDateInput" };
+    private readonly DatePicker startDateInput = new DesktopAgent.Appearance.ThemedDatePicker() { Name = "EventStartDateInput" };
     private readonly TextBox startTimeInput = new() { Name = "EventStartTimeInput", Text = "09:00", Width = 100 };
-    private readonly DatePicker endDateInput = new() { Name = "EventEndDateInput" };
+    private readonly DatePicker endDateInput = new DesktopAgent.Appearance.ThemedDatePicker() { Name = "EventEndDateInput" };
     private readonly TextBox endTimeInput = new() { Name = "EventEndTimeInput", Text = "10:00", Width = 100 };
     private readonly TextBlock endLabel = new() { Text = "종료" };
     private readonly CheckBox allDayInput = new() { Name = "EventAllDayInput", Content = "종일 일정" };
@@ -22,7 +22,7 @@ internal sealed class CalendarEventEditorWindow : Window
     private readonly TextBlock validationText = new()
     {
         Name = "EventValidation",
-        Foreground = Brushes.Firebrick,
+        Foreground = DesktopAgent.Appearance.AppTheme.Brush("danger"),
         TextWrapping = TextWrapping.Wrap,
         Margin = new Thickness(0, 8, 0, 0)
     };
@@ -31,6 +31,7 @@ internal sealed class CalendarEventEditorWindow : Window
 
     public CalendarEventEditorWindow(WorkItem? item, DateOnly? initialDate = null)
     {
+        LocalMotion=true;
         existing = item;
         NameScope.SetNameScope(this, new NameScope());
         Title = item is null ? "일정 추가" : "일정 편집";
@@ -40,9 +41,9 @@ internal sealed class CalendarEventEditorWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
-        Background = UiSkin.Surface;
-        Foreground = UiSkin.Foreground;
-        FontFamily = new FontFamily("Malgun Gothic");
+        Background = DesktopAgent.Appearance.ThemeControls.Surface;
+        Foreground = DesktopAgent.Appearance.ThemeControls.Foreground;
+        FontFamily = DesktopAgent.Appearance.AppTheme.Font;
 
         var root = new DockPanel { Margin = new Thickness(22) };
         Content = root;
@@ -64,12 +65,12 @@ internal sealed class CalendarEventEditorWindow : Window
         };
         DockPanel.SetDock(actions, Dock.Bottom);
         root.Children.Add(actions);
-        var saveButton = UiSkin.Button("저장", 120, 42, selected: true);
+        var saveButton = DesktopAgent.Appearance.ThemeControls.Button("저장", 120, 42, selected: true);
         saveButton.FontFamily = FontFamily;
         saveButton.Margin = new Thickness(0, 0, 8, 0);
         saveButton.Click += (_, _) => Save();
         actions.Children.Add(saveButton);
-        var cancelButton = UiSkin.Button("취소", 100, 42);
+        var cancelButton = DesktopAgent.Appearance.ThemeControls.Button("취소", 100, 42);
         cancelButton.FontFamily = FontFamily;
         cancelButton.Click += (_, _) => Close();
         actions.Children.Add(cancelButton);

@@ -31,7 +31,7 @@ internal sealed class ChatSession : IDisposable
     }
     public async Task<bool> SaveLocalExchangeAsync(string input, string answer)
     {
-        if (string.IsNullOrWhiteSpace(input) || string.IsNullOrWhiteSpace(answer)) return false;
+        if (string.IsNullOrWhiteSpace(input) || input.Length > 8000 || string.IsNullOrWhiteSpace(answer)) return false;
         var now=DateTimeOffset.UtcNow;
         var result=new AiResult(AiRequestIds.Create(now),AiStatus.Answer,answer);
         await historyGate.WaitAsync();

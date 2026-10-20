@@ -8,7 +8,7 @@ using System.Windows.Media;
 
 namespace DesktopAgent.Features.ScheduleAutomation;
 
-internal sealed class ScheduleReviewWindow : Window
+internal sealed class ScheduleReviewWindow : DesktopAgent.Appearance.ProductWindow
 {
     internal ScheduleRegistration Registration { get; }
     internal TextBox TitleInput { get; } = new() { MaxLength = 300 };
@@ -17,7 +17,7 @@ internal sealed class ScheduleReviewWindow : Window
     internal TextBox EndInput { get; } = new() { MaxLength = 5, Width = 100 };
     internal CheckBox AllDayInput { get; } = new() { Content = "종일 일정" };
     private readonly Button save = new() { Content = "확인하고 등록", Padding = new Thickness(12, 6, 12, 6) };
-    private readonly TextBlock uncertain = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4), Foreground = Brushes.DarkOrange };
+    private readonly TextBlock uncertain = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4), Foreground = DesktopAgent.Appearance.AppTheme.Brush("danger") };
     private readonly TextBlock notice = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
 
     public ScheduleReviewWindow(ScheduleRegistration registration)
@@ -31,7 +31,8 @@ internal sealed class ScheduleReviewWindow : Window
         Content = panel;
         panel.Children.Add(new TextBlock
         {
-            Text = "로컬 규칙 추출 초안\n확인·등록 전에는 일정이 저장되지 않습니다.",
+            Text = (registration.Extraction.Method == EventExtractionMethod.Ai ? "AI 일정 초안" : "로컬 규칙 추출 초안") +
+                " · " + ScheduleInput.SourceLabel(registration.Extraction.Source) + "\n확인·등록 전에는 일정이 저장되지 않습니다.",
             TextWrapping = TextWrapping.Wrap
         });
 
@@ -105,16 +106,16 @@ internal sealed class ScheduleReviewWindow : Window
     private void HighlightUncertainInputs(System.Collections.Generic.IReadOnlyList<EventDraftField> fields)
     {
         var highlight = new Thickness(2);
-        if (fields.Contains(EventDraftField.Title)) TitleInput.BorderBrush = Brushes.DarkOrange;
-        if (fields.Contains(EventDraftField.Date)) DateInput.BorderBrush = Brushes.DarkOrange;
+        if (fields.Contains(EventDraftField.Title)) TitleInput.BorderBrush = DesktopAgent.Appearance.AppTheme.Brush("danger");
+        if (fields.Contains(EventDraftField.Date)) DateInput.BorderBrush = DesktopAgent.Appearance.AppTheme.Brush("danger");
         if (fields.Contains(EventDraftField.Time) || fields.Contains(EventDraftField.Meridiem))
         {
-            StartInput.BorderBrush = Brushes.DarkOrange;
-            AllDayInput.Foreground = Brushes.DarkOrange;
+            StartInput.BorderBrush = DesktopAgent.Appearance.AppTheme.Brush("danger");
+            AllDayInput.Foreground = DesktopAgent.Appearance.AppTheme.Brush("danger");
             AllDayInput.FontWeight = FontWeights.Bold;
         }
         if (fields.Contains(EventDraftField.EndTime) || fields.Contains(EventDraftField.Meridiem))
-            EndInput.BorderBrush = Brushes.DarkOrange;
+            EndInput.BorderBrush = DesktopAgent.Appearance.AppTheme.Brush("danger");
         if (fields.Contains(EventDraftField.Title)) TitleInput.BorderThickness = highlight;
         if (fields.Contains(EventDraftField.Date)) DateInput.BorderThickness = highlight;
         if (fields.Contains(EventDraftField.Time) || fields.Contains(EventDraftField.Meridiem)) StartInput.BorderThickness = highlight;

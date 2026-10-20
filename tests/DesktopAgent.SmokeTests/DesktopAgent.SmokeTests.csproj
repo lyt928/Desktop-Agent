@@ -10,4 +10,5 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/DesktopAgent/DesktopAgent.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../src/DesktopAgent.AiRelay/DesktopAgent.AiRelay.csproj" /></ItemGroup>
 </Project>

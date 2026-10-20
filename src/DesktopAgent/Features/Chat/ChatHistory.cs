@@ -25,7 +25,7 @@ internal sealed class ChatHistory
         if (!AiRequestIds.TryGetIssuedAt(exchange.Result.RequestId, out var issued) || issued > now || issued.AddDays(30) <= now)
             throw new ArgumentException("만료된 대화입니다.");
         // Conversation history retains the reply status, not a reusable pending action.
-        exchange=exchange with { Result=exchange.Result with { Draft=null } };
+        exchange=exchange with { Result=exchange.Result with { Draft=null, TaskDraft=null } };
         using var db=Open(); using var cmd=db.CreateCommand();
         cmd.CommandText="INSERT OR IGNORE INTO chat_history VALUES($id,$issued,$expires,$body)";
         cmd.Parameters.AddWithValue("$id",exchange.Result.RequestId); cmd.Parameters.AddWithValue("$issued",issued.ToUnixTimeMilliseconds());

@@ -146,7 +146,7 @@ internal static class RecordingManagementTests
         var window = new RecordingWindow(store, enumerateDevices: () => [],
             chooseExport: _ => Path.Combine(folder, "ui-copy.wav"), confirmChange: _ => { previews++; return approve; }, playback: media);
         await window.InitializeAsync(); window.Show();
-        var panel = (StackPanel)((ScrollViewer)window.Content).Content;
+        var panel = (StackPanel)RecordingTests.Scroller(window).Content;
         var list = panel.Children.OfType<ListBox>().Single();
         var trashView = panel.Children.OfType<CheckBox>().Single();
         Button Find(string label) => panel.Children.OfType<Button>().Single(b => (string)b.Content == label);
@@ -185,7 +185,7 @@ internal static class RecordingManagementTests
         else Console.WriteLine("UNVERIFIED: T13 native MediaPlayer unavailable or timed out; audible quality not tested.");
         Click("재생 중지");
         window.UpdateLayout();
-        ((ScrollViewer)window.Content).ScrollToVerticalOffset(180); window.UpdateLayout();
+        RecordingTests.Scroller(window).ScrollToVerticalOffset(180); window.UpdateLayout();
         var bitmap = new RenderTargetBitmap(500, 650, 96, 96, PixelFormats.Pbgra32); bitmap.Render(window);
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(Path.Combine(AppContext.BaseDirectory, "recording-management-preview.png"))) encoder.Save(output);

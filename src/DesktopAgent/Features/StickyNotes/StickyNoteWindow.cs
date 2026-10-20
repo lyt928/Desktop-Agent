@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Threading.Tasks;
@@ -9,9 +10,9 @@ using DesktopAgent.Features.Todos;
 namespace DesktopAgent.Features.StickyNotes;
 
 // A note is session-only unless the user explicitly moves it to Todos.
-internal sealed class StickyNoteWindow : Window
+internal sealed class StickyNoteWindow : DesktopAgent.Appearance.ProductWindow
 {
-    internal static Action<Window, string> ReportError = (owner, message) => MessageBox.Show(owner, message);
+    internal static Action<Window, string> ReportError = (owner, message) => DesktopAgent.Appearance.ProductDialog.Show(owner, message);
     private static readonly (string Name, string Hex)[] Colors =
     {
         ("레몬", "#FFF1A8"), ("민트", "#CFF1D2"), ("하늘", "#CFE9FB"),
@@ -26,33 +27,39 @@ internal sealed class StickyNoteWindow : Window
 
     private StickyNoteWindow()
     {
+        Headerless = true;
         Title = "스티커 메모";
         Width = 300;
         Height = 290;
         MinWidth = 300;
         MinHeight = 190;
         WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.CanResizeWithGrip;
+        ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = true;
-        Background = Brushes.White;
+        Background = Brushes.Transparent;
         WindowStartupLocation = WindowStartupLocation.Manual;
         var work = SystemParameters.WorkArea;
         var offset = (nextPosition++ % 7) * 28;
         Left = Math.Min(work.Right - Width, work.Left + 80 + offset);
         Top = Math.Min(work.Bottom - Height, work.Top + 80 + offset);
 
-        paper.Background = ColorBrush(Colors[0].Hex);
-        paper.BorderBrush = ColorBrush("#C4B997");
+        paper.Background = Appearance.AppTheme.Brush("hover");
+        paper.BorderBrush = Appearance.AppTheme.Brush("edge");
         paper.BorderThickness = new Thickness(1);
         Content = paper;
         var layout = new DockPanel();
         paper.Child = layout;
-        var bar = new DockPanel { Height = 38, LastChildFill = false, Margin = new Thickness(8, 4, 5, 0) };
+        var grip = new Border { Height = 14, Background = Brushes.Transparent };
+        DockPanel.SetDock(grip, Dock.Top);
+        layout.Children.Add(grip);
+        grip.PreviewMouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
+        var bar = new DockPanel { Height = 38, LastChildFill = false, Margin = new Thickness(8, 4, 5, 0), Background = Brushes.Transparent };
         DockPanel.SetDock(bar, Dock.Top);
         layout.Children.Add(bar);
-        bar.MouseLeftButtonDown += (_, e) =>
+        bar.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            if (e.OriginalSource is not Button && e.ClickCount == 1) DragMove();
+            if (e.ClickCount != 1 || IsInButton(e.OriginalSource as DependencyObject, bar)) return;
+            DragMove();
         };
         var newButton = IconButton("+", "새 메모 (Ctrl+N)", OpenNew);
         DockPanel.SetDock(newButton, Dock.Left);
@@ -63,9 +70,10 @@ internal sealed class StickyNoteWindow : Window
         foreach (var (name, hex) in Colors)
         {
             var swatch = new Button { Width = 17, Height = 17, Margin = new Thickness(3, 0, 1, 0),
-                Background = ColorBrush(hex), BorderBrush = ColorBrush("#9B968E"),
+                Background = ColorBrush(hex), BorderBrush = Appearance.AppTheme.Brush("edge"),
                 BorderThickness = new Thickness(1), ToolTip = name + "색" };
-            swatch.Click += (_, _) => { paper.Background = ColorBrush(hex); editor.Background = ColorBrush(hex); };
+            swatch.Tag="ThemeSwatch";
+            swatch.Click += (_, _) => { paper.BorderBrush = ColorBrush(hex); paper.Background = Appearance.AppTheme.Brush("hover"); editor.Background=Appearance.AppTheme.Brush("field"); };
             colors.Children.Add(swatch);
         }
         var close = IconButton("×", "닫기 · 내용 버리기", Close);
@@ -81,13 +89,13 @@ internal sealed class StickyNoteWindow : Window
         var footer = new DockPanel { Height = 62, Margin = new Thickness(8, 0, 8, 6) };
         DockPanel.SetDock(footer, Dock.Bottom);
         layout.Children.Add(footer);
-        var lifetime = new TextBlock { Text = "닫거나 앱을 종료하면 내용이 사라집니다.", FontSize = 11,
-            Foreground = ColorBrush("#595344"), Margin = new Thickness(0, 0, 0, 5) };
+        var lifetime = new TextBlock { Text = "닫거나 앱을 종료하면 내용이 사라집니다.", FontSize = 12,
+            Foreground = Appearance.AppTheme.Brush("muted"), Margin = new Thickness(0, 0, 0, 5) };
         DockPanel.SetDock(lifetime, Dock.Top);
         footer.Children.Add(lifetime);
         var move = new Button { Content = "✓  할 일로 옮기기", Padding = new Thickness(10, 3, 10, 3),
-            HorizontalAlignment = HorizontalAlignment.Right, Background = Brushes.White,
-            BorderBrush = ColorBrush("#B7AA84"), ToolTip = "Todo에 저장한 뒤 이 메모를 닫습니다." };
+            HorizontalAlignment = HorizontalAlignment.Right, Background = Appearance.AppTheme.Brush("hover"),
+            BorderBrush = Appearance.AppTheme.Brush("edge"), ToolTip = "Todo에 저장한 뒤 이 메모를 닫습니다." };
         move.Click += async (_, _) => await MoveToTodo();
         footer.Children.Add(move);
 
@@ -97,8 +105,8 @@ internal sealed class StickyNoteWindow : Window
         editor.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         editor.BorderThickness = new Thickness(0);
         editor.Padding = new Thickness(12, 8, 12, 12);
-        editor.Background = ColorBrush(Colors[0].Hex);
-        editor.Foreground = ColorBrush("#292826");
+        editor.Background = Appearance.AppTheme.Brush("field");
+        editor.Foreground = Appearance.AppTheme.Brush("ink");
         editor.FontSize = 16;
         SpellCheck.SetIsEnabled(editor, true);
         layout.Children.Add(editor);
@@ -112,6 +120,15 @@ internal sealed class StickyNoteWindow : Window
     }
 
     public static void OpenNew() => new StickyNoteWindow().Show();
+    private static readonly System.Collections.Generic.Dictionary<Guid, StickyNoteWindow> drafts = new();
+    internal static StickyNoteWindow OpenDraft(Guid id, string text)
+    {
+        if (id == Guid.Empty || string.IsNullOrWhiteSpace(text) || text.Length > 8000) throw new ArgumentException("임시 메모 내용을 확인하세요.");
+        if (drafts.TryGetValue(id, out var existing)) { existing.Activate(); return existing; }
+        var note = new StickyNoteWindow(); note.editor.Text = text; drafts.Add(id, note);
+        note.Closed += (_, _) => drafts.Remove(id);
+        note.Show(); return note;
+    }
 
     private async Task MoveToTodo()
     {
@@ -140,6 +157,14 @@ internal sealed class StickyNoteWindow : Window
         Topmost = !Topmost;
         pin.Content = Topmost ? "◆" : "◇";
         pin.ToolTip = Topmost ? "항상 위 해제" : "항상 위에 표시";
+    }
+
+    private static bool IsInButton(DependencyObject? source, DependencyObject stop)
+    {
+        for (var node = source; node is not null && node != stop;
+             node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+            if (node is ButtonBase) return true;
+        return false;
     }
 
     private static SolidColorBrush ColorBrush(string hex) =>

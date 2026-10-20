@@ -75,6 +75,20 @@ public sealed class PomodoroSession : IDisposable
         window.Show(); window.Activate();
         return window;
     }
+    internal async Task LoadCountdownDraftAsync(int seconds)
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (seconds is < 1 or > 359999 || Engine.IsActive || Countdown.IsActive)
+            throw new InvalidOperationException("진행 중인 타이머를 먼저 멈추거나 유효한 시간을 선택하세요.");
+        var desired = Preferences with { CountdownSeconds = seconds };
+        if (store is not null) await store.SaveAsync(desired);
+        if (StorageError is not null) throw new System.IO.IOException(StorageError);
+        Preferences = desired;
+        if (Engine.IsActive || Countdown.IsActive) throw new InvalidOperationException("설정 저장 중 타이머가 시작되었습니다. 진행 중인 타이머를 먼저 멈춰 주세요.");
+        var view = ShowWindow();
+        view.GeneralTab.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        view.Hours.SetValue(seconds / 3600); view.Minutes.SetValue(seconds / 60 % 60); view.Seconds.SetValue(seconds % 60);
+    }
     private void Tick(object? sender, EventArgs e) { Engine.Advance(); Countdown.Advance(); }
     private void SyncTicker()
     {

@@ -26,7 +26,7 @@ internal sealed class LocalRuleExtractor : IEventExtractor
         @"오늘|내일|모레|글피",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex WeekdayDate = new(
-        @"(?:(?<week>다다음\s*주|다음\s*주|이번\s*주)\s*)?(?<weekday>[월화수목금토일])(?:요일)?(?:에는|에)?",
+        @"(?<![\p{L}\p{N}])(?:(?<week>다다음\s*주|다음\s*주|이번\s*주)\s*)?(?<weekday>[월화수목금토일])(?:요일)?(?:에는|에)?(?!\p{L})",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex DayOfMonth = new(
         @"(?<!\d)(?<day>\d{1,2})\s*일(?:에는|에)?",
@@ -41,7 +41,16 @@ internal sealed class LocalRuleExtractor : IEventExtractor
         @"격주|매일|매주|매달|매월",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    public Task<EventExtractionResult> ExtractAsync(
+    public async Task<EventExtractionResult> ExtractAsync(EventExtractionRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!ScheduleInput.AllowedSource(request.Source) || request.Text?.Length > 8000)
+            return Failure(EventExtractionStatus.NotFound, "입력 출처와 문장 길이를 확인해 주세요.") with { Source = request.Source };
+        var result = await ExtractCoreAsync(request, cancellationToken);
+        return result with { Source = request.Source, ReferenceTime = request.CurrentTime };
+    }
+
+    private Task<EventExtractionResult> ExtractCoreAsync(
         EventExtractionRequest request,
         CancellationToken cancellationToken = default)
     {

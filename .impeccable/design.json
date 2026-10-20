@@ -1,0 +1,728 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-17",
+  "title": "Design System: Desktop Agent · UI06 코드 시안",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "현재 테마의 강조색(기본: 오로라 시안)",
+        "canonical": "#67E8F9",
+        "tonalRamp": [
+          "oklch(from #67E8F9 0.15 c h)",
+          "oklch(from #67E8F9 0.27 c h)",
+          "oklch(from #67E8F9 0.39 c h)",
+          "oklch(from #67E8F9 0.51 c h)",
+          "oklch(from #67E8F9 0.63 c h)",
+          "oklch(from #67E8F9 0.75 c h)",
+          "oklch(from #67E8F9 0.87 c h)",
+          "oklch(from #67E8F9 0.95 c h)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "현재 테마의 짙은 반투명 표면",
+        "canonical": "rgba(2,6,23,0.86)",
+        "tonalRamp": [
+          "oklch(from rgba(2,6,23,0.86) 0.15 c h)",
+          "oklch(from rgba(2,6,23,0.86) 0.27 c h)",
+          "oklch(from rgba(2,6,23,0.86) 0.39 c h)",
+          "oklch(from rgba(2,6,23,0.86) 0.51 c h)",
+          "oklch(from rgba(2,6,23,0.86) 0.63 c h)",
+          "oklch(from rgba(2,6,23,0.86) 0.75 c h)",
+          "oklch(from rgba(2,6,23,0.86) 0.87 c h)",
+          "oklch(from rgba(2,6,23,0.86) 0.95 c h)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "차가운 흰 본문",
+        "canonical": "#F8FAFC",
+        "tonalRamp": [
+          "oklch(from #F8FAFC 0.15 c h)",
+          "oklch(from #F8FAFC 0.27 c h)",
+          "oklch(from #F8FAFC 0.39 c h)",
+          "oklch(from #F8FAFC 0.51 c h)",
+          "oklch(from #F8FAFC 0.63 c h)",
+          "oklch(from #F8FAFC 0.75 c h)",
+          "oklch(from #F8FAFC 0.87 c h)",
+          "oklch(from #F8FAFC 0.95 c h)"
+        ]
+      },
+      "danger": {
+        "role": "error",
+        "displayName": "부드러운 실패 표시",
+        "canonical": "#ffb4ac",
+        "tonalRamp": [
+          "oklch(from #ffb4ac 0.15 c h)",
+          "oklch(from #ffb4ac 0.27 c h)",
+          "oklch(from #ffb4ac 0.39 c h)",
+          "oklch(from #ffb4ac 0.51 c h)",
+          "oklch(from #ffb4ac 0.63 c h)",
+          "oklch(from #ffb4ac 0.75 c h)",
+          "oklch(from #ffb4ac 0.87 c h)",
+          "oklch(from #ffb4ac 0.95 c h)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "기능창 제목",
+        "purpose": "Pretendard Variable 21px/650, line-height 1.25"
+      },
+      "body": {
+        "displayName": "목록 본문",
+        "purpose": "15px/450, line-height 1.6; <=380px에서 14px"
+      },
+      "label": {
+        "displayName": "설정 라벨",
+        "purpose": "14px/500"
+      },
+      "control": {
+        "displayName": "조작",
+        "purpose": "13px/500~600"
+      },
+      "hint": {
+        "displayName": "안내와 상태",
+        "purpose": "12px/400, line-height 1.5~1.7; 로컬 v1.3.9 WOFF2/OFL 동봉"
+      }
+    },
+    "shadows": [
+      {
+        "name": "window",
+        "value": "0 22px 60px -22px rgba(0,10,17,.58)",
+        "purpose": "중립적인 창 높이"
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "빠르게 반응하고 천천히 정착"
+      },
+      {
+        "name": "spring",
+        "value": "cubic-bezier(.2,1.55,.35,1)",
+        "purpose": "버튼과 스위치의 눌림/복귀"
+      },
+      {
+        "name": "window-open",
+        "value": "700ms; 28 horizontal projective strips; top opens before a curved narrow bottom neck; dynamic icon/panel bounds; 3.5x duration in prototype slow preview",
+        "purpose": "아이콘에서 내용과 가장자리가 곡선으로 풀려 나오는 지니 효과"
+      },
+      {
+        "name": "window-close",
+        "value": "520ms; reverse the same genie curve from current progress; duration proportional to remaining travel",
+        "purpose": "아이콘으로 돌아가는 지니 수납과 중간 재열기"
+      },
+      {
+        "name": "list-entry",
+        "value": "320ms; stagger 28ms capped at index 5 on list navigation",
+        "purpose": "목록/보관함/휴지통 전환의 항목 순차 등장; 창 열림은 지니 효과가 담당"
+      },
+      {
+        "name": "toggle",
+        "value": "450ms",
+        "purpose": "손잡이의 18px 이동"
+      },
+      {
+        "name": "reduced-motion",
+        "value": "no transition/animation; finish active WAAPI and genie RAF; remove proxy layers and restore real controls",
+        "purpose": "즉시 상태와 포커스 유지"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "one-window",
+        "value": "760px"
+      },
+      {
+        "name": "compact-inset",
+        "value": "380px"
+      },
+      {
+        "name": "wide-preview",
+        "value": "1600px"
+      }
+    ],
+    "materials": [
+      {
+        "name": "glass",
+        "value": "backdrop-filter:blur(26px) saturate(1.15)",
+        "purpose": "시안 배경의 은은한 블러; Windows 네이티브 재질의 증거는 아님"
+      }
+    ],
+    "themes": {
+      "defaultId": "aurora-cyan",
+      "source": "https://www.instagram.com/p/DduJMHojbB4/",
+      "scope": "prototype memory only; reset on reload; 8 dark glass palettes",
+      "items": [
+        {
+          "id": "frost-navy",
+          "name": "프로스트 네이비",
+          "source": 1,
+          "primitives": [
+            [
+              "Frost Navy",
+              "#071629"
+            ],
+            [
+              "Deep Winter Blue",
+              "#17345C"
+            ],
+            [
+              "Icy Steel",
+              "#9DB7D5"
+            ],
+            [
+              "Frost Mist",
+              "#EAF4FF"
+            ],
+            [
+              "Snow White",
+              "#FFFFFF"
+            ]
+          ],
+          "tokens": {
+            "--ink": "#FFFFFF",
+            "--muted": "#cdd0d4",
+            "--quiet": "#bdc1c5",
+            "--accent": "#9DB7D5",
+            "--accent-text": "#b3c7de",
+            "--accent-ink": "#071629",
+            "--surface": "rgba(7,22,41,0.86)",
+            "--solid": "#091a2f",
+            "--field": "rgba(15,30,48,0.7)",
+            "--field-focus": "rgba(7,22,41,0.95)",
+            "--hover": "rgba(255,255,255,0.07)",
+            "--hover-strong": "rgba(255,255,255,0.1)",
+            "--solid-hover": "#1a2a3e",
+            "--edge": "rgba(255,255,255,0.15)",
+            "--rule": "rgba(255,255,255,0.1)",
+            "--control-edge": "#9ca2a9",
+            "--focus": "#b3c7de",
+            "--selection": "rgba(157,183,213,0.28)",
+            "--selected": "rgba(23,52,92,0.26)",
+            "--accent-soft": "rgba(157,183,213,0.09)",
+            "--accent-hover": "#afc4dd",
+            "--scrollbar": "rgba(255,255,255,0.32)",
+            "--strike": "rgba(189,193,197,0.5)",
+            "--switch-off": "#2f3b4b",
+            "--sheen": "rgba(255,255,255,0.02)",
+            "--shade": "rgba(7,22,41,0.4)",
+            "--shade-light": "rgba(7,22,41,0.12)",
+            "--preview-field": "rgba(7,22,41,0.5)",
+            "--danger": "#ffb4ac",
+            "--shadow": "0 22px 60px -22px rgba(7,22,41,0.58)"
+          }
+        },
+        {
+          "id": "snow-pine",
+          "name": "스노 파인",
+          "source": 2,
+          "primitives": [
+            [
+              "Pine Shadow",
+              "#12372A"
+            ],
+            [
+              "Evergreen",
+              "#2F6B4F"
+            ],
+            [
+              "Snow Sage",
+              "#BFD8C2"
+            ],
+            [
+              "Pine Mist",
+              "#F3FAF4"
+            ],
+            [
+              "Dark Wood",
+              "#3A2B22"
+            ]
+          ],
+          "tokens": {
+            "--ink": "#F3FAF4",
+            "--muted": "#d9e4dd",
+            "--quiet": "#d5e0d9",
+            "--accent": "#BFD8C2",
+            "--accent-text": "#d4e6d6",
+            "--accent-ink": "#12372A",
+            "--surface": "rgba(18,55,42,0.86)",
+            "--solid": "#153d2e",
+            "--field": "rgba(19,55,42,0.7)",
+            "--field-focus": "rgba(18,55,42,0.95)",
+            "--hover": "rgba(243,250,244,0.07)",
+            "--hover-strong": "rgba(243,250,244,0.1)",
+            "--solid-hover": "#254a3c",
+            "--edge": "rgba(243,250,244,0.15)",
+            "--rule": "rgba(243,250,244,0.1)",
+            "--control-edge": "#aebeb6",
+            "--focus": "#d4e6d6",
+            "--selection": "rgba(191,216,194,0.28)",
+            "--selected": "rgba(47,107,79,0.26)",
+            "--accent-soft": "rgba(191,216,194,0.09)",
+            "--accent-hover": "#c8decb",
+            "--scrollbar": "rgba(243,250,244,0.32)",
+            "--strike": "rgba(213,224,217,0.5)",
+            "--switch-off": "#36564a",
+            "--sheen": "rgba(243,250,244,0.02)",
+            "--shade": "rgba(18,55,42,0.4)",
+            "--shade-light": "rgba(18,55,42,0.12)",
+            "--preview-field": "rgba(18,55,42,0.5)",
+            "--danger": "#ffb4ac",
+            "--shadow": "0 22px 60px -22px rgba(18,55,42,0.58)"
+          }
+        },
+        {
+          "id": "winter-lavender",
+          "name": "윈터 라벤더",
+          "source": 3,
+          "primitives": [
+            [
+              "Night Violet",
+              "#2B2540"
+            ],
+            [
+              "Winter Lavender",
+              "#7C6BAE"
+            ],
+            [
+              "Ice Lilac",
+              "#CFC8F8"
+            ],
+            [
+              "Pale Violet",
+              "#F1EEFF"
+            ],
+            [
+              "Snow White",
+              "#FFFFFF"
+            ]
+          ],
+          "tokens": {
+            "--ink": "#FFFFFF",
+            "--muted": "#dddbe0",
+            "--quiet": "#d8d7dc",
+            "--accent": "#CFC8F8",
+            "--accent-text": "#ddd8fa",
+            "--accent-ink": "#2B2540",
+            "--surface": "rgba(43,37,64,0.86)",
+            "--solid": "#352d4d",
+            "--field": "rgba(50,44,71,0.7)",
+            "--field-focus": "rgba(43,37,64,0.95)",
+            "--hover": "rgba(255,255,255,0.07)",
+            "--hover-strong": "rgba(255,255,255,0.1)",
+            "--solid-hover": "#433c59",
+            "--edge": "rgba(255,255,255,0.15)",
+            "--rule": "rgba(255,255,255,0.1)",
+            "--control-edge": "#b6b5be",
+            "--focus": "#ddd8fa",
+            "--selection": "rgba(207,200,248,0.28)",
+            "--selected": "rgba(124,107,174,0.26)",
+            "--accent-soft": "rgba(207,200,248,0.09)",
+            "--accent-hover": "#d8d2f9",
+            "--scrollbar": "rgba(255,255,255,0.32)",
+            "--strike": "rgba(216,215,220,0.5)",
+            "--switch-off": "#4d485f",
+            "--sheen": "rgba(255,255,255,0.02)",
+            "--shade": "rgba(43,37,64,0.4)",
+            "--shade-light": "rgba(43,37,64,0.12)",
+            "--preview-field": "rgba(43,37,64,0.5)",
+            "--danger": "#ffb4ac",
+            "--shadow": "0 22px 60px -22px rgba(43,37,64,0.58)"
+          }
+        },
+        {
+          "id": "nordic-wood",
+          "name": "노르딕 우드",
+          "source": 4,
+          "primitives": [
+            [
+              "Nordic Charcoal",
+              "#1F2933"
+            ],
+            [
+              "Fjord Gray",
+              "#6B7280"
+            ],
+            [
+              "Cloud Gray",
+              "#D1D5DB"
+            ],
+            [
+              "Snow Cream",
+              "#F7F7F2"
+            ],
+            [
+              "Warm Wood",
+              "#A68A64"
+            ]
+          ],
+          "tokens": {
+            "--ink": "#F7F7F2",
+            "--muted": "#d8d9d7",
+            "--quiet": "#d4d5d3",
+            "--accent": "#c3b197",
+            "--accent-text": "#e0d8c9",
+            "--accent-ink": "#1F2933",
+            "--surface": "rgba(31,41,51,0.86)",
+            "--solid": "#28323c",
+            "--field": "rgba(37,47,57,0.7)",
+            "--field-focus": "rgba(31,41,51,0.95)",
+            "--hover": "rgba(247,247,242,0.07)",
+            "--hover-strong": "rgba(247,247,242,0.1)",
+            "--solid-hover": "#364049",
+            "--edge": "rgba(247,247,242,0.15)",
+            "--rule": "rgba(247,247,242,0.1)",
+            "--control-edge": "#b0b3b3",
+            "--focus": "#e0d8c9",
+            "--selection": "rgba(195,177,151,0.28)",
+            "--selected": "rgba(107,114,128,0.26)",
+            "--accent-soft": "rgba(195,177,151,0.09)",
+            "--accent-hover": "#ccbea7",
+            "--scrollbar": "rgba(247,247,242,0.32)",
+            "--strike": "rgba(212,213,211,0.5)",
+            "--switch-off": "#424a52",
+            "--sheen": "rgba(247,247,242,0.02)",
+            "--shade": "rgba(31,41,51,0.4)",
+            "--shade-light": "rgba(31,41,51,0.12)",
+            "--preview-field": "rgba(31,41,51,0.5)",
+            "--danger": "#ffb4ac",
+            "--shadow": "0 22px 60px -22px rgba(31,41,51,0.58)"
+          }
+        },
+        {
+          "id": "cranberry",
+          "name": "크랜베리",
+          "source": 5,
+          "primitives": [
+            [
+              "Deep Cranberry",
+              "#7F1D1D"
+            ],
+            [
+              "Winter Berry",
+              "#BE3A3A"
+            ],
+            [
+              "Berry Snow",
+              "#F4D6D6"
+            ],
+            [
+              "Warm Snow",
+              "#FFF8F2"
+            ],
+            [
+              "Dark Cocoa",
+              "#2A1C1C"
+            ]
+          ],
+          "tokens": {
+            "--ink": "#FFF8F2",
+            "--muted": "#e0d4cf",
+            "--quiet": "#ddd0cb",
+            "--accent": "#F4D6D6",
+            "--accent-text": "#F4D6D6",
+            "--accent-ink": "#421c1c",
+            "--surface": "rgba(66,28,28,0.86)",
+            "--solid": "#491c1c",
+            "--field": "rgba(70,29,29,0.7)",
+            "--field-focus": "rgba(66,28,28,0.95)",
+            "--hover": "rgba(255,248,242,0.07)",
+            "--hover-strong": "rgba(255,248,242,0.1)",
+            "--solid-hover": "#562b2b",
+            "--edge": "rgba(255,248,242,0.15)",
+            "--rule": "rgba(255,248,242,0.1)",
+            "--control-edge": "#bdaca8",
+            "--focus": "#F4D6D6",
+            "--selection": "rgba(244,214,214,0.28)",
+            "--selected": "rgba(127,29,29,0.26)",
+            "--accent-soft": "rgba(244,214,214,0.09)",
+            "--accent-hover": "#f6dcdb",
+            "--scrollbar": "rgba(255,248,242,0.32)",
+            "--strike": "rgba(221,208,203,0.5)",
+            "--switch-off": "#603f3e",
+            "--sheen": "rgba(255,248,242,0.02)",
+            "--shade": "rgba(66,28,28,0.4)",
+            "--shade-light": "rgba(66,28,28,0.12)",
+            "--preview-field": "rgba(66,28,28,0.5)",
+            "--danger": "#ffb4ac",
+            "--shadow": "0 22px 60px -22px rgba(66,28,28,0.58)"
+          }
+        },
+        {
+          "id": "aurora-cyan",
+          "name": "오로라 시안",
+          "source": 6,
+          "primitives": [
+            [
+              "Arctic Night",
+              "#020617"
+            ],
+            [
+              "Deep Teal",
+              "#0F766E"
+            ],
+            [
+              "Ice Cyan",
+              "#67E8F9"
+            ],
+            [
+              "Frozen Blue",
+              "#E0F2FE"
+            ],
+            [
+              "Frost White",
+              "#F8FAFC"
+            ]
+          ],
+          "tokens": {
+            "--ink": "#F8FAFC",
+            "--muted": "#c7c9ce",
+            "--quiet": "#b3b6bc",
+            "--accent": "#67E8F9",
+            "--accent-text": "#67E8F9",
+            "--accent-ink": "#020617",
+            "--surface": "rgba(2,6,23,0.86)",
+            "--solid": "#041321",
+            "--field": "rgba(10,14,31,0.7)",
+            "--field-focus": "rgba(2,6,23,0.95)",
+            "--hover": "rgba(248,250,252,0.07)",
+            "--hover-strong": "rgba(248,250,252,0.1)",
+            "--solid-hover": "#152330",
+            "--edge": "rgba(248,250,252,0.15)",
+            "--rule": "rgba(248,250,252,0.1)",
+            "--control-edge": "#90939b",
+            "--focus": "#67E8F9",
+            "--selection": "rgba(103,232,249,0.28)",
+            "--selected": "rgba(15,118,110,0.26)",
+            "--accent-soft": "rgba(103,232,249,0.09)",
+            "--accent-hover": "#81ebfa",
+            "--scrollbar": "rgba(248,250,252,0.32)",
+            "--strike": "rgba(179,182,188,0.5)",
+            "--switch-off": "#292d3c",
+            "--sheen": "rgba(248,250,252,0.02)",
+            "--shade": "rgba(2,6,23,0.4)",
+            "--shade-light": "rgba(2,6,23,0.12)",
+            "--preview-field": "rgba(2,6,23,0.5)",
+            "--danger": "#ffb4ac",
+            "--shadow": "0 22px 60px -22px rgba(2,6,23,0.58)"
+          }
+        },
+        {
+          "id": "cashmere",
+          "name": "캐시미어",
+          "source": 7,
+          "primitives": [
+            [
+              "Cashmere Brown",
+              "#332821"
+            ],
+            [
+              "Warm Taupe",
+              "#8C7562"
+            ],
+            [
+              "Soft Cashmere",
+              "#D8C5AD"
+            ],
+            [
+              "Cream Knit",
+              "#F8EFE3"
+            ],
+            [
+              "Clean White",
+              "#FFFFFF"
+            ]
+          ],
+          "tokens": {
+            "--ink": "#FFFFFF",
+            "--muted": "#dedddc",
+            "--quiet": "#dbd9d7",
+            "--accent": "#D8C5AD",
+            "--accent-text": "#e7dccd",
+            "--accent-ink": "#332821",
+            "--surface": "rgba(51,40,33,0.86)",
+            "--solid": "#3e3129",
+            "--field": "rgba(58,47,40,0.7)",
+            "--field-focus": "rgba(51,40,33,0.95)",
+            "--hover": "rgba(255,255,255,0.07)",
+            "--hover-strong": "rgba(255,255,255,0.1)",
+            "--solid-hover": "#4c3f38",
+            "--edge": "rgba(255,255,255,0.15)",
+            "--rule": "rgba(255,255,255,0.1)",
+            "--control-edge": "#bab6b3",
+            "--focus": "#e7dccd",
+            "--selection": "rgba(216,197,173,0.28)",
+            "--selected": "rgba(140,117,98,0.26)",
+            "--accent-soft": "rgba(216,197,173,0.09)",
+            "--accent-hover": "#dfcfbc",
+            "--scrollbar": "rgba(255,255,255,0.32)",
+            "--strike": "rgba(219,217,215,0.5)",
+            "--switch-off": "#544a45",
+            "--sheen": "rgba(255,255,255,0.02)",
+            "--shade": "rgba(51,40,33,0.4)",
+            "--shade-light": "rgba(51,40,33,0.12)",
+            "--preview-field": "rgba(51,40,33,0.5)",
+            "--danger": "#ffb4ac",
+            "--shadow": "0 22px 60px -22px rgba(51,40,33,0.58)"
+          }
+        },
+        {
+          "id": "midnight-gold",
+          "name": "미드나이트 골드",
+          "source": 8,
+          "primitives": [
+            [
+              "Midnight Black",
+              "#050816"
+            ],
+            [
+              "Deep Navy",
+              "#111B3A"
+            ],
+            [
+              "Antique Gold",
+              "#C9A84A"
+            ],
+            [
+              "Pale Gold",
+              "#E7D39B"
+            ],
+            [
+              "Soft Ivory",
+              "#F8F3E6"
+            ]
+          ],
+          "tokens": {
+            "--ink": "#F8F3E6",
+            "--muted": "#c7c4bc",
+            "--quiet": "#b4b1ac",
+            "--accent": "#C9A84A",
+            "--accent-text": "#d0b360",
+            "--accent-ink": "#050816",
+            "--surface": "rgba(5,8,22,0.86)",
+            "--solid": "#060a1a",
+            "--field": "rgba(13,15,27,0.7)",
+            "--field-focus": "rgba(5,8,22,0.95)",
+            "--hover": "rgba(248,243,230,0.07)",
+            "--hover-strong": "rgba(248,243,230,0.1)",
+            "--solid-hover": "#171a28",
+            "--edge": "rgba(248,243,230,0.15)",
+            "--rule": "rgba(248,243,230,0.1)",
+            "--control-edge": "#959492",
+            "--focus": "#d0b360",
+            "--selection": "rgba(201,168,74,0.28)",
+            "--selected": "rgba(17,27,58,0.26)",
+            "--accent-soft": "rgba(201,168,74,0.09)",
+            "--accent-hover": "#d1b666",
+            "--scrollbar": "rgba(248,243,230,0.32)",
+            "--strike": "rgba(180,177,172,0.5)",
+            "--switch-off": "#2c2e37",
+            "--sheen": "rgba(248,243,230,0.02)",
+            "--shade": "rgba(5,8,22,0.4)",
+            "--shade-light": "rgba(5,8,22,0.12)",
+            "--preview-field": "rgba(5,8,22,0.5)",
+            "--danger": "#ffb4ac",
+            "--shadow": "0 22px 60px -22px rgba(5,8,22,0.58)"
+          }
+        }
+      ]
+    },
+    "nativeApplication": {
+      "approved": "2026-10-18",
+      "status": "implemented-and-verified",
+      "mode": "operate",
+      "paletteSource": "src/DesktopAgent/Assets/Themes.json",
+      "wpfTheme": "src/DesktopAgent/Appearance",
+      "webTheme": "src/DesktopAgent/WebUI/appearance.css",
+      "font": "src/DesktopAgent/Assets/Fonts/PretendardVariable.ttf",
+      "settings": "%LOCALAPPDATA%/DesktopAgent/appearance.json",
+      "exceptions": [
+        "Windows file/folder/save dialogs",
+        "OS tray menu"
+      ],
+      "motion": {
+        "openAnchor": "clicked icon screen position with a temporary captured icon",
+        "closeAnchor": "current visible character position",
+        "openMs": 700,
+        "closeMs": 520,
+        "nearMs": 220,
+        "mesh": "8 columns / 32 rows",
+        "reduceMotion": "no overlay",
+        "backdrop": "hidden during transition; restored on finish/interruption"
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "주 조작 버튼",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "청록색 면과 눌림 복귀",
+      "html": "<button class=\"ds-primary\">적용</button>",
+      "css": ".ds-primary{background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:10px 15px;font:600 13px 'Pretendard Variable','Malgun Gothic',sans-serif;transition:transform .36s cubic-bezier(.2,1.55,.35,1),background .2s;cursor:pointer}.ds-primary:hover{background:var(--accent-hover,#81ebfa);transform:scale(1.045)}.ds-primary:active{transform:scale(.91)}.ds-primary:focus-visible{outline:2px solid var(--accent,#67E8F9);outline-offset:4px}"
+    },
+    {
+      "name": "보조 버튼",
+      "kind": "button",
+      "description": "낮은 표면과 또렷한 포커스",
+      "html": "<button class=\"ds-secondary\">취소</button>",
+      "css": ".ds-secondary{background:var(--hover,rgba(248,250,252,0.07));color:var(--muted,#c7c9ce);border:0;border-radius:10px;padding:10px 15px;font:500 13px 'Pretendard Variable','Malgun Gothic',sans-serif;transition:transform .36s cubic-bezier(.2,1.55,.35,1);cursor:pointer}.ds-secondary:hover{background:var(--hover-strong,rgba(248,250,252,0.1));color:var(--ink,#F8FAFC)}.ds-secondary:active{transform:scale(.91)}.ds-secondary:focus-visible{outline:2px solid var(--accent,#67E8F9);outline-offset:4px}"
+    },
+    {
+      "name": "입력창",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "짙은 입력면과 청록 포커스",
+      "html": "<label class=\"ds-label\">새 할 일<input class=\"ds-input\" placeholder=\"무엇을 할까요?\"></label>",
+      "css": ".ds-label{display:grid;gap:9px;color:var(--muted,#c7c9ce);font:500 13px 'Pretendard Variable','Malgun Gothic',sans-serif}.ds-input{padding:11px 13px;background:var(--field,rgba(10,14,31,0.7));border:1px solid var(--edge,rgba(248,250,252,0.15));border-radius:13px;color:var(--ink,#F8FAFC);font:14px 'Pretendard Variable','Malgun Gothic',sans-serif;caret-color:var(--accent,#67E8F9)}.ds-input::placeholder{color:var(--muted,#c7c9ce)}.ds-input:focus-visible{outline:2px solid var(--accent,#67E8F9);outline-offset:4px}"
+    },
+    {
+      "name": "목록 전환",
+      "kind": "nav",
+      "description": "현재 화면의 선택된 탭",
+      "html": "<div class=\"ds-tabs\"><button aria-pressed=\"true\">목록</button><button aria-pressed=\"false\">보관함</button><button aria-pressed=\"false\">휴지통</button></div>",
+      "css": ".ds-tabs{display:flex;gap:3px;padding:4px;background:var(--field,rgba(10,14,31,0.7));border-radius:12px}.ds-tabs button{flex:1;padding:9px;background:transparent;border:0;border-radius:8px;color:var(--muted,#c7c9ce);font:500 13px 'Pretendard Variable','Malgun Gothic',sans-serif;cursor:pointer}.ds-tabs button[aria-pressed=true]{background:var(--selected,rgba(15,118,110,0.26));color:var(--ink,#F8FAFC)}.ds-tabs button:hover{background:var(--hover,rgba(248,250,252,0.07));color:var(--ink,#F8FAFC)}.ds-tabs button:focus-visible{outline:2px solid var(--accent,#67E8F9);outline-offset:2px}"
+    },
+    {
+      "name": "스위치",
+      "kind": "custom",
+      "description": "현재 값과 손잡이 탄성 이동",
+      "html": "<button class=\"ds-switch\" role=\"switch\" aria-label=\"펫 창고 반응\" aria-checked=\"true\"><span></span></button>",
+      "css": ".ds-switch{width:43px;height:24px;border:1px solid var(--control-edge,#90939b);border-radius:16px;background:var(--switch-off,#292d3c);padding:3px;cursor:pointer}.ds-switch span{display:block;width:16px;height:16px;background:var(--muted,#c7c9ce);border-radius:50%;transition:transform .45s cubic-bezier(.2,1.55,.35,1)}.ds-switch[aria-checked=true]{background:var(--accent,#67E8F9);border-color:transparent}.ds-switch[aria-checked=true] span{transform:translateX(18px);background:var(--accent-ink,#020617)}.ds-switch:hover{filter:brightness(1.08)}.ds-switch:focus-visible{outline:2px solid var(--accent,#67E8F9);outline-offset:4px}"
+    },
+    {
+      "name": "기능창 표면",
+      "kind": "card",
+      "refersTo": "window",
+      "description": "사용자 참고의 짙은 반투명 작업면",
+      "html": "<section class=\"ds-window\"><h2>할 일</h2><p>같은 재질과 조작의 리듬</p></section>",
+      "css": ".ds-window{padding:24px;border:1px solid var(--edge,rgba(248,250,252,0.15));border-radius:23px;background:linear-gradient(138deg,var(--sheen),transparent 42%),var(--surface);backdrop-filter:blur(26px) saturate(1.15);color:var(--ink,#F8FAFC);box-shadow:0 22px 60px -22px var(--shadow);font-family:'Pretendard Variable','Malgun Gothic',sans-serif}.ds-window h2{font-size:21px;font-weight:650;margin:0 0 18px}.ds-window p{font-size:14px;line-height:1.6;color:var(--muted,#c7c9ce);margin:0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "짙은 유리와 탄성",
+    "overview": "사용자가 2026-10-15 제공한 위젯 참고와 직접 선택한 ‘짙은 반투명·은은한 블러’, ‘쫀득한 확대·눌림·탄성 복귀’를 기준으로 한다. 실제 바탕화면 옆에 놓일 도구가 같은 표면·글자 위계·상태·움직임으로 읽히게 한다.",
+    "keyCharacteristics": [
+      "짙고 차가운 반투명 작업면과 은은한 배경 블러.",
+      "흰 본문·청록색 조작/현재 상태·절제된 경계.",
+      "같은 탄성으로 반응하는 창·버튼·토글·체크.",
+      "흰 도트 오리의 기존 정체성과 실제 기능의 의미 보존."
+    ],
+    "rules": [],
+    "dos": [
+      "Do 같은 재질·헤더·조작·상태·모션 규칙을 여러 기능에 적용한다.",
+      "Do 실제 처리 성공과 시안/진행/실패의 의미를 구분한다.",
+      "Do 사용자 입력과 포커스를 보존하고 긴 한국어·좁은 창을 확인한다.",
+      "Do 탄성의 생동감을 유지하며 움직임 줄이기의 즉시 상태 피드백도 제공한다."
+    ],
+    "donts": [
+      "Don't 시안의 배경과 두 창의 비교 구성을 앱의 시작 대시보드로 옮기지 않는다.",
+      "Don't 참고 이미지의 음악·CPU 등 미구현 위젯을 현재 제공 기능처럼 추가하지 않는다.",
+      "Don't 코드 시안 검증을 Windows 배경 재질·운영 저장·전체 앱 통합 검증으로 표현하지 않는다."
+    ]
+  }
+}

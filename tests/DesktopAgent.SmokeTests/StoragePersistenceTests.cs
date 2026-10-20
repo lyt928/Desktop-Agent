@@ -112,7 +112,7 @@ internal static class StoragePersistenceTests
             var name = (TextBox)window.FindName("CategoryName"); name.Text = "화면 분류";
             ((Button)window.FindName("CreateCategory")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Wait(window);
-            Check(window.StatusText.Contains("저장 완료") && (await Load(db)).Categories.Any(c => c.Name == "화면 분류"), "real WPF create action shows success only after durable commit");
+            Check(window.StatusText.Contains("저장 완료") && (await Load(db)).Categories.Any(c => c.Name == "화면 분류"), "storage command shows success only after durable commit");
             string uiCategory = s.Categories.Single(c => c.Name == "화면 분류").Id;
             var assignment = (ComboBox)window.FindName("AssignmentCategory");
             assignment.SelectedItem = assignment.Items.Cast<StorageCategory>().Single(c => c.Id == uiCategory);
@@ -130,16 +130,13 @@ internal static class StoragePersistenceTests
             Check((await Load(db)).Categories.Single(c => c.Id == uiCategory).Name == "화면 이름 변경", "WPF rename action persists category identity");
             category.SelectedIndex = 0;
             var formats = (ComboBox)window.FindName("FormatFilter"); formats.SelectedItem = "Word";
-            Check(window.VisibleItems.All(i => !i.IsDirectory) && window.VisibleItems.Count > 0 && window.SlotCount == 16, "WPF filter retains 4x4 inventory and recursive results");
+            Check(window.VisibleItems.All(i => !i.IsDirectory) && window.VisibleItems.Count > 0 && window.SlotCount == 48, "WPF filter retains 48-slot inventory and recursive results");
             formats.SelectedItem = "구조";
             window.UpdateLayout();
             string? output = Environment.GetEnvironmentVariable("DESKTOP_AGENT_T07_PREVIEW");
             if (!string.IsNullOrEmpty(output)) Render(window, output);
             window.Width = 620; window.Height = 620; window.UpdateLayout();
-            var slots = (ListBox)window.FindName("InventorySlots");
-            var cell = (ListBoxItem)slots.ItemContainerGenerator.ContainerFromIndex(0);
-            var onScreen = cell.TransformToAncestor(window).TransformBounds(new Rect(0, 0, cell.ActualWidth, cell.ActualHeight));
-            Check(onScreen.Width >= 60 && Math.Abs(onScreen.Width - onScreen.Height) < 1, "minimum-size WPF scroll layout preserves readable square slots");
+            await StorageGlassTests.CheckLayoutAsync(window, "minimum-size web scroll layout preserves square slots");
             if (!string.IsNullOrEmpty(output)) Render(window, Path.ChangeExtension(output, ".minimum.png"));
         }
         finally { window.AllowClose = true; window.Close(); }

@@ -24,37 +24,39 @@ internal static class CalendarMergeTests
         var today = DateOnly.FromDateTime(DateTime.Today);
         var item = new WorkItem { Type = WorkItemType.Event, Title = "격리 병합 일정", AllDay = true,
             StartDate = today, EndDateExclusive = today.AddDays(1), Status = WorkItemStatus.Confirmed };
+        var todo = new WorkItem { Type = WorkItemType.Todo, Title = "격리 할 일", DueDate = today,
+            Status = WorkItemStatus.Pending };
         await app.WorkItems.CreateAsync(item);
+        await app.WorkItems.CreateAsync(todo);
         Check(app.WorkItems.DatabasePath.Contains("DesktopAgent-Merge-Smoke-"), "app calendar and startup notifications use injected isolated database");
         var work = Forms.Screen.PrimaryScreen!.WorkingArea;
         var center = new System.Drawing.Point(work.Left + work.Width / 2, work.Top + work.Height / 2);
-        var radial = new RadialMenuWindow(character, () => { }, () => { }, center);
-        radial.Open(); await Task.Delay(50);
-        Click(radial, "Category_Schedule"); Click(radial, "Feature_Calendar");
+        var radial = await MenuTests.OpenFeatureAsync("Calendar");
         var calendar = Application.Current.Windows.OfType<CalendarWindow>().Single();
         await WaitAsync(() => !Busy(calendar));
-        Check(calendar.IsVisible && !radial.IsVisible && Text(calendar).Contains(item.Title), "radial opens calendar and reads isolated event");
+        Check(calendar.IsVisible && !radial.IsVisible && Text(calendar).Contains(item.Title), "current menu opens calendar and reads isolated event");
+        Check(Text(calendar).Contains(todo.Title) && Text(calendar).Contains("시간 미정"), "calendar shows linked date-only Todo on its due day");
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         foreach (var mode in new[] { "weekButton", "monthButton", "dayButton" })
         {
             ((Button)typeof(CalendarWindow).GetField(mode, flags)!.GetValue(calendar)!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitAsync(() => !Busy(calendar));
             Check(Text(calendar).Contains(item.Title), "calendar view loads event: " + mode);
+            Check(Text(calendar).Contains(todo.Title), "calendar view loads Todo: " + mode);
         }
         SavePreview(calendar, "jiheon-calendar.png");
         calendar.Close();
-        var linear = new LinearMenuWindow(character, () => { }, () => { }, center);
-        linear.Open(); await Task.Delay(50);
-        Click(linear, "Category_Schedule"); Click(linear, "Feature_Calendar");
+        var linear = await MenuTests.OpenFeatureAsync("Calendar");
         calendar = Application.Current.Windows.OfType<CalendarWindow>().Single();
         await WaitAsync(() => !Busy(calendar));
-        Check(calendar.IsVisible && !linear.IsVisible, "linear opens merged calendar");
+        Check(calendar.IsVisible && !linear.IsVisible, "current menu reopens merged calendar");
         var tray = typeof(App).GetField("tray", flags)!.GetValue(app)!;
         var menu = (Forms.ContextMenuStrip)tray.GetType().GetField("menu", flags)!.GetValue(tray)!;
         ((Forms.ToolStripMenuItem)menu.Items["Category_Schedule"]!).DropDownItems["Feature_Calendar"]!.PerformClick();
         Check(Application.Current.Windows.OfType<CalendarWindow>().Count() == 1, "tray reuses existing calendar");
         calendar.Close();
         await app.WorkItems.DeleteAsync(item.Id);
+        await app.WorkItems.DeleteAsync(todo.Id);
         await CheckNotificationsAsync(character);
     }
 
@@ -72,7 +74,7 @@ internal static class CalendarMergeTests
         {
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "DROP TABLE notification_log; PRAGMA user_version=1;";
+            command.CommandText = "DROP TABLE notification_delivery; DROP TABLE notification_log; PRAGMA user_version=1;";
             command.ExecuteNonQuery();
         }
         provider = new LocalProvider(database);
@@ -119,11 +121,11 @@ internal static class CalendarMergeTests
         private int count;
         public int Count => Volatile.Read(ref count);
         public NotificationCandidate[] Items = Array.Empty<NotificationCandidate>();
-        public Task PresentAsync(NotificationBatch batch, CancellationToken cancellationToken = default)
+        public Task<bool> PresentAsync(NotificationBatch batch, CancellationToken cancellationToken = default)
         {
             Items = batch.Items.ToArray();
             Interlocked.Increment(ref count);
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
     private static bool Busy(CalendarWindow window) => (bool)typeof(CalendarWindow).GetField("busy", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;

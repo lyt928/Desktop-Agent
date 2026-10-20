@@ -1,0 +1,13 @@
+@font-face{font-family:Pretendard;src:url('PretendardVariable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+/* Never expose a default palette while the saved native theme is arriving. */
+html:not([data-theme]) body{visibility:hidden}
+:root{color-scheme:dark;--ui-ink:#f8fafc;--ui-muted:#c7c9ce;--ui-accent:#67e8f9;--ui-accent-ink:#020617;--ui-accent-text:#67e8f9;--ui-surface:rgba(2,6,23,.86);--ui-solid:#041321;--ui-field:rgba(10,14,31,.7);--ui-edge:rgba(248,250,252,.15);--ui-rule:rgba(248,250,252,.1);--ui-hover:rgba(248,250,252,.07);--ui-hover-strong:rgba(248,250,252,.1);--ui-selected:rgba(15,118,110,.26);--ui-control-edge:#90939b;--ui-danger:#ffb4ac;--ui-scrollbar:rgba(248,250,252,.32);font-family:Pretendard,'Malgun Gothic',sans-serif;color:var(--ui-ink)}
+button,input,select,textarea{font-family:inherit}button{color:var(--ui-ink)}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--ui-accent-text);outline-offset:3px}
+input,textarea,select{background:var(--ui-field);color:var(--ui-ink);border-color:var(--ui-control-edge);caret-color:var(--ui-accent);accent-color:var(--ui-accent)}input::placeholder,textarea::placeholder{color:var(--ui-muted)}
+::selection{background:var(--ui-selected);color:var(--ui-ink)}*{scrollbar-width:thin;scrollbar-color:var(--ui-scrollbar) transparent}::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:var(--ui-scrollbar);border-radius:8px}::-webkit-scrollbar-track{background:transparent}
+button:active:not(:disabled){transform:scale(.94)}button{transition:background-color .18s,transform .32s cubic-bezier(.2,1.55,.35,1)}
+:root[data-contrast=high]{color-scheme:light dark}html[data-contrast=high] #ring,html[data-contrast=high] #detail,html[data-contrast=high] .pg-window{backdrop-filter:none}
+:root[data-motion=reduced] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* Keep the host canvas transparent; native form controls carry their own color scheme. */
+:root,:root[data-contrast=high]{color-scheme:normal;background:transparent}input,textarea,select{color-scheme:dark}:root[data-contrast=high] input,:root[data-contrast=high] select{color-scheme:normal}
