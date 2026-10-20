@@ -54,6 +54,17 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
         current.Show();
     }
 
+    internal static void OpenText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 8000)
+            throw new ArgumentException("공지 문장은 8,000자 이내로 놓아 주세요.");
+        Open();
+        if (current is null) return;
+        current.notice.Text = text;
+        current.ParseText();
+        current.Activate();
+    }
+
     public static async Task OpenSourceForTodoAsync(Guid id)
     {
         Open();

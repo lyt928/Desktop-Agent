@@ -51,6 +51,7 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 | [T23](docs/task_done/T23.md) | 캘린더 기반·일정 저장 | 미배정 · 일정 기반 담당 | DONE | T05; T32 공통 저장소; 메뉴 통합 T22 |
 | [T33](docs/tasks/T33.md) | Todo 기한과 로컬 캘린더 연결 | mandoo | WAITING | T17·T23·T32; 사용자 요청으로 보류, Windows 실제 흐름 검증 미완료 |
 | [T35](docs/tasks/T35.md) | 캘린더 일정과 할 일의 양방향 편집 | mandoo | REVIEW | T17·T23·T34; Windows 실제 UI 검증 대기 |
+| [T36](docs/tasks/T36.md) | 오리 드롭 퀵 액션 첫 단계 | mandoo | REVIEW | T06·T30·T34; Windows 실제 드롭 UI 검증 대기 |
 | [T24](docs/task_done/T24.md) | 일정 등록 자동화 | 이지헌 | DONE | 채팅·명시 붙여넣기·전사/요약 선택 → 로컬 초안·명시 확인·출처 저장·T18. 기존 실제 결과 전체 전달·교체/만료 차단·전체1,648 PASS·추가 API0회 |
 | [T28](docs/tasks/T28.md) | 같이보기 기능 확장 | 이재완 | TODO | 입력·세션 계약 합의; 외부/모델 처리 시 T11·T12; 기존 T05 보존 |
 | [T15](docs/tasks/T15.md) | 데일리 신문 · GNews | 이재완 | REVIEW | PR #25 구현 통합; 실API 상세 검증은 별도, AI 제외 |

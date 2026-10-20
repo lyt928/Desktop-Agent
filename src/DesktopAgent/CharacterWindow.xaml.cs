@@ -83,20 +83,20 @@ public partial class CharacterWindow : Window
         AllowDrop = true;
         DragOver += (_, e) =>
         {
-            storageDragOver = e.Data.GetDataPresent(DataFormats.FileDrop);
-            e.Effects = storageDragOver ? DragDropEffects.Link : DragDropEffects.None;
+            storageDragOver = Features.QuickActions.QuickDropWindow.CanAccept(e.Data);
+            e.Effects = !storageDragOver ? DragDropEffects.None :
+                e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.Copy;
             CharacterVisual.Opacity = storageDragOver ? 0.65 : 1;
-            ToolTip = storageDragOver ? "펫 창고에 바로 등록 · 원본 유지" : null;
+            ToolTip = storageDragOver ? "놓으면 할 일을 선택할 수 있어요" : null;
             UpdateActivity();
             e.Handled = true;
         };
         DragLeave += (_, _) => EndStorageDrag();
-        Drop += async (_, e) =>
+        Drop += (_, e) =>
         {
             e.Handled = true;
             EndStorageDrag();
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
-                await ((App)Application.Current).Storage.Show().ImportAsync(paths);
+            Features.QuickActions.QuickDropWindow.Open(this, e.Data);
         };
         SourceInitialized += (_, _) =>
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
