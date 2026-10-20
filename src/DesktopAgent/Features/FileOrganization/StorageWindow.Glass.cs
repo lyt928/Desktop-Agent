@@ -35,7 +35,7 @@ public sealed partial class StorageWindow
         previous = Command("PreviousPage",()=>{page--;RefreshSlots();}); next = Command("NextPage",()=>{page++;RefreshSlots();});
         open = Command("OpenOriginal",()=>_ = OpenSelectedAsync(false)); reveal = Command("RevealOriginal",()=>_ = OpenSelectedAsync(true));
         relink = Command("RelinkSource",PickRelink); applyRelink = Command("ApplyRelink",()=>_ = ApplyRelinkAsync()); cancelRelink = Command("CancelRelink",CancelRelink);
-        cancel = Command("CancelScan",()=>cancellation?.Cancel()); accept = Command("AcceptScan",()=>_ = AcceptPendingAsync()); discard = Command("DiscardScan",DiscardPending);
+        cancel = Command("CancelScan",()=>operations.Cancel()); accept = Command("AcceptScan",()=>_ = AcceptPendingAsync()); discard = Command("DiscardScan",DiscardPending);
         RegisterName("CategoryFilter",categoryFilter); RegisterName("FormatFilter",formatFilter); RegisterName("SortFilter",sortFilter);
         RegisterName("CategoryName",categoryName); RegisterName("AssignmentCategory",assignment); RegisterName("InventorySlots",list);
         mutationControls.Add(categoryName); mutationControls.Add(assignment);
@@ -53,7 +53,7 @@ public sealed partial class StorageWindow
         DragOver += (_,e)=>{ e.Effects = !IsBusy&&!HasPreview&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Link:DragDropEffects.None; e.Handled=true; };
         Drop += async (_,e)=>{e.Handled=true;if(e.Data.GetData(DataFormats.FileDrop) is string[] paths)await ImportAsync(paths);};
         PreviewKeyDown += async (_,e)=>{if(e.Key==Key.Escape){e.Handled=true;if(webPrepared)await EvaluateScriptAsync("document.getElementById('storage-directions').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");else Hide();}};
-        Closing += (_,e)=>{if(!AllowClose){e.Cancel=true;Hide();}else cancellation?.Cancel();};
+        Closing += (_,e)=>{if(!AllowClose){e.Cancel=true;Hide();}else operations.Cancel();};
     }
     private Button Command(string name,Action action)
     {

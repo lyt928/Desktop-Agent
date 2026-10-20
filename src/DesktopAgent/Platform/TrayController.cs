@@ -131,9 +131,16 @@ internal sealed class TrayController : IDisposable
         finally { DestroyIcon(handle); }
     }
 
-    public void ShowMenu() => ShowGlass(Cursor.Position);
+    private bool suspended;
+    internal void SetSuspended(bool value)
+    {
+        suspended = value;
+        menu.Enabled = !value;
+        if (value) { menu.Close(); radial?.Dismiss(false); }
+    }
+    public void ShowMenu() { if (!suspended) ShowGlass(Cursor.Position); }
 
-    public void ShowToolsMenu() => ShowGlass(Cursor.Position, "Tools");
+    public void ShowToolsMenu() { if (!suspended) ShowGlass(Cursor.Position, "Tools"); }
 
     public Task PrepareMenuAsync()
     {
@@ -141,13 +148,14 @@ internal sealed class TrayController : IDisposable
         {
             radial=new GlassMenuWindow(character,ShowSettings,exit,Cursor.Position,profile:
                 ((App)System.Windows.Application.Current).MenuProfilePath);
-            radial.Unavailable+=()=>menu.Show(Cursor.Position);
+            radial.Unavailable+=()=>{if(!suspended)menu.Show(Cursor.Position);};
         }
         return radial.PrepareAsync();
     }
 
     private void ShowGlass(Point point, string? group = null)
     {
+        if (suspended) return;
         menu.Close();
         _=PrepareMenuAsync();
         if(radial!.Open(point,group))return;
@@ -157,6 +165,7 @@ internal sealed class TrayController : IDisposable
     }
     private void ShowSettings()
     {
+        if (suspended) return;
         radial?.Dismiss(false);
 
         if (settings?.IsVisible == true) { settings.Activate(); return; }

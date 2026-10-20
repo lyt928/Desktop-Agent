@@ -57,6 +57,7 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
     private RecordingInfo? approvedRecording;
     private bool approvedSummary;
     private CancellationTokenSource? aiCancellation;
+    private Task aiTask = Task.CompletedTask;
     private sealed record Row(RecordingInfo Info)
     {
         public string Label => $"{Info.Created.ToLocalTime():MM-dd HH:mm} · {(Info.Synthetic ? "합성 시험" : "마이크")} · {Info.DurationSeconds:F1}초 · {StateLabel}";
@@ -298,7 +299,8 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
             $"\n이번 요청 최대 예약: ${reserve/1_000_000m:F6} · 실제 사용량으로 정산\nT13 총 $0.10 / 10회 · 10월 26일 00:00까지 · 기본 공급자 보관 허용\n결과는 이 PC에 30일 보관합니다. 원본은 그대로 보존합니다.";
         aiConfirm!.Visibility=Visibility.Visible;aiStatus.Text="전송 내용을 확인해 주세요. 아직 보내지 않았습니다.";
     }
-    internal async Task ConfirmAiAsync()
+    internal Task ConfirmAiAsync() => aiTask = ConfirmAiCoreAsync();
+    private async Task ConfirmAiCoreAsync()
     {
         var info=approvedRecording??throw new InvalidOperationException("현재 녹음의 전송 내용을 다시 확인해 주세요.");
         if(processor is null||Session.Active||shuttingDown||Selected()!=info)throw new InvalidOperationException("선택한 녹음이 바뀌었습니다.");
@@ -373,5 +375,17 @@ public sealed class RecordingWindow : DesktopAgent.Appearance.ProductWindow
         catch (Exception) { /* Durable operation record is reconciled on next open. */ }
         // Capture callbacks run off the dispatcher; finalization completes before process exit.
         Session.StopAsync().GetAwaiter().GetResult(); player.Close(); badge.Close(); Close();
+    }
+    internal async Task ShutdownAsync()
+    {
+        shuttingDown = true; IsEnabled = false; ticker.Stop();
+        operationCancellation?.Cancel(); aiCancellation?.Cancel();
+        try { await Task.WhenAll(managementTask ?? Task.CompletedTask, aiTask); }
+        finally
+        {
+            while (busy) await Task.Delay(25);
+            try { await Session.StopAsync(); }
+            finally { player.Close(); badge.Close(); Close(); }
+        }
     }
 }

@@ -15,6 +15,7 @@ internal static class ChatTests
     internal static void Check(bool value,string label) { if(!value) throw new Exception("Chat: "+label); Console.WriteLine("PASS Chat: "+label); }
     public static async Task RunAsync()
     {
+        await ChatWorkStateTests.RunAsync();
         var root=Path.Combine(Path.GetTempPath(),"DesktopAgent-Chat-"+Guid.NewGuid());
         using var session=await ChatSession.CreateAsync(root);
         Check((await session.SendAsync("합성 질문","chat.answer"))?.Status==AiStatus.Answer,"fixed answer");

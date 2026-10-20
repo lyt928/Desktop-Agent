@@ -62,9 +62,9 @@ public static class FeatureCatalog
 
     public static IReadOnlyList<FeatureGroup> Groups { get; private set; } = BuildGroups();
 
-    public static void ConfigureCalendar(Action open)
+    public static void ConfigureCalendar(Action? open)
     {
-        calendarOpen = open ?? throw new ArgumentNullException(nameof(open));
+        calendarOpen = open;
         Groups = BuildGroups();
     }
 

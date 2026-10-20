@@ -1,3 +1,5 @@
+using DesktopAgent.Common.Services;
+using DesktopAgent.Common.Navigation;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -36,31 +38,21 @@ public sealed class NewsWindow : DesktopAgent.Appearance.ProductWindow
         service.Changed += Publish;
         Closed += (_, _) => { closed = true; service.Changed -= Publish; ready.TrySetCanceled(); web.Dispose(); };
     }
-    private static bool Trusted(string source) => Uri.TryCreate(source, UriKind.Absolute, out var u)
-        && u.Scheme == "https" && u.Host == "menu.local" && u.IsDefaultPort && u.AbsolutePath == "/news.html";
+    private static bool Trusted(string source) => LocalWebSurface.IsTrusted(source, "menu.local", "/news.html");
     private async Task InitializeAsync()
     {
         try
         {
-            var env = await CoreWebView2Environment.CreateAsync(null, profile).WaitAsync(TimeSpan.FromSeconds(15));
-            if (closed) return;
-            await web.EnsureCoreWebView2Async(env).WaitAsync(TimeSpan.FromSeconds(15));
-            if (closed) return;
-            var core = web.CoreWebView2;
-            core.Settings.AreHostObjectsAllowed = false; core.Settings.AreDevToolsEnabled = false;
-            core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.IsStatusBarEnabled = false;
-            core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-            core.NewWindowRequested += (_, e) => e.Handled = true;
-            core.DownloadStarting += (_, e) => e.Cancel = true;
-            core.NavigationStarting += (_, e) => { if (!Trusted(e.Uri)) e.Cancel = true; };
-            core.ProcessFailed += (_, _) => Fail();
-            core.SetVirtualHostNameToFolderMapping("menu.local", Path.Combine(AppContext.BaseDirectory, "WebUI"), CoreWebView2HostResourceAccessKind.DenyCors);
+            var core = await LocalWebSurface.InitializeAsync(web, profile, TimeSpan.FromSeconds(15), () => closed);
+            if (core is null) return;
+            LocalWebSurface.Configure(core, "menu.local", Trusted, disableZoom: false);
+            core.ProcessFailed += (_, _) => { LocalDiagnostics.Record(FailureArea.NewsProcess); Fail(); };
             core.WebMessageReceived += async (_, e) => { if (!closed && Trusted(e.Source)) await ReceiveAsync(e.WebMessageAsJson); };
             Appearance.WebTheme.Connect(this,core,Trusted);
             core.Navigate("https://menu.local/news.html");
             await Ready.WaitAsync(TimeSpan.FromSeconds(20));
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { if (!closed) Fail(); }
+        catch (Exception e) when (e is not OutOfMemoryException) { LocalDiagnostics.Record(FailureArea.NewsInitialize, e); if (!closed) Fail(); }
     }
     private void Fail()
     {

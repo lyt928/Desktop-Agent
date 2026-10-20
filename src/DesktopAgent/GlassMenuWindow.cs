@@ -1,3 +1,4 @@
+using DesktopAgent.Common.Services;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -73,26 +74,17 @@ public sealed class GlassMenuWindow : Window
             // It never activates or accepts input and is hidden once the page is prepared.
             if(File.Exists(profile))throw new IOException("WebView profile path is a file.");
             Show();await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            var env=await CoreWebView2Environment.CreateAsync(null,profile).WaitAsync(TimeSpan.FromSeconds(8));
-            if(closing)return;
-            await web.EnsureCoreWebView2Async(env).WaitAsync(TimeSpan.FromSeconds(8));
-            if(closing)return;
-            var core=web.CoreWebView2;
-            core.Settings.AreHostObjectsAllowed=false;core.Settings.AreDevToolsEnabled=false;
-            core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.IsStatusBarEnabled=false;core.Settings.IsZoomControlEnabled=false;
-            core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-            core.NewWindowRequested+=(_,e)=>e.Handled=true;
-            core.DownloadStarting+=(_,e)=>e.Cancel=true;
-            core.NavigationStarting+=(_,e)=>{if(!Trusted(e.Uri))e.Cancel=true;};
-            core.ProcessFailed+=(_,_)=>Fail("웹 메뉴가 중단되었습니다.");
-            core.SetVirtualHostNameToFolderMapping("menu.local",Path.Combine(AppContext.BaseDirectory,"WebUI"),CoreWebView2HostResourceAccessKind.DenyCors);
+            var core = await LocalWebSurface.InitializeAsync(web, profile, TimeSpan.FromSeconds(8), () => closing);
+            if (core is null) return;
+            LocalWebSurface.Configure(core, "menu.local", Trusted, disableZoom: true);
+            core.ProcessFailed+=(_,_)=>{ LocalDiagnostics.Record(FailureArea.MenuProcess); Fail("웹 메뉴가 중단되었습니다."); };
             core.WebMessageReceived+=(_,e)=>{if(!closing&&Trusted(e.Source))Receive(e.WebMessageAsJson);};
             Appearance.WebTheme.Connect(this,core,Trusted);
             core.Navigate("https://menu.local/index.html");
             await Ready.WaitAsync(TimeSpan.FromSeconds(20));
         }
         catch(Exception e) when(e is not OutOfMemoryException)
-        {if(!closing)Fail("웹 메뉴를 준비할 수 없습니다.");}
+        {LocalDiagnostics.Record(FailureArea.MenuInitialize, e); if(!closing)Fail("웹 메뉴를 준비할 수 없습니다.");}
     }
 
     public bool Open(System.Drawing.Point? point=null,string? group=null)
@@ -149,7 +141,7 @@ public sealed class GlassMenuWindow : Window
         if(wasOpen)Unavailable?.Invoke();
     }
 
-    private static bool Trusted(string uri)=>Uri.TryCreate(uri,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.Host=="menu.local"&&u.IsDefaultPort;
+    private static bool Trusted(string uri) => LocalWebSurface.IsTrusted(uri, "menu.local");
 
     private async void Receive(string json)
     {

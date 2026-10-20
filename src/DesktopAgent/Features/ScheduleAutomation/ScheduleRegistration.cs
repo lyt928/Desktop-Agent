@@ -188,22 +188,7 @@ internal sealed class ScheduleRegistration
     private static bool TryResolve(DateOnly date, TimeOnly time, TimeZoneInfo zone,
         out DateTimeOffset instant)
     {
-        var local = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Unspecified);
-        if (zone.IsInvalidTime(local) || zone.IsAmbiguousTime(local))
-        {
-            instant = default;
-            return false;
-        }
-        try
-        {
-            instant = new DateTimeOffset(local, zone.GetUtcOffset(local));
-            return true;
-        }
-        catch (ArgumentException)
-        {
-            instant = default;
-            return false;
-        }
+        return LocalTimeResolver.Resolve(date.ToDateTime(time), zone, out instant) == LocalTimeResolution.Success;
     }
 
     private TimeZoneInfo FindZone() => TimeZoneInfo.FindSystemTimeZoneById(Draft.TimeZoneId);
