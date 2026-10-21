@@ -71,12 +71,32 @@ internal sealed class ClipboardShelfStore
     internal static string Classify(string text)
     {
         string trimmed = text.Trim();
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
-            uri.Scheme is "https" or "http" && !trimmed.Any(char.IsWhiteSpace)) return "링크";
+        if (LooksLikeWebAddress(trimmed)) return "링크";
         if (trimmed.Contains('\n') &&
             new[] { "def ", "import ", "class ", "function ", "const ", "public ", "=>", "</", "#include" }
                 .Any(token => trimmed.Contains(token, StringComparison.Ordinal))) return "코드";
         return "텍스트";
+    }
+
+    private static bool LooksLikeWebAddress(string text)
+    {
+        // The entire copied value must be one address, including optional path or query.
+        if (text.Length == 0 || text.Any(char.IsWhiteSpace) ||
+            text.IndexOfAny(['<', '>', '"', '\'']) >= 0) return false;
+        bool hasScheme = text.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                         text.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+        if (text.Contains("://", StringComparison.Ordinal) && !hasScheme) return false;
+        string candidate = hasScheme ? text : "https://" + text;
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri) ||
+            uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0) return false;
+        string host = uri.IdnHost.TrimEnd('.');
+        if (hasScheme) return host.Length > 0;
+        string[] labels = host.Split('.');
+        if (labels.Length < 2 || labels[^1].Length is < 2 or > 24 ||
+            !labels[^1].All(char.IsLetter)) return false;
+        return labels.All(label => label.Length is > 0 and <= 63 &&
+            char.IsLetterOrDigit(label[0]) && char.IsLetterOrDigit(label[^1]) &&
+            label.All(ch => char.IsLetterOrDigit(ch) || ch == '-'));
     }
 
     private List<ShelfEntry> Read()
@@ -86,7 +106,8 @@ internal sealed class ClipboardShelfStore
             ?? throw new InvalidDataException("클립보드 서랍을 읽을 수 없어요.");
         if (document.Version != 1 || document.Items is null)
             throw new InvalidDataException("지원하지 않는 클립보드 서랍 형식이에요. 원본 파일은 유지했습니다.");
-        return document.Items;
+        // Older saved entries use the current classification rules without changing their text.
+        return document.Items.Select(item => item with { Kind = Classify(item.Text) }).ToList();
     }
 
     private void Save(List<ShelfEntry> items)
