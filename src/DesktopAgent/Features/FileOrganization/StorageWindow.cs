@@ -171,15 +171,16 @@ public sealed partial class StorageWindow : Window
         int index = visibleItems.ToList().FindIndex(x => x.Path == path);
         if (index < 0) return;
         page = index / PageSize; RefreshSlots();
+        selectedPaths.Clear(); selectedPaths.Add(path);
         list.SelectedItem = list.Items.OfType<InventorySlot>().First(x => x.Item?.Path == path);
     }
     private void Refresh()
     {
         var source = pending?.Items ?? session.Query(Category, Format);
-        visibleItems = currentFolder is null ? source : source.Where(x =>
+        visibleItems = currentFolder is null ? (Format is "구조" or "폴더" ? TopLevelItems(source) : source) : source.Where(x =>
             string.Equals(ParentPath(x.Path), currentFolder, StringComparison.OrdinalIgnoreCase)).ToArray();
         visibleItems = SortItems(visibleItems);
-        location.Text = currentFolder is null ? (Format == "구조" ? "전체 목록 · 폴더를 두 번 누르면 내부를 탐색합니다." : "하위 파일 모아보기 · " + Format) : "현재 폴더: " + currentFolder;
+        location.Text = currentFolder is null ? (Format is "구조" or "폴더" ? "전체 목록 · 폴더를 두 번 누르면 내부를 탐색합니다." : "하위 파일 모아보기 · " + Format) : "현재 폴더: " + currentFolder;
         files.IsEnabled = folders.IsEnabled = refreshSources.IsEnabled = !IsBusy && !HasPreview && session.LoadError is null;
         foreach (var control in mutationControls) control.IsEnabled = !IsBusy && !HasPreview && session.LoadError is null;
         categoryFilter.IsEnabled = formatFilter.IsEnabled = !IsBusy && !HasPreview;
@@ -213,6 +214,7 @@ public sealed partial class StorageWindow : Window
     {
         int pages = Math.Max(1, (visibleItems.Count + PageSize - 1) / PageSize);
         page = Math.Clamp(page, 0, pages - 1);
+        SyncSelection();
         list.ItemsSource = Enumerable.Range(0, PageSize).Select(i => new InventorySlot(visibleItems.ElementAtOrDefault(page * PageSize + i))).ToArray();
         previous.IsEnabled = !IsBusy && page > 0;
         next.IsEnabled = !IsBusy && page + 1 < pages;

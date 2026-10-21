@@ -117,7 +117,7 @@ internal static class StoragePersistenceTests
             var assignment = (ComboBox)window.FindName("AssignmentCategory");
             assignment.SelectedItem = assignment.Items.Cast<StorageCategory>().Single(c => c.Id == uiCategory);
             string document = s.Query(null, "Word").First().Path;
-            window.SelectItem(document);
+            window.Browse(Path.GetDirectoryName(document)); window.SelectItem(document);
             ((Button)window.FindName("AssignCategory")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Wait(window);
             var category = (ComboBox)window.FindName("CategoryFilter");
             category.SelectedItem = category.Items.Cast<StorageCategory>().Single(c => c.Id == uiCategory);

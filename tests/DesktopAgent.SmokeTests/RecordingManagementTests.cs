@@ -146,10 +146,9 @@ internal static class RecordingManagementTests
         var window = new RecordingWindow(store, enumerateDevices: () => [],
             chooseExport: _ => Path.Combine(folder, "ui-copy.wav"), confirmChange: _ => { previews++; return approve; }, playback: media);
         await window.InitializeAsync(); window.Show();
-        var panel = (StackPanel)RecordingTests.Scroller(window).Content;
-        var list = panel.Children.OfType<ListBox>().Single();
-        var trashView = panel.Children.OfType<CheckBox>().Single();
-        Button Find(string label) => panel.Children.OfType<Button>().Single(b => (string)b.Content == label);
+        var list = RecordingTests.Field<ListBox>(window,"recordings");
+        var trashView = RecordingTests.Field<CheckBox>(window,"trashView");
+        Button Find(string label) => new[]{"start","export","trash","restore","transcribe","summarize","play"}.Select(name=>RecordingTests.Field<Button>(window,name)).Single(b=>Equals(b.Content,label));
         void Click(string label) => Find(label).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         list.SelectedIndex = 0;
         Click("원본 WAV 내보내기"); await Until(() => previews == 1 && Find("녹음 시작").IsEnabled);
@@ -165,13 +164,13 @@ internal static class RecordingManagementTests
         trashView.IsChecked = false; await Until(() => list.Items.Count == 1 && Find("녹음 시작").IsEnabled);
         Check(store.Read(info.Id).DeletedAt == null, "UI restore returns source to original list");
         list.SelectedIndex = 0; Click("합성 자료 전사 (모형)");
-        var resultPanel = panel.Children.OfType<StackPanel>().Single();
-        await Until(() => resultPanel.Children.Count == 2 && Find("녹음 시작").IsEnabled);
-        Click("합성 전사의 요약 (모형)"); await Until(() => resultPanel.Children.Count == 5 && Find("녹음 시작").IsEnabled);
+        var resultPanel = RecordingTests.Field<StackPanel>(window,"results");
+        await Until(() => RecordingTests.Nodes<TextBox>(resultPanel).Count() == 2 && Find("녹음 시작").IsEnabled);
+        Click("합성 전사의 요약 (모형)"); await Until(() => RecordingTests.Nodes<TextBox>(resultPanel).Count() == 1 && Find("녹음 시작").IsEnabled);
         var opened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         media.MediaOpened += (_, _) => opened.TrySetResult(true);
         media.MediaFailed += (_, _) => opened.TrySetResult(false);
-        resultPanel.Children.OfType<Button>().Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        RecordingTests.Nodes<Button>(resultPanel).Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         bool nativeOpened;
         try { nativeOpened = await opened.Task.WaitAsync(TimeSpan.FromSeconds(10)); }
         catch (TimeoutException) { nativeOpened = false; }

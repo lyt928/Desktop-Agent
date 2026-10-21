@@ -56,22 +56,22 @@ internal static class SchedulePreparedResultTests
             recording.ScheduleRequested = async input => { captured = input; await chat.ImportScheduleAsync(input); };
             chat.Show(); await chat.Ready; recording.Show(); await recording.InitializeAsync();
             Find<ListBox>(recording).Single().SelectedIndex = 0;
-            Click(recording, "저장된 전사·요약 다시 열기");
-            await WaitAsync(() => Find<Button>(recording).Count(x => Equals(x.Content, "이 요약으로 일정 초안")) == result.Summary.Length);
+            await recording.ReopenAiAsync();
+            await WaitAsync(() => RecordingTests.Nodes<Button>(RecordingTests.Field<StackPanel>(recording,"results")).Count(x => Equals(x.Content, "이 요약으로 일정 초안")) == result.Summary.Length);
             Check(sends == 0 && Hash(store.ProcessingPath(id)) == resultHash, "WPF reopen reads saved results with no sender or file rewrite");
 
-            Click(recording, "이 전사 문장으로 일정 초안", segmentIndex);
+            RecordingTests.ResultAction(recording, "이 전사 문장으로 일정 초안", segmentIndex);
             await WaitAsync(() => captured?.Source == WorkItemSource.Voice && chat.Input.IsEnabled);
             Check(captured!.Text == result.Segments[segmentIndex].Text && captured.ReferenceTime == info.Created.AddSeconds(result.Segments[segmentIndex].StartSeconds), "real segment preserves selected text and recording-relative reference time");
             Check(chat.CurrentDraft is null && (await provider.ListAsync()).Count == 0, "unsupported English date sentence stays unsaved rather than inventing a date");
             Click(chat, "캘린더에서 직접 입력"); Check(manual == 1, "unsupported segment offers the existing manual calendar path");
 
-            Click(recording, "이 요약으로 일정 초안", summaryIndex);
+            RecordingTests.ResultAction(recording, "이 요약으로 일정 초안", summaryIndex);
             await WaitAsync(() => chat.CurrentDraft is not null && chat.Input.IsEnabled);
             Check(chat.CurrentExtraction!.Source == WorkItemSource.Meeting && captured!.ReferenceTime == info.Created && chat.CurrentDraft!.Date == new DateOnly(info.Created.Year, 10, 22) && chat.CurrentDraft.StartTime == new TimeOnly(15, 0), "original Korean summary yields Seoul October 22 at 15:00 from recording reference");
             Check((await provider.ListAsync()).Count == 0, "prepared result selection never saves automatically");
             Click(chat, "취소"); Check(chat.CurrentDraft is null && (await provider.ListAsync()).Count == 0, "cancelling actual prepared summary discards its pending draft");
-            Click(recording, "이 요약으로 일정 초안", summaryIndex);
+            RecordingTests.ResultAction(recording, "이 요약으로 일정 초안", summaryIndex);
             await WaitAsync(() => chat.CurrentDraft is not null && chat.Input.IsEnabled);
             var extracted = chat.CurrentExtraction!;
             chat.Width = 420; await Task.Delay(50);

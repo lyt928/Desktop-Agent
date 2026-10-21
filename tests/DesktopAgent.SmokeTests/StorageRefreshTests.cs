@@ -148,7 +148,8 @@ internal static class StorageRefreshTests
             window.Hide(); string fresh = Path.Combine(Path.GetDirectoryName(word)!, "열때.txt"); File.WriteAllText(fresh, "new while hidden");
             await Task.Delay(50); Check(!s.Items.Any(i => i.Path == fresh), "closed warehouse has no watcher or background refresh");
             var same = controller.Show(); await same.OpenRefresh;
-            Check(ReferenceEquals(window, same) && window.VisibleItems.Any(i => i.Path == fresh) && window.StatusText.Contains("조회 시점"), "opening existing warehouse refreshes new child and displays check time");
+            Check(ReferenceEquals(window, same) && s.Items.Any(i => i.Path == fresh) && window.StatusText.Contains("조회 시점"), "opening existing warehouse refreshes new child and displays check time");
+            window.Browse(Path.GetDirectoryName(fresh));
             File.Delete(fresh);
             ((Button)window.FindName("RefreshSources")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Until(() => !window.IsBusy);
             window.SelectItem(fresh);

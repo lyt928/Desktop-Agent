@@ -11,13 +11,20 @@ using NAudio.Wave;
 
 internal static class RecordingTests
 {
-    internal static ScrollViewer Scroller(Window window)
+    internal static T Field<T>(RecordingWindow window, string name) => (T)typeof(RecordingWindow).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
+    internal static ScrollViewer Scroller(Window window) => Field<ScrollViewer>((RecordingWindow)window, "resultScroll");
+    internal static System.Collections.Generic.IEnumerable<T> Nodes<T>(DependencyObject node) where T : DependencyObject
     {
-        window.UpdateLayout();
-        System.Collections.Generic.IEnumerable<ScrollViewer> Find(DependencyObject node) {
-            for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++){var child=VisualTreeHelper.GetChild(node,i);if(child is ScrollViewer scroll)yield return scroll;foreach(var nested in Find(child))yield return nested;}
-        }
-        return Find(window).First(s=>s.Content is StackPanel panel&&panel.Children.OfType<ListBox>().Any());
+        if(node is T match) yield return match;
+        foreach(var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+            foreach(var nested in Nodes<T>(child)) yield return nested;
+    }
+    internal static void ResultAction(RecordingWindow window, string label, int index)
+    {
+        string tab = label.Contains("전사") ? "transcriptTab" : "summaryTab";
+        Field<Button>(window,tab).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var body = Nodes<TextBox>(Field<StackPanel>(window,"results")).ElementAt(index);
+        body.ContextMenu.Items.OfType<MenuItem>().Single(x=>Equals(x.Header,label)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
     }
     private sealed class Input : IRecordingInput
     {
@@ -128,21 +135,19 @@ internal static class RecordingTests
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(Path.Combine(AppContext.BaseDirectory, "recording-preview.png"))) encoder.Save(output);
         Check(window.IsVisible && bitmap.PixelWidth == 500, "recording WPF window renders");
-        var panel = (StackPanel)RecordingTests.Scroller(window).Content;
-        var buttons = panel.Children.OfType<Button>().ToArray();
-        Check(buttons.Any(b => (string)b.Content == "합성 자료 전사 (모형)"), "UI separates mock processing from local recording");
-                Button FindButton(string text) => buttons.Single(b => (string)b.Content == text);
-        var list = panel.Children.OfType<ListBox>().Single();
+        Button FindButton(string text) => new[]{"start","stop","fixture","transcribe","summarize"}.Select(name=>Field<Button>(window,name)).Single(b=>Equals(b.Content,text));
+        var list = Field<ListBox>(window,"recordings");
+        Check(Field<StackPanel>(window,"diagnostics").Visibility==Visibility.Collapsed,"development fixture controls are outside the normal recording flow");
         int before = list.Items.Count;
         FindButton("합성 시험 자료 만들기").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Until(() => list.Items.Count == before + 1 && FindButton("녹음 시작").IsEnabled);
         list.SelectedIndex = 0;
         FindButton("합성 자료 전사 (모형)").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        var resultPanel = panel.Children.OfType<StackPanel>().Single();
-        await Until(() => resultPanel.Children.Count == 2 && FindButton("녹음 시작").IsEnabled);
+        var resultPanel = Field<StackPanel>(window,"results");
+        await Until(() => Nodes<TextBox>(resultPanel).Count() == 2 && FindButton("녹음 시작").IsEnabled);
         FindButton("합성 전사의 요약 (모형)").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        await Until(() => resultPanel.Children.Count == 5 && FindButton("녹음 시작").IsEnabled);
-        Check(resultPanel.Children.OfType<Button>().Count() == 4, "real UI fixture to transcript to summary exposes timestamp evidence controls");
+        await Until(() => Nodes<TextBox>(resultPanel).Count() == 1 && FindButton("녹음 시작").IsEnabled);
+        Check(Nodes<Button>(resultPanel).Count() == 2, "real UI fixture to transcript to summary exposes timestamp evidence controls");
         window.UpdateLayout(); bitmap.Render(window);
         encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(Path.Combine(AppContext.BaseDirectory, "recording-preview.png"))) encoder.Save(output);
@@ -150,7 +155,7 @@ internal static class RecordingTests
         encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(Path.Combine(AppContext.BaseDirectory, "recording-evidence-preview.png"))) encoder.Save(output);
         FindButton("녹음 시작").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        await Until(() => window.Session.Active && FindButton("중지하고 원본 저장").IsEnabled);
+        await Until(() => window.Session.Active && FindButton("중지·저장").IsEnabled);
         hiddenInput.Feed(); window.Close();
         Check(Application.Current.Windows.OfType<Window>().Any(w => w.Title == "녹음 상태" && w.IsVisible), "recording badge remains visible when panel hides");
         Check(!window.IsVisible && window.Session.Active, "closing panel hides without stopping capture");

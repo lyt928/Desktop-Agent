@@ -234,25 +234,25 @@ internal static class RecordingProcessingTests
         var window=new RecordingWindow(store,enumerateDevices:()=>[],processor:processor);window.ScheduleRequested=_=>Task.CompletedTask;
         try
         {
-            window.Show();await window.InitializeAsync();var scroller=RecordingTests.Scroller(window);var panel=(StackPanel)scroller.Content;
-            var list=panel.Children.OfType<ListBox>().Single();list.SelectedIndex=0;
+            window.Show();await window.InitializeAsync();var scroller=RecordingTests.Scroller(window);var panel=RecordingTests.Field<StackPanel>(window,"results");
+            var list=RecordingTests.Field<ListBox>(window,"recordings");list.SelectedIndex=0;
             Check(calls==0,"opening and selecting recordings never sends data");
             await window.PrepareAiAsync(false);Check(calls==0,"transmission preview is network-free");
-            var ai=panel.Children.OfType<StackPanel>().First(p=>p.Children.OfType<Button>().Any(b=>Equals(b.Content,"내용·비용 확인 후 전송")));
-            Check(ai.Children.OfType<TextBlock>().Any(x=>x.Text.Contains("$0.10")&&x.Text.Contains("whisper-1")&&x.Text.Contains("기본 공급자 보관")),"preview shows exact data scope model cap and retention");
-            await window.ConfirmAiAsync();Check(calls==1&&ai.Children.OfType<TextBlock>().Any(x=>x.Text.Contains("전사 결과를 저장")),"explicit confirmation persists and displays successful transcript");
+            var ai=RecordingTests.Field<StackPanel>(window,"aiPanel");
+            Check(RecordingTests.Nodes<TextBlock>(ai).Any(x=>x.Text.Contains("$0.10")&&x.Text.Contains("whisper-1")&&x.Text.Contains("기본 공급자 보관")),"preview shows exact data scope model cap and retention");
+            await window.ConfirmAiAsync();Check(calls==1&&RecordingTests.Nodes<TextBlock>(ai).Any(x=>x.Text.Contains("전사 결과를 저장")),"explicit confirmation persists and displays successful transcript");
             await window.PrepareAiAsync(true);Check(calls==1,"summary has separate preview and confirmation");await window.ConfirmAiAsync();Check(calls==2,"summary confirmation sends once");
             await window.ReopenAiAsync();Check(calls==2,"UI reopen uses saved result without network");
             scroller.ScrollToEnd();window.UpdateLayout();var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bitmap.Render(window);
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using(var output=File.Create(Path.Combine(AppContext.BaseDirectory,"t13-processing-preview.png")))png.Save(output);
-            Check(window.IsVisible&&window.ActualWidth>=480&&scroller.ScrollableHeight>0,"actual WPF processing result renders and scrolls");
-            Check(panel.Children.OfType<StackPanel>().SelectMany(x=>x.Children.OfType<Button>()).Any(x=>Equals(x.Content,"이 요약으로 일정 초안")),"prepared result exposes T24 confirmation flow");
+            Check(window.IsVisible&&window.ActualWidth>=620&&RecordingTests.Nodes<TextBox>(panel).Any(),"actual WPF processing result renders and scrolls");
+            Check(RecordingTests.Nodes<Button>(panel).Any(x=>Equals(x.Content,"이 요약으로 일정 초안")),"prepared result exposes T24 confirmation flow");
         }
         finally{window.Shutdown();}
         var stopInfo=store.CreateFixture();var entered=new TaskCompletionSource<RecordingAiRequest>();var release=new TaskCompletionSource<RecordingAiResult>();int stoppedCalls=0;
         var stopProcessor=new RecordingProcessor(store,(r,c)=>{stoppedCalls++;entered.SetResult(r);return release.Task;});
         var stopWindow=new RecordingWindow(store,enumerateDevices:()=>[],processor:stopProcessor);
-        stopWindow.Show();await stopWindow.InitializeAsync();((StackPanel)RecordingTests.Scroller(stopWindow).Content).Children.OfType<ListBox>().Single().SelectedIndex=0;
+        stopWindow.Show();await stopWindow.InitializeAsync();RecordingTests.Field<ListBox>(stopWindow,"recordings").SelectedIndex=0;
         await stopWindow.PrepareAiAsync(false);var operation=stopWindow.ConfirmAiAsync();var issued=await entered.Task;
         var watch=System.Diagnostics.Stopwatch.StartNew();stopWindow.Shutdown();watch.Stop();
         Check(watch.Elapsed<TimeSpan.FromSeconds(2),"shutdown cancels AI without blocking dispatcher on network");

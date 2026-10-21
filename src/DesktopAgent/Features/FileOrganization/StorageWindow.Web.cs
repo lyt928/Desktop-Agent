@@ -75,7 +75,8 @@ public sealed partial class StorageWindow
         if(!webPrepared||webClosing||storageWeb.CoreWebView2 is null)return;
         if(relinkPreview is not null&&popupKind is null&&!IsBusy){managedPath=relinkPreview.Original.Path;popupKind="manage";}
         windowDragArea.IsHitTestVisible=popupKind is null;
-        var managed=session.Items.FirstOrDefault(i=>StorageSession.Same(i.Path,managedPath??""));
+        var registered=session.Items.ToDictionary(i=>i.Path,StringComparer.OrdinalIgnoreCase);
+        var managed=registered.TryGetValue(managedPath??"",out var managedItem)?managedItem:null;
         var model = new StorageWebModel("model", Category,
             session.Categories.Select(c => new StorageWebCategory(c.Id, c.Name)).ToArray(),
             Format, sortFilter.SelectedItem as string, currentFolder, visibleItems.Count, page,
@@ -85,7 +86,9 @@ public sealed partial class StorageWindow
             !IsBusy && !HasPreview && session.LoadError is null, cancel.IsEnabled, accept.IsEnabled,
             pending is not null, popupKind, WebItem(managed), managedCategory, confirmation,
             relinkPreview is null ? null : new StorageWebRelink(relinkPreview.Summary, relinkPreview.Target),
-            SystemParameters.ClientAreaAnimation);
+            SystemParameters.ClientAreaAnimation, selectedPaths.ToArray(), selectionScope,
+            removalPreview.Select(path => WebItem(registered.TryGetValue(path,out var found)?found:null))
+                .Where(i => i is not null).Select(i => i!).ToArray());
         storageWeb.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(model, WebJson));
     }
     private async Task ReceiveStorageAsync(CoreWebView2WebMessageReceivedEventArgs message)
@@ -102,7 +105,7 @@ public sealed partial class StorageWindow
         if(item is null&&popupKind=="manage"&&StorageSession.Same(managedPath??"",path??""))item=session.Items.FirstOrDefault(i=>StorageSession.Same(i.Path,path??""));
         if(action=="close"){Hide();return;}
         if(action=="cancel"){operations.Cancel();return;}
-        if(action=="close-popup"){if(relinkPreview is not null&&!IsBusy)CancelRelink();popupKind=null;confirmation=null;PublishStorage();return;}
+        if(action=="close-popup"){if(IsBusy&&confirmation=="unregister-many")return;if(relinkPreview is not null&&!IsBusy)CancelRelink();popupKind=null;confirmation=null;removalPreview=[];removalScope=null;PublishStorage();return;}
         if(action=="operation"){popupKind="operation";PublishStorage();return;}
         if(action=="retry"&&accept.IsEnabled){await AcceptPendingAsync();if(pending is null)popupKind=null;PublishStorage();return;}
         if(action=="discard"&&discard.IsEnabled){DiscardPending();popupKind=null;PublishStorage();return;}
@@ -122,8 +125,11 @@ public sealed partial class StorageWindow
             case "sort": if(sortFilter.Items.Contains(value))sortFilter.SelectedItem=value;break;
             case "previous": if(previous.IsEnabled){page--;RefreshSlots();}break;
             case "next": if(next.IsEnabled){page++;RefreshSlots();}break;
-            case "back":Browse(null);break;
-            case "select":if(item is not null)SelectItem(item.Path);break;
+            case "back":BrowseParent();break;
+            case "home":Browse(null);break;
+            case "select":if(item is not null){selectedPaths.Clear();selectedPaths.Add(item.Path);SelectItem(item.Path);}break;
+            case "select-many":if(command.Ids is not null)SelectMany(command.Ids, value);break;
+            case "unregister-selected":PreviewRemoval();break;
             case "open":
                 if(item is {Accessible:true}){SelectItem(item.Path);if(item.IsDirectory)Browse(item.Path);else if(StorageOpener.CanOpenDocument(item.Path))await OpenSelectedAsync(false);}break;
             case "locate":if(item is {Accessible:true}){SelectItem(item.Path);await OpenSelectedAsync(true);}break;
@@ -144,6 +150,7 @@ public sealed partial class StorageWindow
                 if(action=="relink"&&!managed.Accessible){SelectItem(managed.Path);PickRelink();}
                 break;
             case "confirm":
+                if (confirmation == "unregister-many") { await ConfirmRemovalAsync(); break; }
                 var target=session.Items.FirstOrDefault(i=>StorageSession.Same(i.Path,managedPath??""));
                 if(confirmation=="delete-category"&&session.Categories.Any(c=>c.Id==managedCategory))await ChangeAsync(()=>session.DeleteCategoryAsync(managedCategory!));
                 else if(target is not null&&confirmation=="remove-category"&&session.Categories.Any(c=>c.Id==managedCategory))await ChangeAsync(()=>session.RemoveCategoryAsync(target,managedCategory!));

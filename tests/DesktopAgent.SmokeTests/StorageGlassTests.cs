@@ -46,7 +46,7 @@ internal static class StorageGlassTests
                 await window.EvaluateScriptAsync("document.activeElement.blur()");
                 Check(await Bool(window,"(()=>{const f=document.querySelector('.pg-footer').getBoundingClientRect(),s=document.querySelector('.pg-selection').getBoundingClientRect(),i=document.querySelector('.pg-inventory');return f.bottom<=innerHeight&&s.bottom<=innerHeight&&i.scrollHeight>i.clientHeight})()"),"UI05 compact window keeps footer and selection visible while inventory scrolls");
                 await CheckLayoutAsync(window,"UI05 approved web surface has 48 square slots");
-                Check(await Bool(window,"document.querySelector('.pg-header').querySelectorAll('button').length===3 && !document.querySelector('.pg-selection button') && !document.querySelector('.pg-panel')"),"UI05 main buttons match draft plus close, without lower management controls");
+                Check(await Bool(window,"document.querySelector('.pg-header').querySelectorAll('button').length===3 && document.querySelector('.pg-selection').querySelectorAll('button').length===1 && !!document.querySelector('.pg-selection [data-action=unregister-selected]') && !document.querySelector('.pg-panel')"),"UI05 compact main surface includes only the requested bulk removal control below the inventory");
                 Check(await Bool(window,"getComputedStyle(document.querySelector('.pg-window')).borderRadius==='24px'&&getComputedStyle(document.querySelector('.pg-grid')).gridTemplateColumns.split(' ').length===8"),"UI05 actual app uses draft glass shape and eight-column layout");
                 int picks=0;window.FilePicker=()=>{picks++;return new[]{pdf};};
                 await Click(window,"[data-category='"+session.Categories[0].Id+"']");await Settled(window);
@@ -75,7 +75,7 @@ internal static class StorageGlassTests
                 await Context(window,word);await Click(window,".pg-context [data-action=locate]");await Until(()=>launches.Count==2);
                 Check(launches[1].FileName.EndsWith("explorer.exe",StringComparison.OrdinalIgnoreCase)&&launches[1].ArgumentList.Single()==originals,"UI05 web context menu opens original folder through Explorer command");
                 await Context(window,word);await Click(window,".pg-context [data-action=manage]");await Settled(window);
-                Check(await Bool(window,"document.querySelector('dialog').open&&document.querySelector('dialog h3').textContent==='분류'&&document.querySelector('.pg-selection').querySelectorAll('button').length===0"),"UI05 right-click classification opens separate modal popup with clean main screen");
+                Check(await Bool(window,"document.querySelector('dialog').open&&document.querySelector('dialog h3').textContent==='분류'&&!document.querySelector('.pg-selection [data-action=assign],.pg-selection [data-action=remove-category]')"),"UI05 right-click classification keeps category management inside its separate modal popup");
                 await Save(window,"classification");
                 Check(!((Border)typeof(StorageWindow).GetField("windowDragArea",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window)!).IsHitTestVisible,"UI05 popup disables native header drag overlay");
                 await window.EvaluateScriptAsync("document.getElementById('storage-directions').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");await Settled(window);
@@ -275,6 +275,28 @@ internal static class StorageGlassTests
             await Settled(window);GetWindowRect(handle,out var after);
             Check(after.Left-before.Left>30&&after.Top-before.Top>20,"UI05 real Windows mouse down/move/up moves storage HWND");
             Console.WriteLine($"UI05 native drag delta: {after.Left-before.Left}, {after.Top-before.Top} physical pixels");
+        }
+        finally {Input(4);MoveCursor(new Point(oldCursor.X,oldCursor.Y));window.Topmost=topmost;}
+    }
+    internal static async Task DragInventoryAsync(StorageWindow window, Point startInWindow, Point endInWindow)
+    {
+        GetCursorPos(out var oldCursor); bool topmost=window.Topmost;
+        var handle=new WindowInteropHelper(window).Handle;
+        try
+        {
+            window.Topmost=true; window.Activate(); await Task.Delay(100);
+            Point start=window.PointToScreen(startInWindow),end=window.PointToScreen(endInWindow);
+            await Task.Run(()=>
+            {
+                MoveCursor(start);Thread.Sleep(70);
+                if(GetAncestor(WindowFromPoint(new NativePoint{X=(int)start.X,Y=(int)start.Y}),2)!=handle)
+                    throw new InvalidOperationException("inventory drag target is not isolated storage window");
+                Input(2);Thread.Sleep(70);
+                for(int step=1;step<=5;step++)
+                { MoveCursor(new Point(start.X+(end.X-start.X)*step/5,start.Y+(end.Y-start.Y)*step/5));Thread.Sleep(30); }
+                Input(4);
+            });
+            await Task.Delay(100);
         }
         finally {Input(4);MoveCursor(new Point(oldCursor.X,oldCursor.Y));window.Topmost=topmost;}
     }

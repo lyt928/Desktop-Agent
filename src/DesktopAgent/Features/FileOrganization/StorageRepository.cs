@@ -236,4 +236,19 @@ public sealed partial class StorageSession
         d.Registrations.RemoveAll(r => Same(r.Root, item.Path));
         if (!d.Exclusions.Any(e => Same(e, item.Path))) d.Exclusions.Add(item.Path);
     });
+
+    public Task UnregisterManyAsync(IEnumerable<string> paths)
+    {
+        string[] selected = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (selected.Length is < 1 or > 48) throw new InvalidOperationException("현재 페이지에서 1~48개 항목을 선택하세요.");
+        return MutateAsync(d =>
+        {
+            var registered = Items.Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (selected.Any(p => !registered.Contains(p))) throw new InvalidOperationException("선택한 자료가 바뀌었습니다. 다시 선택하세요.");
+            var removed = selected.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            d.Registrations.RemoveAll(r => removed.Contains(r.Root));
+            foreach (string path in selected)
+                if (!d.Exclusions.Any(e => Same(e, path))) d.Exclusions.Add(path);
+        });
+    }
 }

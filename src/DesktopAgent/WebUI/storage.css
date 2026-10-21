@@ -99,3 +99,11 @@ html,body{margin:0;height:100%;background:transparent}*{box-sizing:border-box}bo
 #storage-directions .pg-window{box-shadow:none}
 #storage-directions .pg-footer [data-status]{flex:1;min-width:0;overflow-wrap:anywhere}
 #storage-directions .pg-footer [data-action=operation]{flex-shrink:0;min-height:30px;padding:4px 8px;font-size:12px}
+#storage-directions .pg-marquee{position:absolute;z-index:5;border:1px solid var(--ui-accent-text);background:var(--ui-selected);pointer-events:none;border-radius:3px}
+#storage-directions .pg-slot[data-id][aria-pressed=true]{border-color:var(--ui-accent-text);background:var(--ui-selected);box-shadow:inset 0 0 0 1px var(--ui-accent-text)}
+#storage-directions .pg-inventory{user-select:none;touch-action:none}
+#storage-directions .pg-selection>[data-action=unregister-selected]{flex-shrink:0;font-size:12px;padding:7px 10px;min-height:34px}
+#storage-directions .pg-removal-list{padding-left:20px;max-height:180px;overflow:auto;font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+#storage-directions .pg-current{min-width:0;max-width:100%}
+#storage-directions .pg-current strong{display:flex;gap:8px;align-items:center;min-width:0}
+#storage-directions .pg-current strong button{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
