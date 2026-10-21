@@ -110,13 +110,13 @@ internal static class CalendarMergeTests
         SavePreview(bubble, "jiheon-notification.png");
         FindButtons(bubble).Single(b => Equals(b.Content, "닫기")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(!bubble.IsVisible, "notification close button dismisses bubble");
-        character.ToggleDoNotDisturb();
+        character.ToggleMode(DesktopAgent.Character.CompanionMode.Focus);
         try
         {
             await ui.PresentAsync(batch);
-            Check(!Application.Current.Windows.Cast<Window>().Any(w => w.Title == "Desktop Agent · 일정 알림"), "quiet mode blocks new notification bubble");
+            Check(!Application.Current.Windows.Cast<Window>().Any(w => w.Title == "Desktop Agent · 일정 알림"), "focus mode blocks new notification bubble");
         }
-        finally { character.ToggleDoNotDisturb(); }
+        finally { character.ToggleMode(DesktopAgent.Character.CompanionMode.Focus); }
         SqliteConnection.ClearAllPools();
         Directory.Delete(root, true);
     }

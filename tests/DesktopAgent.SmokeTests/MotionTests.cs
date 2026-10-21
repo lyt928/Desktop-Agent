@@ -80,9 +80,10 @@ internal static class MotionTests
             window.SetMenuOpen(true);
             Check(!window.IsMotionTimerRunning && window.Behavior.State == BehaviorState.Idle, "menu opening cancels animation");
             window.SetMenuOpen(false);
-            window.ToggleDoNotDisturb();
+            window.ToggleMode(DesktopAgent.Character.CompanionMode.Focus);
+            Check(!window.IsBehaviorTimerRunning && !window.IsMotionTimerRunning, "focus suspends automatic roaming and motion");
             window.Behavior.Press(); window.Behavior.Drag(); Refresh();
-            Check(!window.IsMotionTimerRunning && !window.IsBehaviorTimerRunning, "do not disturb suppresses motion");
+            Check(window.IsMotionTimerRunning && !window.IsBehaviorTimerRunning, "focus still permits explicitly initiated drag animation");
             var output = Environment.GetEnvironmentVariable("DESKTOP_AGENT_MOTION_PREVIEW");
             if (!string.IsNullOrEmpty(output))
             {

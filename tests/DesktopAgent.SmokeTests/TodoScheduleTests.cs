@@ -105,10 +105,10 @@ internal static class TodoScheduleTests
                 db.Open(); using var command=db.CreateCommand(); command.CommandText="SELECT count(*) FROM notification_log WHERE item_id=$id"; command.Parameters.AddWithValue("$id",items[0].Id.ToString("D"));
                 Check((long)command.ExecuteScalar()! == 0,"actual app does not record a delivered reminder while character hidden");
             }
-            character.ToggleDoNotDisturb(); character.SetMode(DesktopAgent.Character.CompanionMode.Focus); character.Show();
+            character.SetMode(DesktopAgent.Character.CompanionMode.Focus); character.Show();
             service.RequestImmediateCheck(); await Task.Delay(150);
-            Check(!Bubbles().Any(),"actual app defers Todo batch during quiet and focus modes");
-            character.ToggleDoNotDisturb(); await Task.Delay(100); Check(!Bubbles().Any(),"clearing quiet alone still defers during focus");
+            Check(!Bubbles().Any(),"actual app defers Todo batch during focus mode");
+            character.SetMode(DesktopAgent.Character.CompanionMode.Focus); await Task.Delay(100); Check(!Bubbles().Any(),"reselecting focus does not release deferred reminders");
             character.SetMode(DesktopAgent.Character.CompanionMode.Normal);
             for(int i=0;i<80&&!Bubbles().Any();i++) await Task.Delay(25);
             var bubble=Bubbles().Single();
@@ -117,7 +117,7 @@ internal static class TodoScheduleTests
             service.RequestImmediateCheck(); await Task.Delay(200);
             Check(!Bubbles().Any(),"closing bubble and rechecking do not repeat delivered Todo reservations");
         } finally {
-            if(character.DoNotDisturb) character.ToggleDoNotDisturb(); character.SetMode(DesktopAgent.Character.CompanionMode.Normal); character.Show();
+            character.SetMode(DesktopAgent.Character.CompanionMode.Normal); character.Show();
             foreach(var bubble in Bubbles().ToArray()) bubble.Close();
             foreach(var item in items) await app.WorkItems.DeleteAsync(item.Id);
         }

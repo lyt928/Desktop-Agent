@@ -33,6 +33,7 @@ internal static class TestCatalog
         new("native-window", "Windows/WPF", true, c => Program.RunNativeAsync(c.Character)),
         new("menu", "Windows/WPF", true, c => MenuTests.RunAsync(c.Character)),
         new("glass-menu", "Windows/WebView2", true, c => GlassMenuTests.RunAsync(c.Character)),
+        new("character-interactions", "Windows/WPF+local-input", true, c => CharacterInteractionTests.RunAsync(c.Character)),
         Suite("chat", "mixed/WPF", ChatTests.RunAsync),
         Suite("chat-tasks", "mixed/WPF+SQLite", ChatTaskTests.RunAsync),
         Suite("chat-ai", "mixed/WPF+mock", ChatAiTests.RunAsync),
@@ -74,6 +75,7 @@ internal static class TestCatalog
 
     internal static readonly TestOption[] Options =
     [
+        new("--character-interactions-only", ["character-ready", "character-interactions"]),
         new("--query-cost-only", ["query-cost"]),
         new("--ui-performance-only", ["ui-performance"]),
         new("--notifications-only", ["notifications"]),

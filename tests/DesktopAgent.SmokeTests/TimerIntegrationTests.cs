@@ -74,8 +74,8 @@ internal static class TimerIntegrationTests
             Check(notices.Count == count + 1 && notices[^1].Contains("설정한 시간"), "countdown notification once");
         }
 
-        character.Show(); character.SetMenuOpen(false); character.SetMode(CompanionMode.Focus);
-        if (character.DoNotDisturb) character.ToggleDoNotDisturb();
+        character.Show(); character.SetMenuOpen(false); character.SetMode(CompanionMode.Normal);
+        if (character.Mode == CompanionMode.Focus) character.ToggleMode(DesktopAgent.Character.CompanionMode.Focus);
         var foreground = GetForegroundWindow();
         Check(character.ShowNotification("집중 시간이 끝났습니다. 잠깐 쉬세요."), "character displays text bubble");
         await Task.Delay(100);
@@ -85,9 +85,9 @@ internal static class TimerIntegrationTests
         long style = GetWindowLongPtr(handle, -20).ToInt64();
         Check((style & 0x08000020) == 0x08000020, "notification native window is passive and click-through");
         Render((FrameworkElement)popup.Child, "timer-notification.png");
-        character.ToggleDoNotDisturb();
-        Check(!character.IsNotificationVisible && !character.ShowNotification("숨겨야 함"), "DND suppresses notices");
-        character.ToggleDoNotDisturb(); character.SetMenuOpen(true);
+        character.ToggleMode(DesktopAgent.Character.CompanionMode.Focus);
+        Check(!character.IsNotificationVisible && !character.ShowNotification("숨겨야 함"), "focus suppresses notices");
+        character.ToggleMode(DesktopAgent.Character.CompanionMode.Focus); character.SetMenuOpen(true);
         Check(!character.ShowNotification("숨겨야 함"), "open menu suppresses notices");
         character.SetMenuOpen(false); character.Hide();
         Check(!character.ShowNotification("숨겨야 함"), "hidden character suppresses notices");
@@ -145,8 +145,8 @@ internal static class TimerIntegrationTests
         Check(character.IsTimerBadgeVisible && character.TimerBadgeTime == pausedTime, "badge restores with duck");
         character.SetMenuOpen(true); Check(!character.IsTimerBadgeVisible, "menu hides badge");
         character.SetMenuOpen(false);
-        character.ToggleDoNotDisturb(); Check(!character.IsTimerBadgeVisible, "DND hides badge");
-        character.ToggleDoNotDisturb();
+        character.SetMode(CompanionMode.Focus); Check(character.IsTimerBadgeVisible, "focus preserves the active timer badge");
+        character.SetMode(CompanionMode.Normal);
         Click(timerView.TimerPauseResume); Click(timerView.TimerStop);
         Check(!character.IsTimerBadgeVisible, "stop clears badge");
         Click(timerView.PomodoroTab); timerView.FocusMinutes.SetValue(1); Click(timerView.FocusStart);

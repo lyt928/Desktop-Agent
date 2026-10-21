@@ -1,4 +1,5 @@
 # 현재 작업 상태
+현재 진단: **[T13](tasks/T13.md) DOING 유지** — 2026-10-21 사용자 녹음 실패 원인 확인. 공급자 키는 저장됐으나 로컬 인증 토큰이 없고, 토큰을 생성할 중계보다 앱의 토큰 읽기가 먼저 실행되어 `relay_not_connected`로 송신 전 차단. 해당 처리 기록은 ready·결과 없음·예약/정산0. 실제 창/메타데이터/소스 대조, 제품 수정·추가 API 호출 없음. 다음 작업 ID: T13 최초 연결 준비 보완(미착수).
 현재 작업: **[UI-MOTION-01](task_done/UI-MOTION-01.md) DONE** — 2026-10-21 메뉴/기능 창의 연출 전 노출 차단·선형 그림자 여백·지니 표면 농도 보정. 최종 Release 경고/오류0·전체37/37·1,782 PASS·성능30·네이티브57 PASS·exit0. 실제 Web 연결13·종료6/6 이력 및 캡처 확인. 초기 대기/테마 전송/숨긴 DOM 측정 보정 이력은 카드 참조. 혼합DPI/실모니터 고속영상 미검증, FPS 개선 주장은 없음. 다음 작업 ID 미지정.
 현재 구현: **[UI-HARDEN-01](task_done/UI-HARDEN-01.md) DONE** — 2026-10-21 감사 A01~A03 키보드·입력 접근성·동적 포커스 보강. Release 경고/오류0·전체37/37·1,778 PASS·성능2/2·28 PASS·exit0. 520 DIP 화면 확인. 전용 창고 간헐 native 대상 실패 이력은 카드 보존, 최종 전체에서 통과. Narrator/혼합DPI 미검증. 다음 ID 미지정, 추천 A04(adapt); A05~A06 및 RF-06 제외.
 현재 작업: **[UI-AUDIT-01](task_done/UI-AUDIT-01.md) DONE(감사)** — 2026-10-21 Impeccable 소스 감사·WebUI 탐지·기존 측정 대조. 조건부13/20, P1 2·P2 4. [보고서](audits/UI-AUDIT-01.md). 제품/테스트 코드 수정 없음. 다음 구현 미지정, 추천 harden → adapt → optimize → polish.
