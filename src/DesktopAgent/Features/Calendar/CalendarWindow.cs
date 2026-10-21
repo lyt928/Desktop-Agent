@@ -26,11 +26,15 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private readonly Button todayButton;
     private readonly Button addButton;
     private readonly Button retryButton;
+    private readonly CheckBox holidayToggle = new() { Content = "한국 공휴일", IsChecked = true,
+        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 5) };
+    private readonly CalendarSettingsStore settings = new();
     private DateOnly visibleDate;
     private bool weekMode;
     private bool monthMode;
     private bool busy;
     private bool editingDialog;
+    private DateOnly? pendingNavigation;
     private IReadOnlyList<WorkItem> visibleItems = Array.Empty<WorkItem>();
 
     public CalendarWindow(IWorkItemProvider provider, CharacterWindow character)
@@ -98,6 +102,22 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         controls.Children.Add(periodLabel);
         controls.Children.Add(nextButton);
         controls.Children.Add(todayButton);
+        controls.Children.Add(holidayToggle);
+        holidayToggle.Click += async (_, _) =>
+        {
+            bool enabled = holidayToggle.IsChecked == true;
+            try
+            {
+                await settings.SaveAsync(new CalendarPreferences(enabled));
+                RenderItems(GetRangeStart());
+                statusLabel.Text = enabled ? "한국 공휴일을 표시합니다." : "한국 공휴일을 숨깁니다.";
+            }
+            catch
+            {
+                holidayToggle.IsChecked = !enabled;
+                statusLabel.Text = "공휴일 설정을 저장하지 못했어요. 이전 설정을 유지합니다.";
+            }
+        };
 
         var footer = new DockPanel { Margin = new Thickness(14, 8, 14, 12) };
         DockPanel.SetDock(footer, Dock.Bottom);
@@ -127,7 +147,12 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
                 Close();
             }
         };
-        Loaded += async (_, _) => await RefreshAsync();
+        Loaded += async (_, _) =>
+        {
+            try { holidayToggle.IsChecked = (await settings.LoadAsync()).ShowKoreanHolidays; }
+            catch { statusLabel.Text = "공휴일 설정을 읽지 못해 기본값을 사용합니다."; }
+            await RefreshAsync();
+        };
         Activated += async (_, _) => { if (IsLoaded && !busy && !editingDialog) await RefreshAsync(); };
         UpdatePeriodLabel();
         UpdateModeButtons();
@@ -136,6 +161,23 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     public void Open()
     {
         Show();
+        Activate();
+    }
+
+    internal async Task NavigateToAsync(DateOnly date)
+    {
+        if (busy)
+        {
+            pendingNavigation = date;
+            Activate();
+            return;
+        }
+        visibleDate = date;
+        weekMode = false;
+        monthMode = false;
+        UpdatePeriodLabel();
+        UpdateModeButtons();
+        await RefreshAsync();
         Activate();
     }
 
@@ -205,6 +247,11 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         {
             busy = false;
             SetBusyState();
+            if (pendingNavigation is DateOnly target)
+            {
+                pendingNavigation = null;
+                await NavigateToAsync(target);
+            }
         }
     }
 
@@ -234,6 +281,8 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         retryButton.Visibility = Visibility.Collapsed;
         int count = visibleItems.Count;
         statusLabel.Text = count == 0 ? "이 기간에 일정과 할 일이 없습니다." : $"일정 {visibleItems.Count(x => x.Type == WorkItemType.Event)}개 · 할 일 {visibleItems.Count(x => x.Type == WorkItemType.Todo)}개";
+        if (holidayToggle.IsChecked == true && !KoreanHolidayCalendar.HasYear(visibleDate.Year))
+            statusLabel.Text += " · 이 연도의 공휴일 자료는 아직 없습니다.";
     }
 
     private void RenderItems(DateOnly rangeStart)
@@ -260,7 +309,7 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
 
     private void RenderMonthGrid(DateOnly rangeStart)
     {
-        string[] weekdays = ["월", "화", "수", "목", "금", "토", "일"];
+        string[] weekdays = ["일", "월", "화", "수", "목", "금", "토"];
         var heading = new UniformGrid { Columns = 7, Margin = new Thickness(0, 6, 0, 2) };
         foreach (string weekday in weekdays)
         {
@@ -298,15 +347,24 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
                 button.Margin = new Thickness(2);
                 button.Padding = new Thickness(2, 6, 2, 2);
                 button.VerticalContentAlignment = VerticalAlignment.Top;
-                button.ToolTip = dayItems.Length == 0
+                string? holiday = holidayToggle.IsChecked == true ? KoreanHolidayCalendar.GetName(date) : null;
+                string tooltip = dayItems.Length == 0
                     ? date.ToDateTime(TimeOnly.MinValue).ToString("yyyy년 M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"))
                     : $"{date:yyyy년 M월 d일} · 일정/할 일 {dayItems.Length}개";
+                button.ToolTip = holiday is null ? tooltip : tooltip + " · " + holiday;
                 if (date.Year != visibleDate.Year || date.Month != visibleDate.Month) button.Opacity = 0.48;
                 var cell = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
                 cell.Children.Add(new TextBlock
                 {
                     Text = date.Day.ToString(CultureInfo.InvariantCulture),
-                    FontSize = 14, TextAlignment = TextAlignment.Center
+                    FontSize = 14, TextAlignment = TextAlignment.Center,
+                    Foreground = holiday is not null || date.DayOfWeek == DayOfWeek.Sunday ? Brushes.IndianRed : Foreground
+                });
+                if (holiday is not null) cell.Children.Add(new TextBlock
+                {
+                    Text = holiday, FontSize = 9, Foreground = Brushes.IndianRed,
+                    TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxWidth = 87
                 });
                 int points = dayItems.Count(item => !HasTodoSpan(item));
                 cell.Children.Add(new TextBlock
@@ -378,7 +436,8 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         var section = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         section.Children.Add(new TextBlock
         {
-            Text = date.ToDateTime(TimeOnly.MinValue).ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR")),
+            Text = date.ToDateTime(TimeOnly.MinValue).ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR")) +
+                (holidayToggle.IsChecked == true && KoreanHolidayCalendar.GetName(date) is string holiday ? " · " + holiday : ""),
             FontSize = 17,
             FontWeight = FontWeights.Bold,
             Margin = new Thickness(2, 4, 2, 6)
@@ -678,12 +737,10 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         if (monthMode)
         {
             var monthStart = new DateOnly(visibleDate.Year, visibleDate.Month, 1);
-            int monthDaysSinceMonday = ((int)monthStart.DayOfWeek + 6) % 7;
-            return monthStart.AddDays(-monthDaysSinceMonday);
+            return monthStart.AddDays(-(int)monthStart.DayOfWeek);
         }
         if (!weekMode) return visibleDate;
-        int daysSinceMonday = ((int)visibleDate.DayOfWeek + 6) % 7;
-        return visibleDate.AddDays(-daysSinceMonday);
+        return visibleDate.AddDays(-(int)visibleDate.DayOfWeek);
     }
 
     private DateOnly GetRangeEndExclusive() => GetRangeStart().AddDays(monthMode
@@ -693,9 +750,9 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private int GetMonthGridDayCount()
     {
         var monthStart = new DateOnly(visibleDate.Year, visibleDate.Month, 1);
-        int daysSinceMonday = ((int)monthStart.DayOfWeek + 6) % 7;
+        int daysSinceSunday = (int)monthStart.DayOfWeek;
         int daysInMonth = DateTime.DaysInMonth(visibleDate.Year, visibleDate.Month);
-        return (daysSinceMonday + daysInMonth + 6) / 7 * 7;
+        return (daysSinceSunday + daysInMonth + 6) / 7 * 7;
     }
 
     private void UpdatePeriodLabel()

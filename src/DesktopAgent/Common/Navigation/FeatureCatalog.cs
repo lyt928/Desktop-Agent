@@ -4,6 +4,8 @@ using DesktopAgent.Features;
 using DesktopAgent.Features.StickyNotes;
 using DesktopAgent.Features.Campus;
 using DesktopAgent.Features.ClipboardShelf;
+using DesktopAgent.Features.Search;
+using DesktopAgent.Features.Calendar;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -82,6 +84,7 @@ public static class FeatureCatalog
             calendarOpen is null
                 ? new FeatureEntry("Calendar", "캘린더")
                 : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
+            new FeatureEntry("Gantt", "간트 차트", FeatureAvailability.Available, GanttWindow.Open),
             new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
             new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew),
             new FeatureEntry("CampusAnnouncement", "수업 공지 붙여넣기·등록", FeatureAvailability.Available, AnnouncementWindow.Open),
@@ -99,6 +102,7 @@ public static class FeatureCatalog
         })),
 
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
+            new FeatureEntry("UnifiedSearch", "통합 검색", FeatureAvailability.Available, UnifiedSearchWindow.Open),
             new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available, ClipboardShelfWindow.Open),
             new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
             new FeatureEntry("Resources", "리소스 모니터링") }))

@@ -269,6 +269,9 @@ internal static class Program
                 await OrganizerTests.RunAsync();
                 await TodoScheduleTests.RunAsync();
                 await CampusImportTests.RunAsync();
+                UnifiedSearchTests.Run();
+                GanttTimelineTests.Run();
+                await CalendarHolidayTests.RunAsync();
                 await CalendarMergeTests.RunAsync(window);
                 await T18NotificationTests.RunAsync(window);
                 await StorageTests.RunAsync();
