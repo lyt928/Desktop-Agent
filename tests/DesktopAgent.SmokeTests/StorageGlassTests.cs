@@ -37,6 +37,7 @@ internal static class StorageGlassTests
                 using(var capture=new MemoryStream()){
                     await window.CaptureAsync(capture);capture.Position=0;var bitmap=BitmapFrame.Create(capture,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);var rgba=new System.Windows.Media.Imaging.FormatConvertedBitmap(bitmap,System.Windows.Media.PixelFormats.Bgra32,null,0);var pixel=new byte[4];rgba.CopyPixels(new Int32Rect(2,2,1,1),pixel,4,0);Check(pixel[3]==0,"UI05 actual browser preview keeps outside corner transparent");
                 }
+                await UiHardeningTests.StorageAsync(window);
                 await CheckNativeDragAsync(window);
                 await CheckBackdropAsync(window);
                 await CheckNativeAddAsync(window);
@@ -262,7 +263,13 @@ internal static class StorageGlassTests
             var start=window.PointToScreen(new Point(80,34));var end=new Point(start.X+72,start.Y+48);
             await Task.Run(()=>{
                 MoveCursor(start);Thread.Sleep(60);
-                if(GetAncestor(WindowFromPoint(new NativePoint{X=(int)start.X,Y=(int)start.Y}),2)!=handle)throw new InvalidOperationException("native drag target is not isolated storage window");
+                var observed=GetAncestor(WindowFromPoint(new NativePoint{X=(int)start.X,Y=(int)start.Y}),2);
+                if(observed!=handle) {
+                    GetCursorPos(out var actualCursor);
+                    string state=window.Dispatcher.Invoke(()=>$"visible={window.IsVisible}; opacity={window.Opacity}; active={window.IsActive}; topmost={window.Topmost}; state={window.WindowState}; genie={DesktopAgent.Appearance.GenieMotion.IsActive(window)}; current header={window.PointToScreen(new Point(80,34))}");
+                    Console.WriteLine($"UI05 native drag failure: requested={start}; actual cursor={actualCursor.X},{actualCursor.Y}; storage [{DescribeNative(handle)}]; observed [{DescribeNative(observed)}]; {state}");
+                    throw new InvalidOperationException("native drag target is not isolated storage window");
+                }
                 Input(2);Thread.Sleep(100);MoveCursor(end);Thread.Sleep(100);Input(4);
             });
             await Settled(window);GetWindowRect(handle,out var after);
@@ -290,5 +297,15 @@ internal static class StorageGlassTests
     [DllImport("user32.dll")]private static extern IntPtr WindowFromPoint(NativePoint point);
     [DllImport("user32.dll")]private static extern IntPtr GetAncestor(IntPtr window,uint flags);
     private static void Check(bool value,string message){if(!value)throw new InvalidOperationException(message);Console.WriteLine("PASS: "+message);}
+    private static string DescribeNative(IntPtr handle)
+    {
+        var name=new System.Text.StringBuilder(256);var title=new System.Text.StringBuilder(512);
+        GetClassName(handle,name,name.Capacity);GetWindowText(handle,title,title.Capacity);GetWindowThreadProcessId(handle,out uint process);
+        GetWindowRect(handle,out var bounds);
+        return $"HWND=0x{handle.ToInt64():X}; pid={process}; class={name}; title={title}; bounds={bounds.Left},{bounds.Top},{bounds.Right},{bounds.Bottom}";
+    }
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]private static extern int GetClassName(IntPtr window,System.Text.StringBuilder name,int count);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]private static extern int GetWindowText(IntPtr window,System.Text.StringBuilder title,int count);
+    [DllImport("user32.dll")]private static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
     [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")]private static extern IntPtr GetWindowLongPtr(IntPtr window,int index);
 }

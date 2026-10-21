@@ -50,6 +50,7 @@ public sealed class RecordingSession(RecordingStore store)
     private IRecordingInput? input;
     private WaveFileWriter? writer;
     private TaskCompletionSource? stopped;
+    private Task inputDisposal = Task.CompletedTask;
     private string? id;
     private Exception? writeError;
     public bool Active { get { lock (gate) return input != null; } }
@@ -122,7 +123,7 @@ public sealed class RecordingSession(RecordingStore store)
             lock (gate)
             {
                 var ended = input; input = null;
-                if (ended != null) { ended.Data -= OnData; ended.Stopped -= OnStopped; _ = Task.Run(ended.Dispose); }
+                if (ended != null) { ended.Data -= OnData; ended.Stopped -= OnStopped; inputDisposal = Task.Run(ended.Dispose); }
                 stopped?.TrySetResult();
             }
         }
@@ -131,8 +132,10 @@ public sealed class RecordingSession(RecordingStore store)
     {
         IRecordingInput? current; Task? completion;
         lock (gate) { current = input; completion = stopped?.Task; }
-        if (current == null) return;
-        await Task.Run(current.Stop).ConfigureAwait(false);
+        if (current != null) await Task.Run(current.Stop).ConfigureAwait(false);
         if (completion != null) await completion.ConfigureAwait(false);
+        Task disposal;
+        lock (gate) disposal = inputDisposal;
+        await disposal.ConfigureAwait(false);
     }
 }

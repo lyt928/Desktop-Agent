@@ -26,15 +26,15 @@ public class ProductWindow : Window
         SetResourceReference(ForegroundProperty,"Theme.ink");
         SourceInitialized+=(_,_)=>BuildFrame();
         IsVisibleChanged+=(_,_)=> {
-            if(IsVisible)GenieMotion.ReserveOrigin(this);
-            if(IsVisible && !SkipEntrance) Dispatcher.InvokeAsync(()=> { if(IsVisible && glass is not null) GenieMotion.Open(this); },System.Windows.Threading.DispatcherPriority.ContextIdle);
+            if(IsVisible){GenieMotion.ReserveOrigin(this);if(!SkipEntrance)GenieMotion.PrepareOpen(this);}
+            if(IsVisible && !SkipEntrance) Dispatcher.InvokeAsync(()=> { if(IsVisible && glass is not null&&GenieMotion.IsPreparing(this)) GenieMotion.Open(this); },System.Windows.Threading.DispatcherPriority.ContextIdle);
             else if(!IsVisible&&!closing)GenieMotion.Stop(this);
         };
         PreviewKeyDown+=(_,_)=>GenieMotion.Stop(this);
         PreviewMouseDown+=(_,_)=>GenieMotion.Stop(this);
-        LocationChanged+=(_,_)=>GenieMotion.Stop(this);
-        SizeChanged+=(_,_)=>GenieMotion.Stop(this);
-        DpiChanged+=(_,_)=>GenieMotion.Stop(this);
+        LocationChanged+=(_,_)=>{if(GenieMotion.IsActive(this))GenieMotion.Stop(this);};
+        SizeChanged+=(_,_)=>{if(GenieMotion.IsActive(this))GenieMotion.Stop(this);};
+        DpiChanged+=(_,_)=>{if(GenieMotion.IsActive(this))GenieMotion.Stop(this);};
         Closed+=(_,_)=> {if(!closing)GenieMotion.Stop(this);backdrop?.Dispose();};
         Loaded+=(_,_)=>ThemeElements.ApplyTree(this);
     }

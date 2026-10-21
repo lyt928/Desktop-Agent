@@ -4,6 +4,7 @@ const paths={Recording:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 10v2a7 7 0 0 0 14
 function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',paths[name]||paths.Tools);s.append(p);return s;}
 function send(type,id){const active=document.activeElement;const r=(active?.querySelector('svg')||active)?.getBoundingClientRect();window.chrome.webview.postMessage({type,id,origin:r?{x:r.x+r.width/2,y:r.y+r.height/2}:null});}
 let model,lastFocus,awake=false,view='closed',epoch=0;
+let presentation=0;
 let origin={x:240,y:235};
 const running=new Map();
 function reduced(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
@@ -41,7 +42,7 @@ function revealRoot(fresh=false){
         return;
     }
     const linear=document.body.dataset.mode==='linear',center=localCenter($('root'));
-    const side={x:Math.sign(origin.x-center.x)*22,y:Math.sign(origin.y-center.y)*8};
+    const side={x:Math.sign(origin.x-center.x)*8,y:Math.sign(origin.y-center.y)*8};
     const settle=transform=>[{opacity:'1',transform,offset:.72,easing:'cubic-bezier(.3,0,.2,1)'}];
     // The circular opening keeps its transparent center large enough for the real character.
     motion($('ring'),{opacity:'1',transform:'none'},620,
@@ -88,6 +89,14 @@ function openMenu(data){
     $('ring').style.transformOrigin='50% 50%';
     revealRoot(!interrupted);
     if(data.initialGroup)showGroup(data.initialGroup);else $('groups').firstElementChild?.focus();
+    // A hidden host may still carry its previous GPU texture. Hold this opening
+    // at frame zero until the host acknowledges the newly composed document.
+    presentation=data.generation;
+    for(const r of running.values()){r.animation.pause();r.animation.currentTime=0;}
+    // Resolve frame-zero styles now. Browser rAF can be throttled while its
+    // native host is still transparent; the host supplies the paint boundary.
+    getComputedStyle($('ring')).opacity;
+    internal('presented',presentation);
 }
 function back(){
     if(!awake)return;
@@ -161,6 +170,7 @@ window.chrome.webview.addEventListener('message',async e=>{
     const data=e.data;
     if(data.type==='model'){render(data);await document.fonts.ready;internal('prepared');}
     if(data.type==='open')openMenu(data);
+    if(data.type==='reveal'&&awake&&data.generation===presentation){for(const r of running.values())r.animation.play();}
     if(data.type==='dismiss')closeMenu(data.generation);
     if(data.type==='sleep')sleep();
     if(data.type==='error'){$('error').textContent=data.message;$('error').hidden=false;}

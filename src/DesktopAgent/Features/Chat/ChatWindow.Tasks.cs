@@ -13,7 +13,7 @@ internal sealed partial class ChatWindow
 {
     private readonly LocalTaskService? taskTools;
     private LocalTaskDraft? localDraft;
-    private bool localTaskBusy;
+    private bool localTaskBusy => work.IsLocalAction;
     internal LocalTaskDraft? CurrentLocalDraft => localDraft;
 
     private UIElement BuildSavedTaskButton()
@@ -27,7 +27,7 @@ internal sealed partial class ChatWindow
 
     internal async Task ShowSavedTasksAsync()
     {
-        if (taskTools is null || extracting || aiPending || session is null || closed || CanForgetDrafts?.Invoke() == false) return;
+        if (taskTools is null || !CanStartWork) return;
         InvalidateCurrentDraft();
         await RunLocalActionAsync(async () =>
         {
@@ -146,8 +146,8 @@ internal sealed partial class ChatWindow
 
     private async Task RunLocalActionAsync(Func<Task> action, Panel? controls = null)
     {
-        if (extracting || closed || CanForgetDrafts?.Invoke() == false) return;
-        localTaskBusy = extracting = true; if (controls is not null) controls.IsEnabled = false; Update(false);
+        if (!CanStartWork) return;
+        using var operation = work.Begin(ChatWorkKind.LocalAction); if (controls is not null) controls.IsEnabled = false; Update(false);
         try { await action(); status.Text = "로컬 도구의 실제 결과를 확인했습니다."; }
         catch (Exception ex)
         {
@@ -157,7 +157,7 @@ internal sealed partial class ChatWindow
         finally
         {
             if (controls is not null && pendingActionPanels.Contains(controls)) controls.IsEnabled = true;
-            localTaskBusy = extracting = false; if (!closed) Update(false);
+            operation.Dispose(); if (!closed) Update(false);
         }
     }
 }

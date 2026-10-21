@@ -10,6 +10,8 @@ internal static class LocalProviderTests
 {
     public static async Task RunAsync()
     {
+        SharedBoundaryTests.Run();
+        await RangeQueryTests.RunAsync();
         string testDirectory = Path.Combine(
             Path.GetTempPath(),
             "DesktopAgent-LocalProviderTests",

@@ -14,6 +14,15 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (!TestCatalog.ValidArguments(args))
+        {
+            Console.Error.WriteLine("Unknown option or wrong argument count. Use --list. No tests were started.");
+            return 2;
+        }
+        if (args.Length == 1 && args[0] == "--list") { TestCatalog.List(); return 0; }
+        if (args.Length == 1 && args[0] == "--runner-only") return RunnerTests.RunAsync().GetAwaiter().GetResult();
+        if (args.Length == 1 && args[0] == "--shutdown-only") return ShutdownBoundaryTests.RunAsync().GetAwaiter().GetResult();
+        if (args.Length == 2 && args[0] == "--shutdown-probe") return ShutdownBoundaryTests.RunChild(args[1]);
         if(args.Length==2&&args[0]=="--t24-prepared-read")
         {try{SchedulePreparedResultTests.VerifyRestartAsync(args[1]).GetAwaiter().GetResult();return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
         if(args.Length==2&&args[0]=="--t25-read")
@@ -48,25 +57,19 @@ internal static class Program
             return RecordingTests.CrashWriter(args[1]);
         if (args.Length == 3 && args[0] == "--ai-crash")
             return AiServiceTests.CrashAfterReservation(args[1], args[2]);
-        if (args.Length == 1 && args[0] == "--ai-only")
+        if (args.Length == 1 && args[0] is "--ai-only" or "--storage-only")
         {
-            try { AiServiceTests.RunAsync().GetAwaiter().GetResult(); AiRelayTests.RunAsync().GetAwaiter().GetResult(); return 0; }
-            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
-        }
-        if (args.Length == 1 && args[0] == "--storage-only")
-        {
+            var suites = TestCatalog.Select(args);
+            var report = new TestRun(System.Linq.Enumerable.Select(suites, s => s.Id), Console.Out);
             try
             {
-                LocalProviderTests.RunAsync().GetAwaiter().GetResult();
+                foreach (var suite in suites)
+                    report.ExecuteAsync(suite.Id, () => suite.Run(null!)).GetAwaiter().GetResult();
                 return 0;
             }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine(ex);
-                return 1;
-            }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+            finally { report.Summary(); }
         }
-
         if (args.Length == 2 && args[0] is "--storage-seed" or "--storage-verify")
         {
             try
@@ -86,6 +89,51 @@ internal static class Program
             return StoragePersistenceTests.CrashWriter(args[1]);
         if (args.Length == 2 && args[0] == "--storage-refresh-check")
             return StorageRefreshTests.RestartCheck(args[1]);
+        var application = CreateApplication();
+        var context = new TestContext(application);
+        var selected = TestCatalog.Select(args);
+        var run = new TestRun(System.Linq.Enumerable.Append(System.Linq.Enumerable.Select(selected, s => s.Id), "application-return"), Console.Out);
+        int result = 1;
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            try
+            {
+                foreach (var suite in selected)
+                    await run.ExecuteAsync(suite.Id, () => suite.Run(context));
+                result = 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+            }
+            finally
+            {
+                if (!await application.ShutdownAsync(result)) result = 1;
+            }
+        };
+        timer.Start();
+        int appExit = application.Run();
+        if (appExit != 0) result = appExit;
+        try
+        {
+            run.ExecuteAsync("application-return", () =>
+            {
+                if (context.NoteShutdownCheck is not null)
+                    Check(context.NoteShutdownCheck(), "T30 app shutdown closes open session note");
+                Console.WriteLine("Application.Run returned; async resource cleanup requires --shutdown-only.");
+                return System.Threading.Tasks.Task.CompletedTask;
+            }).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex); result = 1; }
+        run.Summary();
+        return result;
+    }
+
+    internal static App CreateApplication()
+    {
         var isolatedDatabase = Path.Combine(Path.GetTempPath(), "DesktopAgent-Merge-Smoke-" + Guid.NewGuid(), "events.db");
         var application = new App(
             new DesktopAgent.Features.FileOrganization.StorageController(new DesktopAgent.Features.FileOrganization.StorageSession()),
@@ -103,201 +151,87 @@ internal static class Program
         application.WeatherKeyReader=()=>System.Threading.Tasks.Task.FromResult("");
         DesktopAgent.Appearance.AppTheme.MotionOverride = true;
         application.InitializeComponent();
-        int result = 1;
-        Func<bool>? noteShutdownCheck = null;
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        timer.Tick += async (_, _) =>
+        return application;
+    }
+
+    internal static async System.Threading.Tasks.Task RunNativeAsync(CharacterWindow window)
+    {
+        window.ReturnToPrimaryScreen();
+        window.UpdateLayout();
+        var handle = new WindowInteropHelper(window).Handle;
+        Check(handle != IntPtr.Zero && IsWindowVisible(handle), "native window visible");
+        long style = GetWindowLongPtr(handle, -20).ToInt64();
+        Check((style & 0x80000) != 0, "layered window");
+        Check((style & 0x08000000) != 0, "no-activate style");
+        Check((style & 0x80) != 0 && !window.ShowInTaskbar, "tool window; no taskbar entry");
+        Check((style & 0x20) == 0, "character input not globally disabled");
+        Check(GetForegroundWindow() != handle, "startup did not take foreground");
+        Check(Math.Abs(window.Width - 96) < 0.01 && Math.Abs(window.Height - 96) < 0.01,
+            "default size restored to 96 DIP");
+        Check(!window.IsPlaceholder, "bundled duck PNG loads as runtime sprite");
+        Check(window.InputHitTest(new Point(36, 30)) != null, "original-size character has input geometry");
+        // Transparent WPF backgrounds can participate in managed hit testing.
+        // Native layered-window pass-through instead depends on rendered alpha.
+        int size = (int)Math.Ceiling(window.Width);
+        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(window);
+        var characterPreview = Environment.GetEnvironmentVariable("DESKTOP_AGENT_CHARACTER_PREVIEW");
+        if (!string.IsNullOrEmpty(characterPreview))
         {
-            timer.Stop();
-            try
-            {
-                if (args.Length == 1 && args[0] == "--notifications-only")
-                {
-                    await T18NotificationTests.RunAsync((CharacterWindow)application.MainWindow); result = 0; return;
-                }
-                if (args.Length == 1 && args[0] == "--chat-tasks-only")
-                { await ChatTaskTests.RunAsync(); result = 0; return; }
-                if (args.Length == 1 && args[0] == "--chat-ai-only")
-                { await ChatAiTests.RunAsync(); result = 0; return; }
-                if (args.Length == 1 && args[0] == "--schedule-inputs-only")
-                { await ScheduleInputTests.RunAsync(); result = 0; return; }
-                if (args.Length == 1 && args[0] == "--translation-recovery-only")
-                { await TranslationRecoveryTests.RunAsync(); result = 0; return; }
-                if (args.Length == 1 && args[0] is "--schedule-prepared-only" or "--schedule-prepared-real")
-                { await SchedulePreparedResultTests.RunAsync(args[0] == "--schedule-prepared-real"); result = 0; return; }
-                if (args.Length == 1 && args[0] == "--appearance-only") { await AppearanceTests.RunAsync((CharacterWindow)application.MainWindow); result=0; return; }
-                if (args.Length == 1 && args[0] == "--appearance-extra") { await AppearanceTests.ExtraAsync((CharacterWindow)application.MainWindow); result=0; return; }
-                if (args.Length == 1 && args[0] == "--appearance-controls") { await AppearanceTests.ControlsAsync((CharacterWindow)application.MainWindow); result=0; return; }
-                if (args.Length == 1 && args[0] == "--glass-only")
-                {
-                    var pet = (CharacterWindow)application.MainWindow;
-                    await pet.AssetLoad;
-                    await GlassMenuTests.RunAsync(pet); result = 0; return;
-                }
-                if (args.Length == 1 && args[0] == "--warehouse-only")
-                {
-                    await StorageTests.RunAsync(); await StoragePersistenceTests.RunAsync();
-                    await StorageFeedbackTests.RunAsync(); await StorageRefreshTests.RunAsync();
-                    await StorageGlassTests.RunAsync(); result = 0; return;
-                }
-                if (args.Length == 1 && args[0] == "--warehouse-web-only")
-                {
-                    await StorageGlassTests.RunAsync(); result = 0; return;
-                }
-                if(args.Length==1&&args[0].StartsWith("--warehouse-after-theme")) {
-                    var before=new SettingsWindow((CharacterWindow)application.MainWindow,()=>{}) {PreserveSurface=args[0].EndsWith("-plain")};before.Show();await System.Threading.Tasks.Task.Delay(100);
-                    if(args[0].EndsWith("-live"))before.Hide();else before.Close();await System.Threading.Tasks.Task.Delay(100);
-                    await StorageGlassTests.RunAsync();result=0;return;
-                }
-                if (args.Length == 1 && args[0] == "--chat-only")
-                {
-                    await ChatTests.RunAsync(); await ScheduleAutomationTests.RunAsync(); result = 0; return;
-                }
-                if (args.Length == 1 && args[0] == "--recording-only")
-                {
-                    await RecordingTests.RunAsync(); result = 0; return;
-                }
-                if(args.Length==1&&args[0]=="--recording-ai-only")
-                {await RecordingProcessingTests.RunAsync();result=0;return;}
-                if (args.Length == 1 && args[0] == "--todo-only")
-                {
-                    await TodoStoreTests.RunAsync(); await OrganizerTests.RunAsync(); await TodoScheduleTests.RunAsync();
-                    noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck(); result = 0; return;
-                }
-                if (args.Length == 1 && args[0] == "--news-only") { await NewsTests.RunAsync(); result = 0; return; }
-                if(args.Length==1&&args[0]=="--weather-only"){await WeatherTests.RunAsync();result=0;return;}
-                await NewsTests.RunAsync();
-                await WeatherTests.RunAsync();
-                var window = (CharacterWindow)application.MainWindow;
-                await window.AssetLoad;
-                await LocalProviderTests.RunAsync();
-                await AiServiceTests.RunAsync();
-                await AiRelayTests.RunAsync();
-                await CharacterAssetTests.RunAsync();
-                BehaviorTests.Run();
-                await MotionTests.RunAsync();
-                window.ReturnToPrimaryScreen();
-                window.UpdateLayout();
-                var handle = new WindowInteropHelper(window).Handle;
-                Check(handle != IntPtr.Zero && IsWindowVisible(handle), "native window visible");
-                long style = GetWindowLongPtr(handle, -20).ToInt64();
-                Check((style & 0x80000) != 0, "layered window");
-                Check((style & 0x08000000) != 0, "no-activate style");
-                Check((style & 0x80) != 0 && !window.ShowInTaskbar, "tool window; no taskbar entry");
-                Check((style & 0x20) == 0, "character input not globally disabled");
-                Check(GetForegroundWindow() != handle, "startup did not take foreground");
-                Check(Math.Abs(window.Width - 96) < 0.01 && Math.Abs(window.Height - 96) < 0.01,
-                    "default size restored to 96 DIP");
-                Check(!window.IsPlaceholder, "bundled duck PNG loads as runtime sprite");
-                Check(window.InputHitTest(new Point(36, 30)) != null, "original-size character has input geometry");
-                // Transparent WPF backgrounds can participate in managed hit testing.
-                // Native layered-window pass-through instead depends on rendered alpha.
-                int size = (int)Math.Ceiling(window.Width);
-                var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(window);
-                var characterPreview = Environment.GetEnvironmentVariable("DESKTOP_AGENT_CHARACTER_PREVIEW");
-                if (!string.IsNullOrEmpty(characterPreview))
-                {
-                    var encoder = new PngBitmapEncoder();
-                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                    using var stream = File.Create(characterPreview);
-                    encoder.Save(stream);
-                }
-                var pixels = new byte[size * size * 4];
-                bitmap.CopyPixels(pixels, size * 4, 0);
-                Check(pixels[(4 * size + 4) * 4 + 3] == 0, "padding renders zero alpha");
-                Check(pixels[(30 * size + 36) * 4 + 3] == 255, "original-size character renders opaque");
-                uint dpi = GetDpiForWindow(handle);
-                Check(dpi > 0, "window DPI available");
-                Console.WriteLine($"DPI={dpi}; WPF scale={VisualTreeHelper.GetDpi(window).DpiScaleX}; monitors={Forms.Screen.AllScreens.Length}");
-                foreach (var screen in Forms.Screen.AllScreens)
-                    Console.WriteLine($"Screen primary={screen.Primary}; bounds={screen.Bounds}; work={screen.WorkingArea}");
-                window.Hide();
-                Check(!IsWindowVisible(handle), "hide keeps process alive");
-                Check(!window.IsBehaviorTimerRunning, "hidden window stops behavior timer");
-                window.Show();
-                window.ReturnToPrimaryScreen();
-                Check(IsWindowVisible(handle), "show restores native window");
-                Check(window.IsBehaviorTimerRunning, "show restarts behavior timer");
-                window.SetMenuOpen(true);
-                Check(!window.IsBehaviorTimerRunning && window.Behavior.Suspended, "menu pauses behavior timer");
-                window.SetMenuOpen(false);
-                Check(window.IsBehaviorTimerRunning && !window.Behavior.Suspended, "menu close resumes behavior");
-                window.Left = -5000;
-                window.Top = -5000;
-                await System.Threading.Tasks.Task.Delay(250);
-                Check(window.Left >= 0 && window.Top >= 0, "real window recovers from offscreen on this primary display");
-                // A second, deterministic window exercises the real dispatcher/native movement.
-                var moving = new CharacterWindow(() => 0.25);
-                moving.Show();
-                await moving.AssetLoad;
-                moving.ReturnToPrimaryScreen();
-                var initialLeft = moving.Left;
-                await System.Threading.Tasks.Task.Delay(2800);
-                Check(moving.Left < initialLeft, "dispatcher roaming moves native window");
-                Check(GetForegroundWindow() != new WindowInteropHelper(moving).Handle, "moving character does not take foreground");
-                moving.Close();
-                Check(GetForegroundWindow() != handle, "roaming and recovery do not take foreground");
-                // Regression: WPF must route messages through WinForms filters,
-                // which ContextMenuStrip uses to handle Esc and outside clicks.
-                var filter = new MenuMessageFilter();
-                Forms.Application.AddMessageFilter(filter);
-                try
-                {
-                    var message = new MSG { hwnd = handle, message = MenuMessageFilter.ProbeMessage };
-                    ComponentDispatcher.RaiseThreadMessage(ref message);
-                    Check(filter.Received, "WPF dispatcher forwards to WinForms menu filters");
-                }
-                finally
-                {
-                    Forms.Application.RemoveMessageFilter(filter);
-                }
-                await MenuTests.RunAsync(window);
-                await GlassMenuTests.RunAsync(window);
-                await ChatTests.RunAsync();
-                await ChatTaskTests.RunAsync();
-                await ChatAiTests.RunAsync();
-                await ScheduleInputTests.RunAsync();
-                await SchedulePreparedResultTests.RunAsync();
-                await ScheduleAutomationTests.RunAsync();
-                await TodoStoreTests.RunAsync();
-                await OrganizerTests.RunAsync();
-                await TodoScheduleTests.RunAsync();
-                await CalendarMergeTests.RunAsync(window);
-                await T18NotificationTests.RunAsync(window);
-                await StorageTests.RunAsync();
-                await StoragePersistenceTests.RunAsync();
-                await StorageFeedbackTests.RunAsync();
-                await StorageRefreshTests.RunAsync();
-                await StorageGlassTests.RunAsync();
-                await TimerUiTests.RunAsync();
-                await PomodoroTests.RunAsync();
-                await CountdownTests.RunAsync();
-                await TimerIntegrationTests.RunAsync(window);
-                await RecordingTests.RunAsync();
-                await RecordingProcessingTests.RunAsync();
-                await TranslationRecoveryTests.RunAsync();
-                noteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck();
-                result = 0;
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine(ex);
-            }
-            finally
-            {
-                application.Shutdown(result);
-            }
-        };
-        timer.Start();
-        application.Run();
-        if (result == 0 && noteShutdownCheck is not null)
-        {
-            if (noteShutdownCheck()) Console.WriteLine("PASS: T30 app shutdown closes open session note");
-            else { Console.Error.WriteLine("FAIL: T30 session note remained open after shutdown"); result = 1; }
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = File.Create(characterPreview);
+            encoder.Save(stream);
         }
-        Console.WriteLine(result == 0 ? "PASS: application shutdown returned (tray disposed)." : "FAIL");
-        return result;
+        var pixels = new byte[size * size * 4];
+        bitmap.CopyPixels(pixels, size * 4, 0);
+        Check(pixels[(4 * size + 4) * 4 + 3] == 0, "padding renders zero alpha");
+        Check(pixels[(30 * size + 36) * 4 + 3] == 255, "original-size character renders opaque");
+        uint dpi = GetDpiForWindow(handle);
+        Check(dpi > 0, "window DPI available");
+        Console.WriteLine($"DPI={dpi}; WPF scale={VisualTreeHelper.GetDpi(window).DpiScaleX}; monitors={Forms.Screen.AllScreens.Length}");
+        foreach (var screen in Forms.Screen.AllScreens)
+            Console.WriteLine($"Screen primary={screen.Primary}; bounds={screen.Bounds}; work={screen.WorkingArea}");
+        window.Hide();
+        Check(!IsWindowVisible(handle), "hide keeps process alive");
+        Check(!window.IsBehaviorTimerRunning, "hidden window stops behavior timer");
+        window.Show();
+        window.ReturnToPrimaryScreen();
+        Check(IsWindowVisible(handle), "show restores native window");
+        Check(window.IsBehaviorTimerRunning, "show restarts behavior timer");
+        window.SetMenuOpen(true);
+        Check(!window.IsBehaviorTimerRunning && window.Behavior.Suspended, "menu pauses behavior timer");
+        window.SetMenuOpen(false);
+        Check(window.IsBehaviorTimerRunning && !window.Behavior.Suspended, "menu close resumes behavior");
+        window.Left = -5000;
+        window.Top = -5000;
+        await System.Threading.Tasks.Task.Delay(250);
+        Check(window.Left >= 0 && window.Top >= 0, "real window recovers from offscreen on this primary display");
+        // A second, deterministic window exercises the real dispatcher/native movement.
+        var moving = new CharacterWindow(() => 0.25);
+        moving.Show();
+        await moving.AssetLoad;
+        moving.ReturnToPrimaryScreen();
+        var initialLeft = moving.Left;
+        await System.Threading.Tasks.Task.Delay(2800);
+        Check(moving.Left < initialLeft, "dispatcher roaming moves native window");
+        Check(GetForegroundWindow() != new WindowInteropHelper(moving).Handle, "moving character does not take foreground");
+        moving.Close();
+        Check(GetForegroundWindow() != handle, "roaming and recovery do not take foreground");
+        // Regression: WPF must route messages through WinForms filters,
+        // which ContextMenuStrip uses to handle Esc and outside clicks.
+        var filter = new MenuMessageFilter();
+        Forms.Application.AddMessageFilter(filter);
+        try
+        {
+            var message = new MSG { hwnd = handle, message = MenuMessageFilter.ProbeMessage };
+            ComponentDispatcher.RaiseThreadMessage(ref message);
+            Check(filter.Received, "WPF dispatcher forwards to WinForms menu filters");
+        }
+        finally
+        {
+            Forms.Application.RemoveMessageFilter(filter);
+        }
     }
 
     private static void Check(bool condition, string name)

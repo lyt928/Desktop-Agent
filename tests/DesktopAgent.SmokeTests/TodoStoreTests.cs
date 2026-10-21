@@ -38,6 +38,7 @@ internal static class TodoStoreTests
     }
     public static async Task RunAsync()
     {
+        await TodoEditorTests.RunAsync();
         var root=Path.Combine(Path.GetTempPath(),"DesktopAgent-T17-Store-"+Guid.NewGuid()); Directory.CreateDirectory(root);
         var legacy=Path.Combine(root,"todos.json");
         var first=new TodoItem { Title="재시작 유지", DueDate=new DateTime(2026,10,12), Completed=true };

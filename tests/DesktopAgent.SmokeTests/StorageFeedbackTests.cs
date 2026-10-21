@@ -18,6 +18,7 @@ internal static class StorageFeedbackTests
 {
     public static async Task RunAsync()
     {
+        await CheckOperationLifetimeAsync();
         string root = Path.Combine(Path.GetTempPath(), "DesktopAgent-T08-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
@@ -190,6 +191,41 @@ internal static class StorageFeedbackTests
     {
         public FileAttributes Attributes(string path) => path.EndsWith(".pdf") ? FileAttributes.Normal : FileAttributes.Directory;
         public IEnumerable<string> Children(string path) => Enumerable.Range(0, 10020).Select(i => Path.Combine(root, i + ".pdf"));
+    }
+    private static async Task CheckOperationLifetimeAsync()
+    {
+        var state = new StorageOperationState();
+        var scan = state.Begin(cancellable: true);
+        var completed = state.Completion;
+        bool rejected = false;
+        try { state.Begin(); } catch (InvalidOperationException) { rejected = true; }
+        Check(rejected, "RF03 overlapping storage operation is rejected");
+        state.Cancel();
+        Check(scan.Token.IsCancellationRequested && state.IsBusy && !completed.IsCompleted,
+            "RF03 cancellation does not signal completion before work releases ownership");
+        scan.Dispose();
+        await completed;
+        Check(!state.IsBusy && !state.CanCancel, "RF03 completed scan releases busy and cancellation state");
+        state.IsSuspended = true;
+        rejected = false;
+        try { state.Begin(); } catch (InvalidOperationException) { rejected = true; }
+        Check(rejected, "RF03 suspended storage rejects queued work");
+        state.IsSuspended = false;
+        using (var save = state.Begin())
+        {
+            state.Cancel();
+            Check(!save.Token.IsCancellationRequested && !state.CanCancel && state.IsBusy,
+                "RF03 resumed durable save retains non-cancellable policy");
+            scan.Dispose();
+            Check(state.IsBusy, "RF03 repeated old disposal cannot complete a newer operation");
+        }
+        try
+        {
+            using var initialization = state.Begin(initialization: true);
+            throw new IOException("synthetic initialization failure");
+        }
+        catch (IOException) { }
+        Check(!state.IsBusy && state.Completion.IsCompleted, "RF03 exceptional operation releases shutdown wait");
     }
     private static async Task Pump() => await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
     private static async Task Until(Func<bool> condition) { for (int i = 0; i < 500 && !condition(); i++) await Task.Delay(10); Check(condition(), "controlled IO boundary reached"); }

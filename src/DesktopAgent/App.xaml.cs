@@ -60,7 +60,16 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        try { await InitializeAsync(e); }
+        catch (Exception) { startupFailed = true; System.Diagnostics.Trace.TraceError("App initialization failed."); }
+        finally { startupFinished.TrySetResult(); }
+        if (startupFailed) await ShutdownAsync(1);
+    }
+
+    private async System.Threading.Tasks.Task InitializeAsync(StartupEventArgs e)
+    {
         await Appearance.AppTheme.LoadAsync(ThemeSettingsPath ?? Appearance.AppTheme.DefaultPath);
+        if (IsStopping || Dispatcher.HasShutdownStarted) return;
         // ContextMenuStrip relies on WinForms message filters for Esc and dismissal.
         // WPF owns the dispatcher, so explicitly bridge it before creating the tray.
         WindowsFormsHost.EnableWindowsFormsInterop();
@@ -72,10 +81,11 @@ public partial class App : Application
         workItems = localWorkItems;
         FeatureCatalog.ConfigureCalendar(() => OpenCalendar(mainCharacter));
         FeatureCatalog.ConfigureChat(OpenChat);
-        chatCleanup.Tick += async (_,_)=>await MaintainChatAsync();
+        chatCleanup.Tick += async (_,_)=>await StartMaintenanceAsync();
         chatCleanup.Start();
-        _ = MaintainChatAsync();
+        _ = StartMaintenanceAsync();
         FeatureCatalog.ConfigureRecording(async () => {
+            if (IsStopping) return;
             if (recording == null) {
                 var recordingStore = new Features.Recording.RecordingStore(RecordingRoot ?? Features.Recording.RecordingStore.DefaultRoot);
                 recording = new Features.Recording.RecordingWindow(recordingStore,processor:new Features.Recording.RecordingProcessor(recordingStore,
@@ -87,6 +97,7 @@ public partial class App : Application
         news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
             notify: text => mainCharacter.ShowNotification(text));
         Common.Navigation.FeatureCatalog.ConfigureNews(() => {
+            if (IsStopping) return;
             if (newsWindow is null) {
                 newsWindow = new Features.News.NewsWindow(news);
                 newsWindow.Closed += (_, _) => newsWindow = null;
@@ -98,6 +109,7 @@ public partial class App : Application
             notify:text=>mainCharacter.ShowNotification(text),suppressed:()=>mainCharacter.IsNotificationSuppressed||!mainCharacter.IsVisible);
         FeatureCatalog.ConfigureWeather(()=>
         {
+            if (IsStopping) return;
             if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherForecastWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
             weatherWindow.Show();weatherWindow.Activate();_=weather.RefreshAsync();
         });
@@ -131,7 +143,7 @@ public partial class App : Application
 
         var store = new Features.Timer.TimerSettingsStore(TimerSettingsPath ?? Features.Timer.TimerSettingsStore.DefaultPath);
         var preferences = await store.LoadAsync();
-        if (Dispatcher.HasShutdownStarted) return;
+        if (IsStopping || Dispatcher.HasShutdownStarted) return;
         timerSession = new Features.Timer.PomodoroSession(store: store, preferences: preferences,
             notify: text => mainCharacter.ShowNotification(text));
         updateTimerBadge = () => {
@@ -154,65 +166,9 @@ public partial class App : Application
         }
     }
 
-    private bool exitRequested;
-    private async void RequestShutdown()
-    {
-        if (exitRequested) return;
-        exitRequested = true;
-        var enabledWindows = Windows.Cast<Window>().Where(w => w.IsEnabled).ToArray();
-        foreach (var window in enabledWindows) window.IsEnabled = false;
-        try {
-            await FeatureCatalog.StopTranslationAsync();
-            while(scheduleRegistration?.Busy==true) await System.Threading.Tasks.Task.Delay(50);
-            if (await Features.PersonalOrganizerWindow.FlushForShutdownAsync()) Shutdown();
-        }
-        finally {
-            foreach (var window in enabledWindows) if (window.IsVisible) window.IsEnabled = true;
-            exitRequested = false;
-        }
-    }
-
-    protected override async void OnExit(ExitEventArgs e)
-    {
-        Appearance.GenieMotion.StopAll();
-        chatCleanup.Stop(); chat?.Close(); FeatureCatalog.ConfigureChat(null);
-        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
-        SystemEvents.TimeChanged -= OnNotificationTimeChanged;
-        SystemEvents.PowerModeChanged -= OnNewsPowerModeChanged;
-        if (character is not null)
-        {
-            character.NotificationSuppressionChanged -= OnNotificationSuppressionChanged;
-            character.IsVisibleChanged -= OnCharacterVisibilityChanged;
-        }
-        recording?.Shutdown();
-        FeatureCatalog.ConfigureRecording(null);
-        calendar?.Close();
-        newsTimer.Stop(); newsWindow?.Close(); FeatureCatalog.ConfigureNews(null);
-        weatherTimer.Stop();weatherWindow?.Close();FeatureCatalog.ConfigureWeather(null);
-        if(weather is not null)await weather.DisposeAsync();
-        if (news is not null) await news.DisposeAsync();
-        if (timerSession != null && updateTimerBadge != null) {
-            timerSession.Engine.Updated -= updateTimerBadge;
-            timerSession.Countdown.Updated -= updateTimerBadge;
-        }
-        timerSession?.Dispose();
-        chatAi?.Dispose();
-        Common.Navigation.FeatureCatalog.OpenTimer = null;
-        tray?.Dispose();
-        try
-        {
-            if (notifications is not null)
-                await notifications.DisposeAsync();
-        }
-        finally
-        {
-            Storage.Shutdown();
-            base.OnExit(e);
-        }
-    }
-
     private void OnNotificationSuppressionChanged(object? sender, EventArgs e)
     {
+        if (IsStopping) return;
         if (character is { IsNotificationSuppressed: false })
             notifications?.RequestImmediateCheck();
         if(weather is not null)_=weather.TickAsync();
@@ -220,6 +176,7 @@ public partial class App : Application
 
     private void OpenChat()
     {
+        if (IsStopping) return;
         if(chat is null) {
             chatTools ??= new Features.Chat.LocalTaskService(WorkItems,
                 new Features.Chat.LocalTaskStore(System.IO.Path.Combine(ChatRoot,"confirmed-tasks.db")), Storage.Session)
@@ -265,6 +222,11 @@ public partial class App : Application
         }
         chat.Show(); chat.Activate();
     }
+    private System.Threading.Tasks.Task StartMaintenanceAsync()
+    {
+        if (!IsStopping && maintenanceTask.IsCompleted) maintenanceTask = MaintainChatAsync();
+        return maintenanceTask;
+    }
     private async System.Threading.Tasks.Task MaintainChatAsync()
     {
         try { await System.Threading.Tasks.Task.Run(()=>new Features.Recording.RecordingStore(RecordingRoot??Features.Recording.RecordingStore.DefaultRoot).PruneProcessing(DateTimeOffset.UtcNow)); }
@@ -276,6 +238,7 @@ public partial class App : Application
 
     private void OnCharacterVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        if (IsStopping) return;
         bool hidden = !(bool)e.NewValue;
         Volatile.Write(ref characterHidden, hidden);
         if (!hidden) notifications?.RequestImmediateCheck();
@@ -284,6 +247,7 @@ public partial class App : Application
 
     private void OnNotificationTimeChanged(object? sender, EventArgs e)
     {
+        if (IsStopping) return;
         TimeZoneInfo.ClearCachedData();
         notifications?.RequestImmediateCheck();
         if(weather is not null)Dispatcher.BeginInvoke(new Action(async()=>await weather.TickAsync()));
@@ -291,12 +255,14 @@ public partial class App : Application
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
+        if (IsStopping) return;
         if (e.Mode == PowerModes.Resume)
             notifications?.RequestImmediateCheck();
     }
 
     private void OpenCalendar(CharacterWindow character)
     {
+        if (IsStopping) return;
         if (calendar?.IsVisible == true)
         {
             calendar.Activate();
@@ -310,6 +276,7 @@ public partial class App : Application
 
     private void OnNewsPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
+        if (IsStopping) return;
         if (e.Mode == Microsoft.Win32.PowerModes.Resume)
             Dispatcher.BeginInvoke(new System.Action(async () => { if (news is not null) await news.TickAsync(); if(weather is not null)await weather.TickAsync(); }));
     }

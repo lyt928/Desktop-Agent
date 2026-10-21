@@ -163,6 +163,7 @@ internal static class NewsTests
             await window.Ready.WaitAsync(TimeSpan.FromSeconds(35));
             await Until(async () => await window.EvaluateScriptAsync("document.body.dataset.ready") == "\"true\"");
             Check(await window.EvaluateScriptAsync("document.querySelectorAll('.article').length") == "6", "actual WebView initial six cards");
+            await UiHardeningTests.NewsAsync(window);
             Check(await window.EvaluateScriptAsync("document.querySelectorAll('.thumbnail').length") == "0", "thumbnails off creates no image requests");
             await window.EvaluateScriptAsync("document.getElementById('more').click()");
             Check(await window.EvaluateScriptAsync("document.querySelectorAll('.article').length") == "10", "actual more shows ten cards");
