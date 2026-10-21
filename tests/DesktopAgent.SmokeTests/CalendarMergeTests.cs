@@ -43,6 +43,11 @@ internal static class CalendarMergeTests
             await WaitAsync(() => !Busy(calendar));
             Check(Text(calendar).Contains(item.Title), "calendar view loads event: " + mode);
             Check(Text(calendar).Contains(todo.Title), "calendar view loads Todo: " + mode);
+            if (mode is "weekButton" or "monthButton")
+            {
+                var first = (DateOnly)typeof(CalendarWindow).GetMethod("GetRangeStart", flags)!.Invoke(calendar, null)!;
+                Check(first.DayOfWeek == DayOfWeek.Sunday, "calendar week begins on Sunday: " + mode);
+            }
         }
         SavePreview(calendar, "jiheon-calendar.png");
         calendar.Close();

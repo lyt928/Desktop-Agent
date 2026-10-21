@@ -14,7 +14,6 @@ namespace DesktopAgent.Features.Calendar;
 public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
 {
     private readonly IWorkItemProvider provider;
-    private readonly CharacterWindow character;
     private readonly DateOnly today = DateOnly.FromDateTime(DateTime.Today);
     private readonly StackPanel eventsPanel = new();
     private readonly TextBlock periodLabel = new() { FontSize = 16, FontWeight = FontWeights.Bold };
@@ -27,19 +26,24 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private readonly Button todayButton;
     private readonly Button addButton;
     private readonly Button retryButton;
+    private readonly CheckBox holidayToggle = new() { Content = "한국 공휴일", IsChecked = true,
+        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 5) };
+    private readonly CalendarSettingsStore settings = new();
     private DateOnly visibleDate;
     private bool weekMode;
     private bool monthMode;
     private bool busy;
+    private bool editingDialog;
+    private DateOnly? pendingNavigation;
     private IReadOnlyList<WorkItem> visibleItems = Array.Empty<WorkItem>();
 
     public CalendarWindow(IWorkItemProvider provider, CharacterWindow character)
     {
         this.provider = provider ?? throw new ArgumentNullException(nameof(provider));
-        this.character = character ?? throw new ArgumentNullException(nameof(character));
+        ArgumentNullException.ThrowIfNull(character);
         visibleDate = today;
         NameScope.SetNameScope(this, new NameScope());
-        Title = "Desktop Agent · 캘린더";
+        Title = "캘린더";
         Width = 820;
         Height = 660;
         MinWidth = 620;
@@ -98,6 +102,22 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         controls.Children.Add(periodLabel);
         controls.Children.Add(nextButton);
         controls.Children.Add(todayButton);
+        controls.Children.Add(holidayToggle);
+        holidayToggle.Click += async (_, _) =>
+        {
+            bool enabled = holidayToggle.IsChecked == true;
+            try
+            {
+                await settings.SaveAsync(new CalendarPreferences(enabled));
+                RenderItems(GetRangeStart());
+                statusLabel.Text = enabled ? "한국 공휴일을 표시합니다." : "한국 공휴일을 숨깁니다.";
+            }
+            catch
+            {
+                holidayToggle.IsChecked = !enabled;
+                statusLabel.Text = "공휴일 설정을 저장하지 못했어요. 이전 설정을 유지합니다.";
+            }
+        };
 
         var footer = new DockPanel { Margin = new Thickness(14, 8, 14, 12) };
         DockPanel.SetDock(footer, Dock.Bottom);
@@ -118,7 +138,7 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         root.Children.Add(scroll);
 
         PersonalOrganizerWindow.Saved += OnTodoSaved;
-        Closed += (_, _) => { PersonalOrganizerWindow.Saved -= OnTodoSaved; character.SetMenuOpen(false); };
+        Closed += (_, _) => PersonalOrganizerWindow.Saved -= OnTodoSaved;
         PreviewKeyDown += (_, args) =>
         {
             if (args.Key == System.Windows.Input.Key.Escape)
@@ -127,16 +147,37 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
                 Close();
             }
         };
-        Loaded += async (_, _) => await RefreshAsync();
-        Activated += async (_, _) => { if (IsLoaded && !busy) await RefreshAsync(); };
+        Loaded += async (_, _) =>
+        {
+            try { holidayToggle.IsChecked = (await settings.LoadAsync()).ShowKoreanHolidays; }
+            catch { statusLabel.Text = "공휴일 설정을 읽지 못해 기본값을 사용합니다."; }
+            await RefreshAsync();
+        };
+        Activated += async (_, _) => { if (IsLoaded && !busy && !editingDialog) await RefreshAsync(); };
         UpdatePeriodLabel();
         UpdateModeButtons();
     }
 
     public void Open()
     {
-        character.SetMenuOpen(true);
         Show();
+        Activate();
+    }
+
+    internal async Task NavigateToAsync(DateOnly date)
+    {
+        if (busy)
+        {
+            pendingNavigation = date;
+            Activate();
+            return;
+        }
+        visibleDate = date;
+        weekMode = false;
+        monthMode = false;
+        UpdatePeriodLabel();
+        UpdateModeButtons();
+        await RefreshAsync();
         Activate();
     }
 
@@ -206,6 +247,11 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         {
             busy = false;
             SetBusyState();
+            if (pendingNavigation is DateOnly target)
+            {
+                pendingNavigation = null;
+                await NavigateToAsync(target);
+            }
         }
     }
 
@@ -222,7 +268,11 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
             TimeZoneId = TimeZoneInfo.Local.Id
         };
         IReadOnlyList<WorkItem> items = await provider.ListAsync(query);
-        visibleItems = items
+        // A deadline can be in a later month while its start is visible now.
+        IReadOnlyList<WorkItem> allTodos = await provider.ListAsync(new WorkItemQuery { Type = WorkItemType.Todo });
+        var spanning = allTodos.Where(item => CalendarTodoBridge.StartDate(item) is DateOnly start &&
+            start < rangeEndExclusive && GetTodoDueDate(item) is DateOnly end && end >= rangeStart);
+        visibleItems = items.Concat(spanning).DistinctBy(item => item.Id)
             .Where(item => item.Type is WorkItemType.Event or WorkItemType.Todo && item.Status != WorkItemStatus.Cancelled)
             .OrderBy(item => item.AllDay ? 0 : 1)
             .ThenBy(GetLocalSortValue)
@@ -231,6 +281,8 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         retryButton.Visibility = Visibility.Collapsed;
         int count = visibleItems.Count;
         statusLabel.Text = count == 0 ? "이 기간에 일정과 할 일이 없습니다." : $"일정 {visibleItems.Count(x => x.Type == WorkItemType.Event)}개 · 할 일 {visibleItems.Count(x => x.Type == WorkItemType.Todo)}개";
+        if (holidayToggle.IsChecked == true && !KoreanHolidayCalendar.HasYear(visibleDate.Year))
+            statusLabel.Text += " · 이 연도의 공휴일 자료는 아직 없습니다.";
     }
 
     private void RenderItems(DateOnly rangeStart)
@@ -257,7 +309,7 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
 
     private void RenderMonthGrid(DateOnly rangeStart)
     {
-        string[] weekdays = ["월", "화", "수", "목", "금", "토", "일"];
+        string[] weekdays = ["일", "월", "화", "수", "목", "금", "토"];
         var heading = new UniformGrid { Columns = 7, Margin = new Thickness(0, 6, 0, 2) };
         foreach (string weekday in weekdays)
         {
@@ -271,48 +323,104 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         }
         eventsPanel.Children.Add(heading);
 
-        var days = new UniformGrid { Columns = 7, Margin = new Thickness(0, 0, 0, 12) };
+        var rangeItems = visibleItems.Where(HasTodoSpan).ToDictionary(item => item.Id);
+        CampusRange[] ranges = rangeItems.Values.Select(item => new CampusRange(item.Id,
+            CalendarTodoBridge.StartDate(item)!.Value, GetTodoDueDate(item)!.Value)).ToArray();
+        var colors = CampusRangeLayout.AssignColors(ranges);
         int dayCount = GetMonthGridDayCount();
-        for (int offset = 0; offset < dayCount; offset++)
+        for (int week = 0; week < dayCount / 7; week++)
         {
-            DateOnly date = rangeStart.AddDays(offset);
-            WorkItem[] dayItems = visibleItems.Where(item => OccursOnDate(item, date)).ToArray();
-            var button = DesktopAgent.Appearance.ThemeControls.Button(string.Empty, 80, 66, date == visibleDate);
-            button.FontFamily = FontFamily;
-            button.Width = double.NaN;
-            button.Height = 66;
-            button.Margin = new Thickness(2);
-            button.Padding = new Thickness(2);
-            button.ToolTip = dayItems.Length == 0
-                ? date.ToDateTime(TimeOnly.MinValue).ToString("yyyy년 M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"))
-                : $"{date:yyyy년 M월 d일} · 일정/할 일 {dayItems.Length}개";
-            if (date.Year != visibleDate.Year || date.Month != visibleDate.Month)
-                button.Opacity = 0.48;
-
-            var cell = new StackPanel
+            DateOnly weekStart = rangeStart.AddDays(week * 7);
+            var bars = CampusRangeLayout.PlaceWeek(weekStart, ranges, colors);
+            int laneCount = bars.Count == 0 ? 0 : bars.Max(bar => bar.Lane) + 1;
+            int rowHeight = Math.Max(90, 64 + laneCount * 18);
+            var row = new Grid { Height = rowHeight, Margin = new Thickness(0, 0, 0, 3) };
+            for (int column = 0; column < 7; column++) row.ColumnDefinitions.Add(new ColumnDefinition());
+            for (int column = 0; column < 7; column++)
             {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            cell.Children.Add(new TextBlock
+                DateOnly date = weekStart.AddDays(column);
+                WorkItem[] dayItems = visibleItems.Where(item => OccursOnDate(item, date)).ToArray();
+                var button = DesktopAgent.Appearance.ThemeControls.Button(string.Empty, 80, rowHeight - 4, date == visibleDate);
+                button.FontFamily = FontFamily;
+                button.Width = double.NaN;
+                button.Height = rowHeight - 4;
+                button.Margin = new Thickness(2);
+                button.Padding = new Thickness(2, 6, 2, 2);
+                button.VerticalContentAlignment = VerticalAlignment.Top;
+                string? holiday = holidayToggle.IsChecked == true ? KoreanHolidayCalendar.GetName(date) : null;
+                string tooltip = dayItems.Length == 0
+                    ? date.ToDateTime(TimeOnly.MinValue).ToString("yyyy년 M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"))
+                    : $"{date:yyyy년 M월 d일} · 일정/할 일 {dayItems.Length}개";
+                button.ToolTip = holiday is null ? tooltip : tooltip + " · " + holiday;
+                if (date.Year != visibleDate.Year || date.Month != visibleDate.Month) button.Opacity = 0.48;
+                var cell = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
+                cell.Children.Add(new TextBlock
+                {
+                    Text = date.Day.ToString(CultureInfo.InvariantCulture),
+                    FontSize = 14, TextAlignment = TextAlignment.Center,
+                    Foreground = holiday is not null || date.DayOfWeek == DayOfWeek.Sunday ? Brushes.IndianRed : Foreground
+                });
+                if (holiday is not null) cell.Children.Add(new TextBlock
+                {
+                    Text = holiday, FontSize = 9, Foreground = Brushes.IndianRed,
+                    TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxWidth = 87
+                });
+                int points = dayItems.Count(item => !HasTodoSpan(item));
+                cell.Children.Add(new TextBlock
+                {
+                    Text = points == 0 ? " " : $"● {points}", FontSize = 10,
+                    FontWeight = FontWeights.Bold, Foreground = DesktopAgent.Appearance.ThemeControls.Accent,
+                    TextAlignment = TextAlignment.Center
+                });
+                button.Content = cell;
+                button.Click += async (_, _) => await SelectMonthDateAsync(date);
+                Grid.SetColumn(button, column);
+                row.Children.Add(button);
+            }
+            foreach (var placement in bars)
             {
-                Text = date.Day.ToString(CultureInfo.InvariantCulture),
-                FontSize = 14,
-                TextAlignment = TextAlignment.Center
-            });
-            cell.Children.Add(new TextBlock
-            {
-                Text = dayItems.Length == 0 ? " " : $"● {dayItems.Length}",
-                FontSize = 10,
-                FontWeight = FontWeights.Bold,
-                Foreground = DesktopAgent.Appearance.ThemeControls.Accent,
-                TextAlignment = TextAlignment.Center
-            });
-            button.Content = cell;
-            button.Click += async (_, _) => await SelectMonthDateAsync(date);
-            days.Children.Add(button);
+                WorkItem item = rangeItems[placement.Id];
+                var bar = new Border { Background = CampusBarColor(placement.ColorIndex), CornerRadius = new CornerRadius(5),
+                    Height = 15, VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(3, rowHeight - 22 - placement.Lane * 18, 3, 0),
+                    IsHitTestVisible = false, ToolTip = item.Title };
+                bar.Child = new TextBlock { Text = item.Title, Foreground = Brushes.White, FontSize = 10,
+                    FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(4, 0, 4, 0) };
+                Grid.SetColumn(bar, placement.FirstColumn);
+                Grid.SetColumnSpan(bar, placement.LastColumn - placement.FirstColumn + 1);
+                row.Children.Add(bar);
+            }
+            eventsPanel.Children.Add(row);
         }
-        eventsPanel.Children.Add(days);
+    }
+
+    private static DateOnly? GetTodoDueDate(WorkItem item) => item.DueDate ??
+        (item.DueAt is DateTimeOffset due ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.Local).DateTime) : null);
+
+    private static bool HasTodoSpan(WorkItem item) => item.Type == WorkItemType.Todo &&
+        CalendarTodoBridge.StartDate(item) is DateOnly start && GetTodoDueDate(item) is DateOnly end && start < end;
+
+    private static Brush CampusBarColor(int index)
+    {
+        Color[] palette = [Color.FromRgb(45, 139, 166), Color.FromRgb(179, 89, 139),
+            Color.FromRgb(118, 92, 186), Color.FromRgb(58, 148, 103),
+            Color.FromRgb(196, 103, 76), Color.FromRgb(78, 113, 190),
+            Color.FromRgb(160, 122, 51), Color.FromRgb(74, 146, 137)];
+        if (index < palette.Length) return new SolidColorBrush(palette[index]);
+        double hue = (index * 137.508) % 360 / 60;
+        double chroma = 0.52;
+        double secondary = chroma * (1 - Math.Abs(hue % 2 - 1));
+        double baseValue = 0.20;
+        (double red, double green, double blue) = (int)hue switch
+        {
+            0 => (chroma, secondary, 0d), 1 => (secondary, chroma, 0d),
+            2 => (0d, chroma, secondary), 3 => (0d, secondary, chroma),
+            4 => (secondary, 0d, chroma), _ => (chroma, 0d, secondary)
+        };
+        return new SolidColorBrush(Color.FromRgb((byte)((red + baseValue) * 255),
+            (byte)((green + baseValue) * 255), (byte)((blue + baseValue) * 255)));
     }
 
     private async Task SelectMonthDateAsync(DateOnly date)
@@ -328,7 +436,8 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         var section = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         section.Children.Add(new TextBlock
         {
-            Text = date.ToDateTime(TimeOnly.MinValue).ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR")),
+            Text = date.ToDateTime(TimeOnly.MinValue).ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR")) +
+                (holidayToggle.IsChecked == true && KoreanHolidayCalendar.GetName(date) is string holiday ? " · " + holiday : ""),
             FontSize = 17,
             FontWeight = FontWeights.Bold,
             Margin = new Thickness(2, 4, 2, 6)
@@ -367,13 +476,11 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(actions, Dock.Right);
         row.Children.Add(actions);
-        if (item.Type == WorkItemType.Todo)
-            actions.Children.Add(MakeButton("할 일 열기", 100, 34, () => { PersonalOrganizerWindow.OpenTodos(); return Task.CompletedTask; }));
-        else
-        {
-            actions.Children.Add(MakeButton("편집", 72, 34, () => EditEventAsync(item)));
-            actions.Children.Add(MakeButton("삭제", 72, 34, () => DeleteEventAsync(item)));
-        }
+        actions.Children.Add(MakeButton("편집", 72, 34, () => EditEventAsync(item)));
+        actions.Children.Add(MakeButton("삭제", 72, 34, () => DeleteEventAsync(item)));
+        actions.Children.Add(item.Type == WorkItemType.Todo
+            ? MakeButton("할 일 보기", 100, 34, () => { PersonalOrganizerWindow.OpenTodos(); return Task.CompletedTask; })
+            : MakeButton("할 일로 옮기기", 130, 34, () => MoveEventToTodoAsync(item)));
 
         var details = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
         row.Children.Add(details);
@@ -407,9 +514,13 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private string GetTimeLabel(WorkItem item)
     {
         if (item.Type == WorkItemType.Todo)
+        {
+            if (CalendarTodoBridge.StartTime(item) is string startTime && item.DueAt is DateTimeOffset dueAt)
+                return $"{startTime}–{TimeZoneInfo.ConvertTime(dueAt, TimeZoneInfo.Local):HH:mm}";
             return item.DueAt is DateTimeOffset due
                 ? TimeZoneInfo.ConvertTime(due, TimeZoneInfo.Local).ToString("HH:mm", CultureInfo.InvariantCulture)
                 : "시간 미정";
+        }
         if (item.AllDay && item.StartDate is not null && item.EndDateExclusive is not null)
         {
             DateOnly finalDate = item.EndDateExclusive.Value.AddDays(-1);
@@ -430,9 +541,11 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private static bool OccursOnDate(WorkItem item, DateOnly date)
     {
         if (item.Type == WorkItemType.Todo)
-            return item.DueAt is DateTimeOffset due
-                ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.Local).DateTime) == date
-                : item.DueDate == date;
+        {
+            DateOnly? end = GetTodoDueDate(item);
+            DateOnly? start = CalendarTodoBridge.StartDate(item);
+            return end is not null && date <= end && date >= (start is not null && start < end ? start : end);
+        }
         if (item.AllDay && item.StartDate is not null)
             return date >= item.StartDate.Value && item.EndDateExclusive is not null && date < item.EndDateExclusive.Value;
         if (item.StartAt is null) return false;
@@ -469,14 +582,76 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
 
     private async Task EditEventAsync(WorkItem item)
     {
+        if (item.Type == WorkItemType.Todo)
+        {
+            await EditTodoAsync(item);
+            return;
+        }
         await SaveEventAsync(item);
+    }
+
+    private async Task EditTodoAsync(WorkItem item)
+    {
+        if (busy) return;
+        var editor = new CalendarTodoEditorWindow(item) { Owner = this };
+        bool accepted;
+        editingDialog = true;
+        try { accepted = editor.ShowDialog() == true; }
+        finally { editingDialog = false; }
+        if (!accepted || editor.Result is null) return;
+        await ApplyTodoChangeAsync(item, _ => provider.UpdateAsync(editor.Result), "할 일을 수정했습니다.");
+    }
+
+    private async Task ApplyTodoChangeAsync(WorkItem original, Func<WorkItem, Task<bool>> change, string success)
+    {
+        busy = true;
+        SetBusyState();
+        bool persisted = false;
+        try
+        {
+            bool stale = false;
+            persisted = await PersonalOrganizerWindow.ApplyCalendarChangeAsync(async () =>
+            {
+                var current = await provider.GetAsync(original.Id);
+                if (current is null || current.Type != original.Type || current.UpdatedAt != original.UpdatedAt)
+                { stale = true; return false; }
+                return await change(current);
+            });
+            await LoadItemsAsync();
+            statusLabel.Text = persisted ? success : stale
+                ? "다른 창에서 항목이 바뀌었어요. 새 목록을 확인한 뒤 다시 시도해 주세요."
+                : "항목을 저장하지 못했어요. 목록을 새로 불러왔습니다.";
+        }
+        catch
+        {
+            statusLabel.Text = persisted
+                ? "변경은 완료됐지만 목록을 새로 불러오지 못했어요. 다시 불러와 주세요."
+                : "변경하지 못했어요. 할 일 창의 저장 상태와 저장소를 확인해 주세요.";
+            retryButton.Visibility = Visibility.Visible;
+        }
+        finally { busy = false; SetBusyState(); }
+    }
+
+    private async Task MoveEventToTodoAsync(WorkItem item)
+    {
+        if (busy || item.Type != WorkItemType.Event) return;
+        var answer = DesktopAgent.Appearance.ProductDialog.Show(this,
+            $"‘{item.Title}’ 일정을 할 일로 옮길까요?\n같은 항목이 캘린더에도 계속 표시됩니다.",
+            "할 일로 옮기기", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+        await ApplyTodoChangeAsync(item, current => provider.UpdateAsync(CalendarTodoBridge.ConvertEvent(current)),
+            "할 일로 옮겼습니다. 캘린더에도 계속 표시됩니다.");
     }
 
     private async Task SaveEventAsync(WorkItem? existing)
     {
         if (busy) return;
         var editor = new CalendarEventEditorWindow(existing, visibleDate) { Owner = this };
-        if (editor.ShowDialog() != true || editor.Result is null) return;
+        bool accepted;
+        editingDialog = true;
+        try { accepted = editor.ShowDialog() == true; }
+        finally { editingDialog = false; }
+        if (!accepted || editor.Result is null) return;
 
         busy = true;
         SetBusyState();
@@ -513,10 +688,19 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private async Task DeleteEventAsync(WorkItem item)
     {
         if (busy) return;
+        bool todo = item.Type == WorkItemType.Todo;
         MessageBoxResult answer = DesktopAgent.Appearance.ProductDialog.Show(this,
-            $"‘{item.Title}’ 일정을 완전히 삭제할까요?\n삭제한 일정은 복구할 수 없습니다.",
+            todo ? $"‘{item.Title}’ 할 일을 휴지통으로 옮길까요?\n캘린더에서도 사라지며 할 일 휴지통에서 복원할 수 있습니다."
+                : $"‘{item.Title}’ 일정을 완전히 삭제할까요?\n삭제한 일정은 복구할 수 없습니다.",
             "일정 삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
+
+        if (todo)
+        {
+            await ApplyTodoChangeAsync(item, current => PersonalOrganizerWindow.MoveToTrashFromCalendarAsync(current.Id),
+                "할 일을 휴지통으로 옮겼습니다.");
+            return;
+        }
 
         busy = true;
         SetBusyState();
@@ -553,12 +737,10 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
         if (monthMode)
         {
             var monthStart = new DateOnly(visibleDate.Year, visibleDate.Month, 1);
-            int monthDaysSinceMonday = ((int)monthStart.DayOfWeek + 6) % 7;
-            return monthStart.AddDays(-monthDaysSinceMonday);
+            return monthStart.AddDays(-(int)monthStart.DayOfWeek);
         }
         if (!weekMode) return visibleDate;
-        int daysSinceMonday = ((int)visibleDate.DayOfWeek + 6) % 7;
-        return visibleDate.AddDays(-daysSinceMonday);
+        return visibleDate.AddDays(-(int)visibleDate.DayOfWeek);
     }
 
     private DateOnly GetRangeEndExclusive() => GetRangeStart().AddDays(monthMode
@@ -568,9 +750,9 @@ public sealed class CalendarWindow : DesktopAgent.Appearance.ProductWindow
     private int GetMonthGridDayCount()
     {
         var monthStart = new DateOnly(visibleDate.Year, visibleDate.Month, 1);
-        int daysSinceMonday = ((int)monthStart.DayOfWeek + 6) % 7;
+        int daysSinceSunday = (int)monthStart.DayOfWeek;
         int daysInMonth = DateTime.DaysInMonth(visibleDate.Year, visibleDate.Month);
-        return (daysSinceMonday + daysInMonth + 6) / 7 * 7;
+        return (daysSinceSunday + daysInMonth + 6) / 7 * 7;
     }
 
     private void UpdatePeriodLabel()

@@ -42,6 +42,10 @@ internal static class TestCatalog
         Suite("todo-store", "SQLite+child-process", TodoStoreTests.RunAsync),
         Suite("organizer", "WPF+SQLite", OrganizerTests.RunAsync),
         Suite("todo-schedule", "mixed/WPF", TodoScheduleTests.RunAsync),
+        Suite("campus-import", "mixed/WPF+SQLite", CampusImportTests.RunAsync),
+        new("unified-search", "logic", true, _ => { UnifiedSearchTests.Run(); return Task.CompletedTask; }),
+        new("gantt-timeline", "logic", true, _ => { GanttTimelineTests.Run(); return Task.CompletedTask; }),
+        Suite("calendar-holiday", "mixed/WPF", CalendarHolidayTests.RunAsync),
         new("calendar-merge", "Windows/WPF", true, c => CalendarMergeTests.RunAsync(c.Character)),
         new("notifications", "mixed/WPF+SQLite", true, c => T18NotificationTests.RunAsync(c.Character)),
         Suite("storage", "mixed/WPF+files", StorageTests.RunAsync),
@@ -87,6 +91,7 @@ internal static class TestCatalog
         new("--chat-only", ["chat", "schedule-automation"]), new("--recording-only", ["recording"]),
         new("--recording-ai-only", ["recording-processing"]),
         new("--todo-only", ["todo-store", "organizer", "todo-schedule", "note-shutdown-prepare"]),
+        new("--campus-only", ["campus-import"]),
         new("--news-only", ["news"]), new("--weather-only", ["weather"]),
         new("--ai-only", ["ai-service", "ai-relay"]), new("--storage-only", ["local-provider"])
     ];
