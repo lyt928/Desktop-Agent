@@ -41,7 +41,7 @@ internal sealed class ClipboardShelfWindow : Appearance.ProductWindow
         top.Children.Add(save);
         var filters = new DockPanel();
         top.Children.Add(filters);
-        kind.ItemsSource = new[] { "전체", "링크", "코드", "텍스트" };
+        kind.ItemsSource = new[] { "전체", "링크", "명령어", "코드", "텍스트" };
         kind.SelectedIndex = 0;
         DockPanel.SetDock(kind, Dock.Right); filters.Children.Add(kind);
         search.ToolTip = "보관한 내용 검색";

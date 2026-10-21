@@ -72,10 +72,45 @@ internal sealed class ClipboardShelfStore
     {
         string trimmed = text.Trim();
         if (LooksLikeWebAddress(trimmed)) return "링크";
+        if (LooksLikeCommand(trimmed)) return "명령어";
         if (trimmed.Contains('\n') &&
             new[] { "def ", "import ", "class ", "function ", "const ", "public ", "=>", "</", "#include" }
                 .Any(token => trimmed.Contains(token, StringComparison.Ordinal))) return "코드";
         return "텍스트";
+    }
+
+    private static bool LooksLikeCommand(string text)
+    {
+        // A command is one executable line, not a sentence mentioning a tool.
+        if (text.Length == 0 || text.IndexOfAny(['\r', '\n']) >= 0) return false;
+        if (text.StartsWith("& ", StringComparison.Ordinal) && text.Length > 4 &&
+            text[2] is '\'' or '"')
+        {
+            char quote = text[2];
+            int end = text.IndexOf(quote, 3);
+            if (end > 3 && (end == text.Length - 1 || char.IsWhiteSpace(text[end + 1])))
+            {
+                string target = text[3..end];
+                if (new[] { ".exe", ".cmd", ".bat", ".ps1", ".sh" }
+                    .Any(extension => target.EndsWith(extension, StringComparison.OrdinalIgnoreCase))) return true;
+            }
+        }
+        if ((text.StartsWith(".\\", StringComparison.Ordinal) || text.StartsWith("./", StringComparison.Ordinal)) &&
+            new[] { ".exe", ".cmd", ".bat", ".ps1", ".sh" }
+                .Any(extension => text.Split(' ', 2)[0].EndsWith(extension, StringComparison.OrdinalIgnoreCase))) return true;
+        if (new[] { "dotnet", "git", "npm", "pnpm", "python", "python3", "pwsh", "powershell" }
+            .Any(tool => text.StartsWith(tool + " -", StringComparison.OrdinalIgnoreCase))) return true;
+        string[] commands =
+        [
+            "dotnet run", "dotnet build", "dotnet test", "dotnet restore", "dotnet publish",
+            "git status", "git add", "git commit", "git push", "git pull", "git fetch",
+            "git switch", "git checkout", "git merge", "git branch", "git log",
+            "npm run", "npm install", "npm test", "pnpm run", "pnpm install",
+            "pip install", "python -m", "python3 -m", "docker run", "docker build",
+            "brew install", "winget install", "Test-Path", "Get-ChildItem"
+        ];
+        return commands.Any(command => text.Equals(command, StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith(command + " ", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool LooksLikeWebAddress(string text)
