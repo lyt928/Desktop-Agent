@@ -15,10 +15,12 @@ public static class MenuPlacement
         var root=new Rectangle(anchor.X-width/2,anchor.Y-(int)Math.Round(height*235d/520),width,height);
         bool linear=!work.Contains(root)||(character is { } pet&&!ContainsCharacter(root,pet,width/480d));
         bool centered=!linear&&character.HasValue;
+        int shadow=linear?Math.Min((int)Math.Round(width*24d/480),Math.Min(work.Width,work.Height)/8):0;
         if(linear)
-            root=Calculate(work,character,anchor,(int)Math.Round(width*280d/480),(int)Math.Round(height*440d/520),gap);
+            root=Calculate(Rectangle.Inflate(work,-shadow,-shadow),character,anchor,(int)Math.Round(width*280d/480),(int)Math.Round(height*440d/520),gap);
         var detail=linear?root:Calculate(work,character,anchor,(int)Math.Round(width*380d/480),(int)Math.Round(height*420d/520),gap);
         var viewport=Rectangle.Union(root,detail);
+        if(linear)viewport=Rectangle.Intersect(work,Rectangle.Inflate(viewport,shadow,shadow));
         return new Layout(viewport,new Rectangle(root.X-viewport.X,root.Y-viewport.Y,root.Width,root.Height),
             new Rectangle(detail.X-viewport.X,detail.Y-viewport.Y,detail.Width,detail.Height),centered,linear);
     }

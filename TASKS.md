@@ -24,6 +24,18 @@ READY=의존성 충족, TODO=미착수/선행 대기, DOING=진행, REVIEW=필�
 
 | ID | 작업 | 담당 | 상태 | 선행 조건 |
 |---|---|---|---|---|
+| [RF-01](docs/task_done/RF-01.md) | 테스트 실행 범위·종료 경계 검증 | Codex | DONE | 검증 기반 완료 · 기본37/37·실행기3/3 PASS · 종료 진단2 PASS/1 FAIL은 RF-02 인계 |
+| [UI-MOTION-01](docs/task_done/UI-MOTION-01.md) | 첫 노출·그림자·지니 재질 보정 | Codex | DONE | 전체37/37·1,782 PASS·성능30·지니57 PASS |
+| [UI-HARDEN-01](docs/task_done/UI-HARDEN-01.md) | 키보드·접근성·동적 포커스 보강 | Codex | DONE | 감사 A01~A03·전체37/37·1,778 PASS·성능28 PASS |
+| [UI-AUDIT-01](docs/task_done/UI-AUDIT-01.md) | 기술 UI 감사 | Codex | DONE | 보고서13/20·P1 2/P2 4·코드 수정 없음 |
+| [UI-PERF-01](docs/task_done/UI-PERF-01.md) | UI 반응 지연 분석·최적화 | Coordinator + worker_sol | DONE | 중복 캡처·갱신 병합·최종 독립 전체37/37·1,765 PASS |
+| [RF-06](docs/tasks/RF-06.md) | 앱/탐색·AI 공유 경계 | Codex | TODO | 2026-10-20 사용자 요청으로 건너뜀 |
+| [RF-07](docs/task_done/RF-07.md) | WebView·일정 검증·진단 정리 | Codex | DONE | Release·실제 WebView·종료6/6·전체37/37 통과 |
+| [RF-08](docs/task_done/RF-08.md) | 구형 코드·네이밍·조회 비용 | Codex | DONE | 격리 대용량 측정·기간 조회 개선·전체1,765 PASS |
+| [RF-05](docs/task_done/RF-05.md) | 채팅 작업 상태와 화면 분리 | Codex | DONE | 채팅 전용3묶음·종료6/6·전체37/37·1,738 assertion PASS |
+| [RF-04](docs/task_done/RF-04.md) | Todo 편집·저장 조정자 분리 | Codex | DONE | Todo5/5·종료6/6·최종 전체37/37·1,725 assertion PASS |
+| [RF-03](docs/task_done/RF-03.md) | 창고 작업 상태와 수명주기 분리 | Codex | DONE | 창고6/6·종료6/6·전체37/37·1,711 assertion PASS |
+| [RF-02](docs/task_done/RF-02.md) | 비동기 종료 조정자 | Codex | DONE | 종료6/6·전체37/37·1,704 assertion PASS · Release 경고/오류0 |
 | [UI06](docs/task_done/UI06.md) | 전체 UI 통일·실제 앱 연결 | Codex | DONE | 구형 UI/테스트 제거 · 실제 메뉴 기점/현재 캐릭터 수납 · 전체1,123 PASS |
 | [AUD-01](docs/task_done/AUD-01.md) | Impeccable UI 기술 품질 감사 | Codex | DONE | 사용자 audit 선택 · 결함 4건/전체 1,076 PASS · 수정 미착수 |
 | [CTX-01](docs/task_done/CTX-01.md) | Impeccable 제품 맥락 초기화 | Codex | DONE | 주 사용자 확인·기존 제품 합의 기록, 코드 우선 제작 기본값 저장 |

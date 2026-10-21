@@ -26,11 +26,12 @@ internal static class RecordingTests
         public event Action<Exception?>? Stopped;
         public bool Disposed;
         public bool FailStart;
+        public Action? BeforeDispose;
         public void Start() { if (FailStart) throw new IOException("injected device failure"); }
         public void Feed() => Data?.Invoke(new byte[32000], 32000);
         public void Disconnect() => Stopped?.Invoke(new IOException("injected disconnect"));
         public void Stop() => Stopped?.Invoke(null);
-        public void Dispose() => Disposed = true;
+        public void Dispose() { BeforeDispose?.Invoke(); Disposed = true; }
     }
     public static int CrashWriter(string root)
     {
@@ -41,8 +42,27 @@ internal static class RecordingTests
         Environment.Exit(0); // Deliberately bypass Dispose and metadata finalization.
         return 1;
     }
+    private static async Task CheckDisposalBoundaryAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "DesktopAgent-DisposalTests-" + Guid.NewGuid().ToString("N"));
+        var session = new RecordingSession(new RecordingStore(root));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new System.Threading.ManualResetEventSlim();
+        var input = new Input { BeforeDispose = () => { entered.TrySetResult(); if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException(); } };
+        session.Start(input, "synthetic disposal gate"); input.Feed();
+        Task stop = session.StopAsync();
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Check(!stop.IsCompleted, "RF02 stop waits for native input disposal, not only WAV finalization");
+        }
+        finally { release.Set(); await stop.WaitAsync(TimeSpan.FromSeconds(10)); }
+        Check(input.Disposed, "RF02 native input disposed before stop completes");
+    }
+
     public static async Task RunAsync()
     {
+        await CheckDisposalBoundaryAsync();
         var root = Path.Combine(Path.GetTempPath(), "DesktopAgent-RecordingTests-" + Guid.NewGuid().ToString("N"));
         var store = new RecordingStore(root);
         var info = await Task.Run(store.CreateFixture);

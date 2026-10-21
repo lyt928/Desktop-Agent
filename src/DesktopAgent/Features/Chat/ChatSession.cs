@@ -88,4 +88,9 @@ internal sealed class ChatSession : IDisposable
         finally { historyGate.Release(); }
     }
     public void Dispose() => Cancel();
+    internal async Task DrainHistoryAsync()
+    {
+        await historyGate.WaitAsync();
+        historyGate.Release();
+    }
 }

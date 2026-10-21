@@ -169,7 +169,21 @@ internal static class ChatAiTests
         window.Input.Text="합성 늦은 응답";var pending=window.SendAiAsync(window.Input.Text);
         await window.ClearAsync();gate.SetResult(new AiResult(captured!.RequestId,AiStatus.Draft){TaskDraft=Todo});await pending;
         Check(window.CurrentLocalDraft is null&&window.Input.Text==""&&new ChatHistory(Path.Combine(root,"chat","chat-history.db")).Read(DateTimeOffset.UtcNow).Count==0,"clear cancels pending request and discards late response with empty history");
-        window.Close();
+        gate = new TaskCompletionSource<AiResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken shutdownToken = default;
+        window.AiSend = (r, token) => { captured = r; shutdownToken = token; sends++; return gate.Task; };
+        window.Input.Text = "합성 종료 대기";
+        pending = window.SendAiAsync(window.Input.Text);
+        int beforeDuplicate = sends;
+        await window.SendAiAsync(window.Input.Text);
+        Check(sends == beforeDuplicate, "RF05 duplicate AI invocation does not reach provider");
+        var shutdown = window.ShutdownAsync();
+        Check(shutdownToken.IsCancellationRequested && !shutdown.IsCompleted && window.IsVisible,
+            "RF05 window shutdown cancels AI but waits for its actual completion");
+        gate.SetResult(new AiResult(captured!.RequestId, AiStatus.Draft) { TaskDraft = Todo });
+        await pending; await shutdown;
+        Check(!window.IsVisible && window.CurrentLocalDraft is null,
+            "RF05 shutdown ignores late AI draft and closes after draining work");
         Check(File.Exists(ChatAiConnection.RelayExecutable()),"App resolves fixed built companion without arbitrary command input");
     }
 

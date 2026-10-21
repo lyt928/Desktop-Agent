@@ -24,10 +24,12 @@ public sealed partial class StorageWindow
     private IntPtr previousBackdropOwner;
     private (int X,int Y,int Width,int Height,bool Visible,bool Topmost)? backdropPosition;
     private (int Width,int Height,int Inset,int Diameter)? appliedRegion;
+    private Appearance.CoalescedRenderUpdate? backdropUpdates;
     internal bool HasGlass=>backdropSource is not null&&Appearance.AppTheme.GlassAvailable;
 
     private void ConfigureBackdrop()
     {
+        backdropUpdates=new(Dispatcher,()=>UpdateBackdrop());
         void Transition(Window owner) {if(ReferenceEquals(owner,this))UpdateBackdrop(true);}
         Appearance.GenieMotion.TransitionChanged+=Transition;
         Closed+=(_,_)=>Appearance.GenieMotion.TransitionChanged-=Transition;
@@ -86,20 +88,23 @@ public sealed partial class StorageWindow
         EventHandler updateTopmost=(_,_)=>UpdateBackdrop();
         topmostChange.AddValueChanged(this,updateTopmost);
         Closed += (_,_) => topmostChange.RemoveValueChanged(this,updateTopmost);
-        Closed += (_,_) => DisposeBackdrop();
+        Closed += (_,_) => {backdropUpdates.Dispose();DisposeBackdrop();};
     }
     private void OnBackdropThemeChanged()=>UpdateBackdrop(true);
     private void DisposeBackdrop()
     {
+        backdropUpdates?.Cancel();
         var helper=new WindowInteropHelper(this);
         if(backdropSource is not null&&helper.Handle!=IntPtr.Zero&&helper.Owner==backdropSource.Handle)helper.Owner=previousBackdropOwner;
         backdropTarget?.Dispose();backdropTarget=null;backdropVisual?.Dispose();backdropVisual=null;
         backdropGeometry?.Dispose();backdropGeometry=null;backdropCompositor?.Dispose();backdropCompositor=null;
         backdropSource?.Dispose();backdropSource=null;backdropPosition=null;
     }
-    private void QueueBackdropUpdate() => Dispatcher.InvokeAsync(()=>UpdateBackdrop(),DispatcherPriority.Render);
+    private void QueueBackdropUpdate() {Appearance.UiPerformanceDiagnostics.Record("storage-queue");backdropUpdates?.Request();}
     private void UpdateBackdrop(bool force=false)
     {
+        backdropUpdates?.Cancel();
+        Appearance.UiPerformanceDiagnostics.Record("storage-update");
         var handle=new WindowInteropHelper(this).Handle;if(handle==IntPtr.Zero||!BackdropGetWindowRect(handle,out var rect))return;
         float scale=(float)VisualTreeHelper.GetDpi(this).DpiScaleX;
         int inset=(int)Math.Round(6*scale),diameter=(int)Math.Round(48*scale);
@@ -109,7 +114,7 @@ public sealed partial class StorageWindow
             if(region!=IntPtr.Zero){if(BackdropSetWindowRgn(handle,region,true)==0)BackdropDeleteObject(region);else appliedRegion=requestedRegion;}
         }
         if(backdropSource is null||backdropVisual is null||backdropGeometry is null)return;
-        bool visible=IsVisible&&WindowState!=WindowState.Minimized&&Appearance.AppTheme.GlassAvailable&&!Appearance.GenieMotion.IsActive(this);
+        bool visible=IsVisible&&WindowState!=WindowState.Minimized&&Appearance.AppTheme.GlassAvailable&&!Appearance.GenieMotion.IsPresenting(this);
         var position=(rect.Left,rect.Top,rect.Right-rect.Left,rect.Bottom-rect.Top,visible,Topmost);
         if(!force&&backdropPosition==position)return;backdropPosition=position;
         backdropVisual.Offset=new Vector3(6*scale,6*scale,0);

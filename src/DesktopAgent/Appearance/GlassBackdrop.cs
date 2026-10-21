@@ -24,13 +24,14 @@ internal sealed class GlassBackdrop : IDisposable
     private IntPtr previousBackdropOwner;
     private (int X,int Y,int Width,int Height,bool Visible,bool Topmost)? backdropPosition;
     private (int Width,int Height,int Inset,int Diameter)? appliedRegion;
+    private readonly CoalescedRenderUpdate updates;
 
     private readonly Window window;
     private readonly Action failed;
     public bool Available => backdropSource is not null;
     internal GlassBackdrop(Window window, Action failed)
-    { this.window=window;this.failed=failed;ConfigureBackdrop(); }
-    public void Dispose()=>DisposeBackdrop();
+    { this.window=window;this.failed=failed;updates=new(window.Dispatcher,()=>UpdateBackdrop());ConfigureBackdrop(); }
+    public void Dispose(){updates.Dispose();DisposeBackdrop();}
     private void ConfigureBackdrop()
     {
         void Transition(Window owner) {if(ReferenceEquals(owner,window))UpdateBackdrop(true);}
@@ -90,20 +91,23 @@ internal sealed class GlassBackdrop : IDisposable
         EventHandler updateTopmost=(_,_)=>UpdateBackdrop();
         topmostChange.AddValueChanged(window,updateTopmost);
         window.Closed += (_,_) => topmostChange.RemoveValueChanged(window,updateTopmost);
-        window.Closed += (_,_) => DisposeBackdrop();
+        window.Closed += (_,_) => Dispose();
     }
     private void OnEffectsChanged()=>UpdateBackdrop(true);
     private void DisposeBackdrop()
     {
+        updates.Cancel();
         var helper=new WindowInteropHelper(window);
         if(backdropSource is not null&&helper.Handle!=IntPtr.Zero&&helper.Owner==backdropSource.Handle)helper.Owner=previousBackdropOwner;
         backdropTarget?.Dispose();backdropTarget=null;backdropVisual?.Dispose();backdropVisual=null;
         backdropGeometry?.Dispose();backdropGeometry=null;backdropCompositor?.Dispose();backdropCompositor=null;
         backdropSource?.Dispose();backdropSource=null;backdropPosition=null;
     }
-    private void QueueBackdropUpdate() => window.Dispatcher.InvokeAsync(()=>UpdateBackdrop(),DispatcherPriority.Render);
+    private void QueueBackdropUpdate() {UiPerformanceDiagnostics.Record("glass-queue");updates.Request();}
     private void UpdateBackdrop(bool force=false)
     {
+        updates.Cancel();
+        UiPerformanceDiagnostics.Record("glass-update");
         var handle=new WindowInteropHelper(window).Handle;if(handle==IntPtr.Zero||!BackdropGetWindowRect(handle,out var rect))return;
         float scale=(float)VisualTreeHelper.GetDpi(window).DpiScaleX;
         // Exclude the transparent margin from native hit testing, including windows in other processes.
@@ -114,7 +118,7 @@ internal sealed class GlassBackdrop : IDisposable
             if(region!=IntPtr.Zero){if(BackdropSetWindowRgn(handle,region,true)==0)BackdropDeleteObject(region);else appliedRegion=requestedRegion;}
         }
         if(backdropSource is null||backdropVisual is null||backdropGeometry is null)return;
-        bool visible=window.IsVisible&&window.WindowState!=WindowState.Minimized&&AppTheme.GlassAvailable&&!GenieMotion.IsActive(window);
+        bool visible=window.IsVisible&&window.WindowState!=WindowState.Minimized&&AppTheme.GlassAvailable&&!GenieMotion.IsPresenting(window);
         var position=(rect.Left,rect.Top,rect.Right-rect.Left,rect.Bottom-rect.Top,visible,window.Topmost);
         if(!force&&backdropPosition==position)return;backdropPosition=position;
 

@@ -141,7 +141,7 @@ public sealed record CalendarEventDraft
     internal static bool CanResolve(DateOnly date, TimeOnly time, TimeZoneInfo zone)
     {
         var local = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Unspecified);
-        return !zone.IsInvalidTime(local) && !zone.IsAmbiguousTime(local);
+        return DesktopAgent.Common.Events.LocalTimeResolver.Resolve(local, zone, out _) == DesktopAgent.Common.Events.LocalTimeResolution.Success;
     }
 
     private static DateTimeOffset? Resolve(DateOnly date, TimeOnly? time, string zoneId)

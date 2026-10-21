@@ -89,7 +89,7 @@ internal static class GlassMenuTests
     }
     private static async Task OpeningEvidence(GlassMenuWindow menu,CharacterWindow character,string output,string mode)
     {
-        menu.Dismiss(false);menu.Open();await View(menu,"root");
+        menu.Dismiss(false);menu.Open();await View(menu,"root");await Until(()=>Task.FromResult(menu.Opacity==1));
         await menu.EvaluateScriptAsync("window.opening=[...running.values()].map(r=>r.animation);opening.forEach(a=>{a.pause();a.currentTime=0})");
         var frames=new System.Collections.Generic.List<BitmapSource>();
         var times=new[]{100,280,440,700};
@@ -179,7 +179,16 @@ internal static class GlassMenuTests
             Check(character.IsVisible&&!Application.Current.Windows.OfType<TimerWindow>().Any(w=>w.IsVisible),"sleeping surface cannot dispatch commands");
             character.Left=(work.Left+work.Width/2d)/dpi.DpiScaleX-48;character.Top=(work.Top+work.Height/2d)/dpi.DpiScaleY-48;
             character.Topmost=false;character.Topmost=true; // Above the test backing, below the menu opened next.
-            var petBounds=Bounds(character);clock.Restart();Check(menu.Open(),"prepared menu opens");await View(menu,"root");
+            // Delay only the presentation acknowledgement to expose stale native frames
+            // deterministically; use the production open/reveal protocol throughout.
+            await menu.EvaluateScriptAsync("window.savedInternal=internal;internal=(type,generation)=>{if(type==='presented'){window.pendingPresentation=generation;return;}savedInternal(type,generation)}");
+            var petBounds=Bounds(character);clock.Restart();Check(menu.Open(),"prepared menu opens");
+            Check(menu.Opacity<.02,"prepared menu keeps stale texture hidden until its presentation acknowledgement");await View(menu,"root");
+            await menu.EvaluateScriptAsync("chrome.webview.postMessage({type:'presented',generation:-1})");await Task.Delay(60);
+            Check(menu.Opacity<.02,"an earlier presentation generation cannot reveal the pending menu");
+            var pendingFrame=Render(menu);var pendingPixels=new byte[pendingFrame.PixelWidth*pendingFrame.PixelHeight*4];pendingFrame.CopyPixels(pendingPixels,pendingFrame.PixelWidth*4,0);
+            Check(!Enumerable.Range(0,pendingPixels.Length/4).Any(i=>pendingPixels[i*4+3]>10),"pending menu never exposes a completed static WPF frame");
+            await menu.EvaluateScriptAsync("internal=savedInternal;internal('presented',window.pendingPresentation)");
             Console.WriteLine("MENU timing first prepared open to DOM root: "+clock.ElapsedMilliseconds+" ms");
             var root=await ElementBounds(menu,"root");
             Console.WriteLine($"MENU geometry root={root} pet={petBounds} DPI={dpi.PixelsPerInchX}x{dpi.PixelsPerInchY}");
@@ -251,6 +260,7 @@ internal static class GlassMenuTests
                 Check(work.Contains(Bounds(menu))&&!ring.IntersectsWith(pet)&&Bounds(character)==pet&&await menu.EvaluateScriptAsync("document.body.dataset.mode")=="\"linear\"","corner preserves duck and automatically uses linear menu "+x+","+y);
             }
             Check(await menu.EvaluateScriptAsync("[...document.querySelectorAll('.group')].every((b,i,a)=>i===0||(b.offsetLeft===a[0].offsetLeft&&b.offsetTop>a[i-1].offsetTop))")=="true","linear menu has one column in catalog order (layout excludes hover translation)");
+            Check(await menu.EvaluateScriptAsync("(()=>{const p=document.getElementById('groups'),s=getComputedStyle(p),r=document.getElementById('root').getBoundingClientRect();return parseFloat(s.paddingLeft)>=24&&parseFloat(s.paddingRight)>=24&&r.left>=20&&r.top>=20&&innerWidth-r.right>=20&&innerHeight-r.bottom>=20})()") == "true","linear row and detail shadows have room inside both scroll and native viewports");
             Check(await menu.EvaluateScriptAsync("JSON.stringify(['backgroundImage','borderColor','fontFamily'].map(k=>getComputedStyle(document.querySelector('.group'))[k]))")==material,"linear mode preserves ring glass material and typography");
             Scene(menu,character,Path.Combine(output,"corner-scene.png"));Scene(menu,character,Path.Combine(output,"linear-scene.png"));
             await OpeningEvidence(menu,character,output,"linear");

@@ -11,7 +11,8 @@ h1{font-size:22px;font-weight:600;margin:0;line-height:1.4}.eyebrow{font-size:12
 #tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 12px}#tabs button{padding:6px 12px}
 #status{font-size:13px;line-height:1.6;min-height:21px;color:var(--ui-muted)}#status[data-stale=true]{color:var(--ui-muted)}
 #status:empty{display:none}
-#back span{display:inline-block;transform:scale(2)}
+.news #back{width:36px;height:36px;padding:0;flex:0 0 36px;display:grid;place-items:center;line-height:1;border-radius:50%}
+.news #back svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .news .article{display:flex;flex-direction:column;padding:0;text-align:left;overflow:hidden;min-width:0;border-radius:14px;background:var(--ui-hover);color:inherit}
 .thumbnail{position:relative;aspect-ratio:16/9;width:100%;background:var(--ui-hover);display:grid;place-items:center;overflow:hidden;color:var(--ui-ink);font-size:12px}

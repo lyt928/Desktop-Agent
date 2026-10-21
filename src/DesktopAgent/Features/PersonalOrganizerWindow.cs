@@ -21,19 +21,19 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
     private static PersonalOrganizerWindow? current;
     internal static event Action? Saved;
     internal static Action<Window, string> ReportError = (owner, message) => DesktopAgent.Appearance.ProductDialog.Show(owner, message);
-    internal static Func<TodoStore> CreateStore = () => new TodoStore(((App)Application.Current).WorkItems, LocalStore.LegacyTodoPath);
+    internal static Func<TodoStore> CreateStore = () => new TodoStore(((App)Application.Current).WorkItems, TodoStoragePaths.LegacyTodoPath);
     internal static Func<Window, bool> ConfirmReload = owner => DesktopAgent.Appearance.ProductDialog.Show(owner,
         "저장하지 못한 편집을 버리고 최신 목록을 읽을까요? 필요한 내용을 먼저 복사해 두세요.", "새로 읽기", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
-    private readonly TodoStore store = CreateStore();
-    private readonly List<TodoItem> tasks = new();
-    private TodoSnapshot? baseline;
-    private readonly SemaphoreSlim saveGate = new(1, 1);
+    private readonly TodoEditorSession editor = new(CreateStore());
+    private List<TodoItem> tasks => editor.Items;
+
+
     internal Task Ready { get; private set; } = Task.CompletedTask;
-    private int editVersion;
+
     private bool allowClose;
     private bool closing;
     private bool reportingError;
-    private readonly HashSet<TodoItem> scheduleDrafts = new();
+    private HashSet<TodoItem> scheduleDrafts => editor.ScheduleDrafts;
     private string view = "목록";
     private readonly TextBlock saveStatus = new() { Text = "불러오는 중", FontSize = 12, Margin = new Thickness(12, 2, 4, 2) };
     private readonly StackPanel rows = new();
@@ -41,7 +41,7 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
     private readonly Button pin;
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool rendering;
-    private bool dirty;
+    private bool dirty => editor.IsDirty;
 
     private PersonalOrganizerWindow()
     {
@@ -86,7 +86,7 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         Closing += OnClosing;
         Closed += (_, _) => { saveTimer.Stop(); if (current == this) current = null; };
         Deactivated += async (_, _) => { if (dirty && !reportingError) { saveTimer.Stop(); await PersistAsync(); } };
-        Activated += async (_, _) => { if (baseline is not null && !dirty) await ReloadAsync(); };
+        Activated += async (_, _) => { if (editor.IsLoaded && !dirty) await ReloadAsync(); };
         Render();
         Ready = ReloadAsync();
     }
@@ -106,7 +106,7 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         rendering = true;
         rows.Children.Clear();
         foreach (var item in tasks.Where(x => view == "휴지통" ? x.Deleted : view == "보관함" ? x.Archived && !x.Deleted : !x.Deleted && !x.Archived)) AddRow(item);
-        if (view == "목록" && baseline is not null) AddRow(null);
+        if (view == "목록" && editor.IsLoaded) AddRow(null);
         UpdateCount();
         rendering = false;
     }
@@ -289,8 +289,7 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
 
     private void ScheduleSave()
     {
-        editVersion++;
-        dirty = true;
+        editor.MarkEdited();
         saveStatus.Text = "저장 대기 중";
         saveTimer.Stop();
         saveTimer.Start();
@@ -298,27 +297,19 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
 
     internal async Task<bool> PersistAsync()
     {
-        await saveGate.WaitAsync();
-        try {
-            if (!dirty) return true;
-            if (baseline is null) return false;
-            var version = editVersion;
-            var copy = JsonSerializer.Deserialize<List<TodoItem>>(JsonSerializer.Serialize(tasks))!;
-            saveStatus.Text = "저장 중";
-            baseline = await store.SaveAsync(baseline, copy);
-            Saved?.Invoke();
-            dirty = editVersion != version;
+        try
+        {
+            if (dirty) saveStatus.Text = "저장 중";
+            if (await editor.SaveAsync()) Saved?.Invoke();
             saveStatus.Text = dirty ? "저장 대기 중" : "저장됨";
             return true;
         }
         catch (Exception ex) { saveStatus.Text = "저장 실패 · 편집 유지"; ShowError("할 일을 저장하지 못했습니다. 편집 내용은 창에 남아 있습니다.\n" + ex.Message); return false; }
-        finally { saveGate.Release(); }
     }
-
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
         if (!allowClose && !ConfirmScheduleDiscard()) { e.Cancel = true; return; }
-        if (allowClose || (!dirty && saveGate.CurrentCount > 0)) return;
+        if (allowClose || (!dirty && !editor.IsBusy)) return;
         e.Cancel = true;
         if (closing) return;
         closing = true;
@@ -330,26 +321,14 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
 
     internal async Task ReloadAsync(bool discard = false)
     {
-        await saveGate.WaitAsync();
-        if ((dirty || scheduleDrafts.Count > 0) && !discard) { saveGate.Release(); return; }
-        var version = editVersion;
         try
         {
-            var loaded = await store.LoadAsync();
-            if (editVersion != version) return;
-            if (!discard && scheduleDrafts.Count > 0) return;
-            scheduleDrafts.Clear();
-            baseline = loaded;
-            tasks.Clear();
-            tasks.AddRange(JsonSerializer.Deserialize<List<TodoItem>>(JsonSerializer.Serialize(loaded.Items))!);
-            dirty = false;
+            if (!await editor.ReloadAsync(discard)) return;
             saveStatus.Text = "저장됨";
             Render();
         }
         catch (Exception ex) { saveStatus.Text = "불러오기 실패 · 새로 읽기로 재시도"; ShowError("할 일 목록을 다시 읽지 못했습니다.\n" + ex.Message); }
-        finally { saveGate.Release(); }
     }
-
     private static readonly HashSet<Task<bool>> pendingTransfers = new();
     internal static Func<Window, bool> ConfirmUnappliedSchedule = owner => DesktopAgent.Appearance.ProductDialog.Show(owner,
         "아직 적용하지 않은 시간·알림 변경이 있습니다. 이 변경을 버리고 계속할까요?", "적용 전 변경", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
@@ -379,19 +358,33 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         var window = current;
         if (window is not null)
         {
-            if (window.scheduleDrafts.Count > 0) throw new System.IO.IOException("할 일 창의 적용 전 기한/알림 변경을 먼저 적용하거나 취소해 주세요.");
-            window.saveTimer.Stop();
-            if (window.dirty && !await window.PersistAsync()) throw new System.IO.IOException("열린 할 일 창의 편집을 저장하지 못했어요.");
+            await window.AddExternalAsync(() => provider.CreateAsync(item), rejectScheduleDrafts: true);
+            return;
         }
-        bool enabled = window?.IsEnabled ?? true;
-        if (window is not null) window.IsEnabled = false;
+        await provider.CreateAsync(item);
+        Saved?.Invoke();
+    }
+    private async Task AddExternalAsync(Func<Task> write, bool rejectScheduleDrafts)
+    {
+        saveTimer.Stop();
+        bool enabled = IsEnabled;
+        IsEnabled = false;
         try
         {
-            await provider.CreateAsync(item);
-            if (window is not null) await window.ReloadAsync();
+            var result = await editor.AddExternalAsync(write, rejectScheduleDrafts, () => Saved?.Invoke());
+            if (result.Reloaded)
+            {
+                saveStatus.Text = "저장됨";
+                Render();
+            }
+            if (result.ReloadError is not null)
+            {
+                saveStatus.Text = "불러오기 실패 · 새로 읽기로 재시도";
+                ShowError("할 일 목록을 다시 읽지 못했습니다.\n" + result.ReloadError.Message);
+            }
             Saved?.Invoke();
         }
-        finally { if (window is not null) window.IsEnabled = enabled; }
+        finally { IsEnabled = enabled; }
     }
 
     // Calendar changes use the same flush/reload boundary as imported Todos.
@@ -447,6 +440,14 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
             current.saveTimer.Stop();
             if (!await current.PersistAsync()) return false;
         }
+        var window = current;
+        if (window is not null)
+            await window.AddExternalAsync(() => AppendNoteToStoreAsync(content, id), rejectScheduleDrafts: false);
+        else await AppendNoteToStoreAsync(content, id);
+        return true;
+    }
+    private static async Task AppendNoteToStoreAsync(string content, Guid id)
+    {
         var store = CreateStore();
         var snapshot = await store.LoadAsync();
         var todos = JsonSerializer.Deserialize<List<TodoItem>>(JsonSerializer.Serialize(snapshot.Items))!;
@@ -457,8 +458,6 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
             todos.Add(new TodoItem { Id = id, Title = content });
             await store.SaveAsync(snapshot, todos);
         }
-        if (current is not null) await current.ReloadAsync();
-        return true;
     }
 
     internal static async Task<bool> FlushForShutdownAsync()
