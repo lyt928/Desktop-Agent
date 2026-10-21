@@ -11,7 +11,8 @@ namespace DesktopAgent.Features.ClipboardShelf;
 internal sealed class ClipboardShelfWindow : Appearance.ProductWindow
 {
     private static ClipboardShelfWindow? current;
-    private readonly ClipboardShelfStore store = new();
+    private static readonly ClipboardShelfStore sharedStore = new();
+    private readonly ClipboardShelfStore store = sharedStore;
     private IReadOnlyList<ShelfEntry> items = Array.Empty<ShelfEntry>();
     private readonly TextBox search = new() { Margin = new Thickness(0, 0, 0, 9) };
     private readonly ComboBox kind = new() { Width = 115, Margin = new Thickness(8, 0, 0, 9) };
@@ -75,6 +76,18 @@ internal sealed class ClipboardShelfWindow : Appearance.ProductWindow
         if (current is null) { current = new ClipboardShelfWindow(); current.Show(); }
         else { if (current.WindowState == WindowState.Minimized) current.WindowState = WindowState.Normal;
             current.Show(); current.Activate(); }
+    }
+
+    internal static async Task<bool> SaveDroppedTextAsync(string text)
+    {
+        var (_, added) = await sharedStore.AddAsync(text);
+        if (current is not null)
+        {
+            current.items = await sharedStore.ListAsync();
+            current.Render();
+            current.status.Text = added ? "드롭한 내용을 보관했어요." : "이미 보관한 내용이에요.";
+        }
+        return added;
     }
 
     private async Task RunAsync(Func<Task> action)

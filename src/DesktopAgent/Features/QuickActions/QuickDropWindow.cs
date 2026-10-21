@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DesktopAgent.Features.Campus;
+using DesktopAgent.Features.ClipboardShelf;
 using DesktopAgent.Features.StickyNotes;
 
 namespace DesktopAgent.Features.QuickActions;
@@ -21,9 +22,9 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         Owner = duck;
         Title = "오리에게 맡기기";
         Width = 350;
-        Height = 235;
+        Height = 280;
         MinWidth = 310;
-        MinHeight = 205;
+        MinHeight = 240;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.Manual;
@@ -44,6 +45,10 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
                 await ((App)Application.Current).Storage.Show().ImportAsync(paths));
         else if (text is not null)
         {
+            AddAction(panel, "클립보드 서랍에 보관", async () => {
+                bool added = await ClipboardShelfWindow.SaveDroppedTextAsync(text);
+                status.Text = added ? "서랍에 보관했어요." : "이미 보관한 내용이에요.";
+            }, closeOnSuccess: false);
             AddAction(panel, "스티커 메모로 열기", () => {
                 StickyNoteWindow.OpenDraft(Guid.NewGuid(), text);
                 return Task.CompletedTask;
@@ -77,7 +82,7 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         window.Activate();
     }
 
-    private void AddAction(Panel panel, string label, Func<Task> action)
+    private void AddAction(Panel panel, string label, Func<Task> action, bool closeOnSuccess = true)
     {
         var button = new Button { Content = label, Padding = new Thickness(10, 7, 10, 7),
             HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6) };
@@ -86,7 +91,7 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
             if (busy) return;
             busy = true;
             button.IsEnabled = false;
-            try { await action(); Close(); }
+            try { await action(); if (closeOnSuccess) Close(); }
             catch (Exception ex) { status.Text = "실행하지 못했어요: " + ex.Message; }
             finally { busy = false; button.IsEnabled = true; }
         };
