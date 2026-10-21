@@ -3,8 +3,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using DesktopAgent.Common.Services;
@@ -59,13 +57,7 @@ internal sealed class ChatAiConnection : IDisposable
                 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent");
                 string secretRoot = Path.Combine(root, "AiRelay");
                 // No provider key is read or placed in arguments/environment by this process.
-                string token = await Task.Run(() =>
-                {
-                    var bytes = ProtectedData.Unprotect(File.ReadAllBytes(Path.Combine(secretRoot, "client-token.dpapi")), null, DataProtectionScope.CurrentUser);
-                    try { return Encoding.UTF8.GetString(bytes); }
-                    finally { CryptographicOperations.ZeroMemory(bytes); }
-                }, cancellationToken);
-                if (token.Length != 64 || !System.Text.RegularExpressions.Regex.IsMatch(token, "^[A-F0-9]{64}$")) throw new IOException();
+                string token = await Task.Run(() => LocalAiRelayToken.Ensure(secretRoot), cancellationToken);
                 using var probe = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
                     { BaseAddress = new Uri("http://127.0.0.1:47831/"), Timeout = TimeSpan.FromSeconds(1) };
                 probe.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

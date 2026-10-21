@@ -26,6 +26,7 @@ internal static class AiRelayTests
         try
         {
             Secrets(root);
+            await FirstConnectionAsync(root);
             KeyDialog();
             await ProviderAsync(root);
             await HttpBoundaryAsync(root);
@@ -82,6 +83,55 @@ internal static class AiRelayTests
         bool rejected = false;
         try { secrets.ReadKey(); } catch (System.Security.Cryptography.CryptographicException) { rejected = true; }
         Check(rejected, "corrupt protected key fails closed");
+    }
+
+    private static async Task FirstConnectionAsync(string root)
+    {
+        string directory = Path.Combine(root, "first-key");
+        var secrets = new RelaySecrets(directory);
+        secrets.SaveKey("sk-synthetic-first-setup-only");
+        string initial = secrets.ReadClientToken();
+        Check(initial.Length == 64 && secrets.ReadKey() == "sk-synthetic-first-setup-only",
+            "first key setup persists both encrypted provider key and local authentication");
+        byte[] original = File.ReadAllBytes(Path.Combine(directory, "client-token.dpapi"));
+        secrets.SaveKey("sk-synthetic-replacement-only");
+        Check(secrets.ReadClientToken() == initial && original.SequenceEqual(File.ReadAllBytes(Path.Combine(directory, "client-token.dpapi"))),
+            "replacing provider key preserves the existing relay authentication");
+
+        string legacy = Path.Combine(root, "key-only-upgrade");
+        var oldSecrets = new RelaySecrets(legacy);
+        oldSecrets.Write("openai-key.dpapi", "sk-synthetic-existing-key-only");
+        byte[] key = File.ReadAllBytes(Path.Combine(legacy, "openai-key.dpapi"));
+        string appToken = LocalAiRelayToken.Ensure(legacy);
+        Check(appToken == oldSecrets.EnsureClientToken() && key.SequenceEqual(File.ReadAllBytes(Path.Combine(legacy, "openai-key.dpapi"))),
+            "app first connection repairs older key-only setup without replacing or reading the provider key");
+        Check(!Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(legacy, "client-token.dpapi"))).Contains(appToken),
+            "new local authentication is protected with Windows DPAPI");
+
+        var provider = new Probe();
+        await using (var host = RelayHost.Build(legacy, oldSecrets.EnsureClientToken(), provider, 0, () => Epoch))
+        {
+            await host.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(host.Urls.Single()) };
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", appToken);
+            using var response = await client.GetAsync("v1/usage");
+            Check(response.IsSuccessStatusCode && provider.Calls == 0,
+                "repaired first connection authenticates against real loopback without a provider request");
+            await host.StopAsync();
+        }
+
+        string concurrent = Path.Combine(root, "first-connection-race");
+        string[] tokens = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(() => LocalAiRelayToken.Ensure(concurrent))));
+        Check(tokens.Distinct().Count() == 1 && !Directory.EnumerateFiles(concurrent, "*.tmp").Any(),
+            "concurrent first connections publish one durable token and clean temporary files");
+
+        string tokenPath = Path.Combine(legacy, "client-token.dpapi");
+        byte[] damaged = [1, 2, 3];
+        File.WriteAllBytes(tokenPath, damaged);
+        bool rejected = false;
+        try { LocalAiRelayToken.Ensure(legacy); } catch (System.Security.Cryptography.CryptographicException) { rejected = true; }
+        Check(rejected && damaged.SequenceEqual(File.ReadAllBytes(tokenPath)),
+            "corrupt existing authentication is rejected without silently replacing it");
     }
 
     private static void KeyDialog()

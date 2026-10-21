@@ -26,6 +26,20 @@ internal static class MenuTests
             Check(!current.IsMenuOpen,"current character control dismisses menu: "+type);
         }
         Check(character.Mode==CompanionMode.Normal&&character.IsBehaviorTimerRunning,"current character controls toggle back to normal");
+        var characterMenu = await OpenMenuAsync();
+        await characterMenu.EvaluateScriptAsync("document.querySelector('#pet').click()");
+        Check(await characterMenu.EvaluateScriptAsync("document.querySelectorAll('#entries [data-id=manual],#entries [data-id=dance]').length") == "2" &&
+            await characterMenu.EvaluateScriptAsync("document.querySelector('#entries [data-id=quiet]')===null") == "true",
+            "character submenu exposes manual control and dance without retired quiet mode");
+        await characterMenu.EvaluateScriptAsync("document.querySelector('#entries [data-id=dance]').click()");
+        await Task.Delay(100);
+        Check(character.Mode == CompanionMode.Dance && !characterMenu.IsMenuOpen, "actual character menu starts ten-second dance");
+        character.SetMode(CompanionMode.Normal);
+        characterMenu = await OpenMenuAsync();
+        await characterMenu.EvaluateScriptAsync("document.querySelector('#pet').click();document.querySelector('#entries [data-id=manual]').click()");
+        await Task.Delay(100);
+        Check(character.Mode == CompanionMode.Manual && character.IsActive, "actual character menu hands keyboard focus to manual control");
+        character.SetMode(CompanionMode.Normal);
         bool exit = false;
         var settings = new SettingsWindow(character, () => exit = true);
         settings.Open(); await Task.Delay(100);
@@ -38,10 +52,10 @@ internal static class MenuTests
                     row.Text.Contains(feature.Label) && row.Text.Contains(feature.Status),
                     "settings show feature state: " + feature.Id);
         Check(settings.FindName("Setting_CharacterInteraction") is TextBlock, "settings include character extension");
-        Click(settings, "Quiet");
-        Check(character.DoNotDisturb, "settings do not disturb is connected");
-        Click(settings, "Quiet");
-        Check(!character.DoNotDisturb, "settings do not disturb toggles off");
+        Click(settings, "Focus");
+        Check(character.Mode == CompanionMode.Focus, "settings focus mode is connected");
+        Click(settings, "Focus");
+        Check(character.Mode == CompanionMode.Normal && settings.FindName("Quiet") is null, "focus toggles off and retired quiet control is absent");
         Click(settings, "ExitApp");
         Check(exit && !settings.IsVisible, "settings exit dispatches shutdown callback");
         var closeSettings = new SettingsWindow(character, () => { });

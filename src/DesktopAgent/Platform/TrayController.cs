@@ -44,8 +44,6 @@ internal sealed class TrayController : IDisposable
             character.ReturnToPrimaryScreen();
         });
         menu.Items.Add(new ToolStripSeparator());
-        var quiet = new ToolStripMenuItem("방해 금지 · 배회/반응 멈춤(&D)", null, (_, _) => character.ToggleDoNotDisturb());
-        menu.Items.Add(quiet);
         var modes = new ToolStripMenuItem("캐릭터 · 동반 모드(&M)");
         foreach (var (label, mode) in new[] {
             ("같이 보기 (기존)", CompanionMode.WatchTogether),
@@ -59,13 +57,14 @@ internal sealed class TrayController : IDisposable
         menu.Items.Add("설정(&G)", null, (_, _) => ShowSettings());
         menu.Opening += (_, _) =>
         {
-            quiet.Checked = character.DoNotDisturb;
             for (int i = 0; i < 2; i++)
                 ((ToolStripMenuItem)modes.DropDownItems[i]).Checked = (int)character.Mode == i + 1;
         };
         modes.DropDownItems.Add(new ToolStripSeparator());
-        modes.DropDownItems.Add(new ToolStripMenuItem(FeatureCatalog.CharacterInteraction.Label + " · " + FeatureCatalog.CharacterInteraction.Status)
-            { Enabled = false, Name = "Feature_CharacterInteraction" });
+        modes.DropDownItems.Add(new ToolStripMenuItem("직접 조작 · 방향키 / Esc 종료", null,
+            (_, _) => { menu.Close(); character.ToggleManualControl(); }) { Name = "Character_Manual" });
+        modes.DropDownItems.Add(new ToolStripMenuItem("Dance · 10초 춤추기", null,
+            (_, _) => { menu.Close(); character.StartDance(); }) { Name = "Character_Dance" });
         foreach (var group in FeatureCatalog.Groups)
         {
             var category = new ToolStripMenuItem(group.Label) { Name = "Category_" + group.Id };

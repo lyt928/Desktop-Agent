@@ -192,7 +192,7 @@ public sealed class GlassMenuWindow : Window
             if((type=="feature"||type=="settings")&&root.TryGetProperty("origin",out var source)&&source.ValueKind==JsonValueKind.Object&&source.TryGetProperty("x",out var xx)&&source.TryGetProperty("y",out var yy)&&xx.TryGetDouble(out var x)&&yy.TryGetDouble(out var y)&&double.IsFinite(x)&&double.IsFinite(y)&&x>=0&&y>=0&&x<=ActualWidth&&y<=ActualHeight)origin=new Point(x,y);
             Action? action=type switch{
                 "close"=>()=>Dismiss(),"settings"=>settings,"exit"=>exit,
-                "quiet"=>character.ToggleDoNotDisturb,"hide"=>character.Hide,
+                "manual"=>character.ToggleManualControl,"dance"=>character.StartDance,"hide"=>character.Hide,
                 "watch"=>()=>character.ToggleMode(CompanionMode.WatchTogether),
                 "focus"=>()=>character.ToggleMode(CompanionMode.Focus),
                 "restore"=>()=>{character.Show();character.ReturnToPrimaryScreen();},
@@ -231,7 +231,8 @@ public sealed class GlassMenuWindow : Window
         var controls=new[]{
             new{id="watch",type="watch",label="같이 보기",enabled=true,status=character.Mode==CompanionMode.WatchTogether?"켜짐":""},
             new{id="focus",type="focus",label="집중",enabled=true,status=character.Mode==CompanionMode.Focus?"켜짐":""},
-            new{id="quiet",type="quiet",label="방해 금지",enabled=true,status=character.DoNotDisturb?"켜짐":""},
+            new{id="manual",type="manual",label="직접 조작",enabled=true,status="방향키 이동 · Esc 종료"},
+            new{id="dance",type="dance",label="Dance",enabled=true,status=character.Mode==CompanionMode.Dance?"재생 중 · 누르면 중지":"10초 춤추기"},
             new{id="hide",type="hide",label="숨기기",enabled=true,status=""},
             new{id="restore",type="restore",label="주 화면으로 가져오기",enabled=true,status=""},
             new{id="exit",type="exit",label="앱 종료",enabled=true,status=""}};

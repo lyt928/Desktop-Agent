@@ -19,7 +19,7 @@ public static class KeySetup
                 bool saved = false;
                 var window = CreateWindow(value =>
                 {
-                    new RelaySecrets(RelaySecrets.DefaultDirectory).Write("openai-key.dpapi", value);
+                    new RelaySecrets(RelaySecrets.DefaultDirectory).SaveKey(value);
                     saved = true;
                 });
                 window.ShowDialog();

@@ -100,5 +100,4 @@ public static class FeatureCatalog
             new FeatureEntry("Resources", "리소스 모니터링") }))
     });
 
-    public static FeatureEntry CharacterInteraction { get; } = new("CharacterInteraction", "캐릭터 상호작용 추가");
 }

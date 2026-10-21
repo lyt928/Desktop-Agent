@@ -242,9 +242,9 @@ internal static class T18NotificationTests
         await service.CheckNowAsync(); Check(!Bubbles().Any(), "dismissed delivered batch does not reappear");
         now = now.AddMinutes(10); await service.CheckNowAsync(); bubble = Bubbles().Single();
         Check(Text(bubble).Contains(first.Title) && !Text(bubble).Contains(second.Title), "due snooze reopens only the selected item");
-        bubble.Close(); character.ToggleDoNotDisturb();
+        bubble.Close(); character.ToggleMode(DesktopAgent.Character.CompanionMode.Focus);
         try { Check(!await ui.PresentAsync(new NotificationBatch(now, new[] { Candidate(first, first.RemindAt) })), "actual presenter reports suppression as not delivered"); }
-        finally { character.ToggleDoNotDisturb(); }
+        finally { character.ToggleMode(DesktopAgent.Character.CompanionMode.Focus); }
         character.Hide();
         try { Check(!await ui.PresentAsync(new NotificationBatch(now, new[] { Candidate(first, first.RemindAt) })), "actual presenter reports hidden character as not delivered"); }
         finally { character.Show(); }

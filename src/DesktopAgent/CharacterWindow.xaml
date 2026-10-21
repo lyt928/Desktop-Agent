@@ -8,7 +8,9 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True">
     <Grid Background="{x:Null}">
         <Grid x:Name="CharacterVisual" Background="{x:Null}" RenderTransformOrigin="0.5,0.72">
-            <Grid.RenderTransform><ScaleTransform x:Name="Pose" /></Grid.RenderTransform>
+            <Grid.RenderTransform><TransformGroup><ScaleTransform x:Name="Pose" />
+                <RotateTransform x:Name="InteractionTilt" /><TranslateTransform x:Name="InteractionLift" />
+            </TransformGroup></Grid.RenderTransform>
             <Viewbox x:Name="Placeholder" Stretch="Fill">
                 <!-- Code-drawn duck. A composite concept image is never used as a sprite. -->
                 <Canvas Width="96" Height="96" Background="{x:Null}" RenderOptions.EdgeMode="Aliased">
@@ -50,6 +52,21 @@
                            FontSize="14" TextWrapping="Wrap"/>
             </Border>
         </Popup>
+        <Popup x:Name="ManualHint" PlacementTarget="{Binding ElementName=CharacterVisual}"
+               Placement="Top" VerticalOffset="-4" AllowsTransparency="True" StaysOpen="True"
+               Focusable="False" IsHitTestVisible="False">
+            <Border Background="{DynamicResource Theme.solid}" BorderBrush="{DynamicResource Theme.edge}"
+                    BorderThickness="1" CornerRadius="6" Padding="9,6">
+                <TextBlock Text="방향키 이동 · Esc 종료&#10;마우스를 올리면 종료 버튼" TextAlignment="Center" FontSize="12" FontFamily="{DynamicResource Theme.Font}"
+                           Foreground="{DynamicResource Theme.ink}" />
+            </Border>
+        </Popup>
+        <Button x:Name="EndManualButton" Content="종료" Visibility="Collapsed"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Padding="8,4" MinHeight="28"
+                FontSize="12" FontFamily="{DynamicResource Theme.Font}" Focusable="False" IsTabStop="False"
+                Background="{DynamicResource Theme.solid}" Foreground="{DynamicResource Theme.ink}"
+                BorderBrush="{DynamicResource Theme.edge}" BorderThickness="1"
+                AutomationProperties.Name="직접 조작 종료" />
         <Popup x:Name="TimerBadge" PlacementTarget="{Binding ElementName=CharacterVisual}"
                Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" StaysOpen="True"
                Focusable="False" IsHitTestVisible="False">

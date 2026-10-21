@@ -40,12 +40,12 @@ public sealed class SettingsWindow : DesktopAgent.Appearance.ProductWindow
         var footer = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         DockPanel.SetDock(footer, Dock.Bottom);
         grid.Children.Add(footer);
-        var quiet = AddButton("Quiet", "", () => { });
-        void RefreshQuiet() { quiet.Content = character.DoNotDisturb ? "✓ 방해 금지" : "방해 금지";
-            DesktopAgent.Appearance.ThemeControls.SetSelected(quiet, character.DoNotDisturb); }
-        quiet.Click += (_, _) => { character.ToggleDoNotDisturb(); RefreshQuiet(); };
-        RefreshQuiet();
-        footer.Children.Add(quiet);
+        var focus = AddButton("Focus", "", () => { });
+        void RefreshFocus() { focus.Content = character.Mode == Character.CompanionMode.Focus ? "✓ 집중 모드" : "집중 모드";
+            DesktopAgent.Appearance.ThemeControls.SetSelected(focus, character.Mode == Character.CompanionMode.Focus); }
+        focus.Click += (_, _) => { character.ToggleMode(Character.CompanionMode.Focus); RefreshFocus(); };
+        RefreshFocus();
+        footer.Children.Add(focus);
         footer.Children.Add(AddButton("ExitApp", "앱 종료", () => { Close(); exit(); }));
         var list = new StackPanel();
         grid.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -60,7 +60,9 @@ public sealed class SettingsWindow : DesktopAgent.Appearance.ProductWindow
         }
         list.Children.Add(new TextBlock { Text = "캐릭터", FontSize = 17, FontWeight = FontWeights.Bold,
             Margin = new Thickness(0, 14, 0, 8) });
-        AddFeature(FeatureCatalog.CharacterInteraction);
+        var interaction = Note("직접 조작 · 클릭 인사 · Dance 사용 가능\n캐릭터 메뉴에서 직접 조작과 10초 춤을 시작합니다.\n집중 모드는 자동 배회와 알림을 잠시 멈춥니다.");
+        RegisterName("Setting_CharacterInteraction", interaction);
+        list.Children.Add(interaction);
         var storageEffects = new CheckBox { Name = "StorageEffects", Content = "펫 창고 반응 표시 (이번 실행)",
             IsChecked = character.StorageEffectsEnabled, Margin = new Thickness(0, 8, 0, 8) };
         RegisterName("StorageEffects", storageEffects);

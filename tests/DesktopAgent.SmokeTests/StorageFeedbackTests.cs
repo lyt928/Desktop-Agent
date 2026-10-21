@@ -59,7 +59,7 @@ internal static class StorageFeedbackTests
                 {
                     if (mode == "off") pet.SetStorageEffectsEnabled(false);
                     if (mode == "hidden") pet.Hide();
-                    if (mode == "quiet") pet.ToggleDoNotDisturb();
+                    if (mode == "quiet") pet.ToggleMode(DesktopAgent.Character.CompanionMode.Focus);
                     var categories = (ComboBox)window.FindName("CategoryFilter"); categories.SelectedIndex = 2;
                     var scan = window.PreviewAsync(new[] { source, Path.Combine(root, "missing") });
                     await Pump();
@@ -95,13 +95,13 @@ internal static class StorageFeedbackTests
                     }
                     if (mode is "off" or "hidden" or "quiet")
                     {
-                        pet.SetStorageEffectsEnabled(true); if (!pet.IsVisible) pet.Show(); if (pet.DoNotDisturb) pet.ToggleDoNotDisturb();
+                        pet.SetStorageEffectsEnabled(true); if (!pet.IsVisible) pet.Show(); if (pet.Mode == DesktopAgent.Character.CompanionMode.Focus) pet.ToggleMode(DesktopAgent.Character.CompanionMode.Focus);
                         await Pump(); Check(!pet.IsStorageBubbleVisible, "suppressed results are not replayed on restore");
                     }
                     // Repeat the same write with an actual failing commit under each presentation condition.
                     if (mode == "off") pet.SetStorageEffectsEnabled(false);
                     if (mode == "hidden") pet.Hide();
-                    if (mode == "quiet") pet.ToggleDoNotDisturb();
+                    if (mode == "quiet") pet.ToggleMode(DesktopAgent.Character.CompanionMode.Focus);
                     history.Clear(); saveFails = true;
                     await window.PreviewAsync(new[] { source }); await window.AcceptPendingAsync(); await Pump();
                     Check(feedback.Latest?.Phase == StoragePhase.Failed && !history.Any(n => n.Phase == StoragePhase.Registered) && window.Pending is not null && saved == File.ReadAllText(db), mode + ": failed save preserves data and never emits completion");
@@ -154,7 +154,7 @@ internal static class StorageFeedbackTests
             for (int i = 0; i < 10000; i++) feedback.Publish(new(StoragePhase.Scanning, "확인 중"));
             feedback.Publish(new(StoragePhase.Failed, "마지막 실제 오류")); await Pump();
             Check(pet.StoragePresentationCount == count + 1 && pet.StorageCueText == "확인!" && (string)pet.ToolTip == "마지막 실제 오류", "10000 consecutive events coalesce to latest actual result without animation backlog");
-            pet.ToggleDoNotDisturb(); Check(!pet.IsStorageBubbleVisible, "enabling quiet mode immediately clears active storage reaction"); pet.ToggleDoNotDisturb();
+            pet.ToggleMode(DesktopAgent.Character.CompanionMode.Focus); Check(!pet.IsStorageBubbleVisible, "enabling focus mode immediately clears active storage reaction"); pet.ToggleMode(DesktopAgent.Character.CompanionMode.Focus);
             feedback.Publish(new(StoragePhase.Saving, "저장 중")); pet.Hide(); pet.Show(); await Pump(); Check(!pet.IsStorageBubbleVisible, "queued presentation is discarded on hide and not replayed");
             feedback.Publish(new(StoragePhase.ConnectionRequired, "원본 연결 확인 필요")); await Pump(); Check(pet.StorageCueText == "확인!", "T09 connection-state presentation contract needs no refresh engine");
             var settings = new SettingsWindow(pet, () => { }); settings.Open();
