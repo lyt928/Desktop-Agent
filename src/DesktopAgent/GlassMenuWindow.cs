@@ -106,9 +106,27 @@ public sealed class GlassMenuWindow : Window
         var local=PointFromScreen(new Point(origin.X,origin.Y));
         open=true;ownsMenuPause=true;character.SetMenuOpen(true);web.IsHitTestVisible=true;
         Publish("open",new{x=local.X,y=local.Y});
-        NativeWindow.SetMenuPassive(handle,false);ShowActivated=true;Opacity=1;Topmost=true;
+        // Keep the old composition texture invisible until this generation's initial
+        // animation frame has reached the page compositor.
+        NativeWindow.SetMenuPassive(handle,false);ShowActivated=true;Opacity=.01;Topmost=true;
         Show();Activate();web.Focus();
+        _=CheckPresentationAsync(generation);
         return true;
+    }
+
+    private async Task CheckPresentationAsync(int ticket)
+    {
+        await Task.Delay(3000);
+        if(!closing&&open&&generation==ticket&&Opacity<.02)Fail("메뉴 화면을 표시하지 못했습니다.");
+    }
+
+    private static async Task PresentationFramesAsync()
+    {
+        var painted=new TaskCompletionSource();int frames=0;
+        EventHandler render=(_,_)=>{if(++frames==2)painted.TrySetResult();};
+        CompositionTarget.Rendering+=render;
+        try {await Task.WhenAny(painted.Task,Task.Delay(250));}
+        finally {CompositionTarget.Rendering-=render;}
     }
 
     public void Dismiss(bool animate=true)
@@ -156,6 +174,14 @@ public sealed class GlassMenuWindow : Window
             }
             if(type=="dismissed"){
                 if(root.TryGetProperty("generation",out var t)&&t.TryGetInt32(out int ticket))HideNow(ticket);
+                return;
+            }
+            if(type=="presented"){
+                if(open&&root.TryGetProperty("generation",out var shown)&&shown.TryGetInt32(out int ticket)&&ticket==generation){
+                    // Let the composition control consume the new transparent first frame.
+                    await PresentationFramesAsync();
+                    if(open&&!closing&&ticket==generation){Opacity=1;Post(new{type="reveal",generation=ticket});}
+                }
                 return;
             }
             // A sleeping/preparing web surface cannot dispatch app commands.

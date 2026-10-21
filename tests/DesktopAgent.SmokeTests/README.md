@@ -42,3 +42,9 @@ $smokeExe = './tests/DesktopAgent.SmokeTests/bin/Release/net10.0-windows10.0.190
 RF-02 종료 진단은 `ShutdownAsync`, `IsStopping`, `StartupCompletion`, `ResourcesReleased`, `ShutdownErrors` 경계를 사용한다. 합성 날씨 서비스·창고 창 주입과 후속 타이머 확인에는 기존 private 필드 어댑터를 유지한다. 운영체제의 강제 종료/프로세스 강제 중단은 정상 종료 보장 범위가 아니다.
 
 RF-08 측정은 `--query-cost-only`로 별도 실행합니다. 격리된 합성 일정 1천/1만/5만 건의 준비·워밍업을 제외한 5회 중앙값/최대값과 실제 모델로 읽은 행 수를 출력합니다. SQLite 내부 탐색 행 수나 실제 사용자 환경의 성능 보장은 아닙니다.
+
+UI-PERF-01은 `--ui-performance-only`로 별도 실행합니다. 실제 WPF/WebView2의 격리된 680×680 로컬 HTML에서 최초 열기·일반 메시지 8회(100ms 간격)·DOM 변경 40회·재열기를 분리 측정하고, 공통/창고 배경의 Render 요청 1,000회를 같은 dispatcher turn에 넣어 Input 우선순위 callback까지의 대기를 출력합니다. `theme-publish`, `web-preview`, `snapshot-render`, `snapshot`의 횟수/총 시간/최대값은 opt-in 계측이며 기본 실행에는 수집기가 없습니다. `snapshot` 시간은 마지막 요청 후 대기와 PNG/합성을 포함하고, 각 세부 시간과 합산하지 않습니다. 프로세스 카운터에는 앱이 미리 준비하는 메뉴도 포함될 수 있으므로 특정 fixture 테마의 정확한 횟수는 문서 안의 수신 카운터로 따로 검증합니다.
+
+같은 옵션에서 일반 명령의 불필요한 캡처 방지, DOM 변경 병합, 테마 갱신/idle, 진행 중 무효화 후 재캡처, 숨김/재열기, 문서·폰트 준비, reduced motion, dirty 상태 닫기의 오래된 이미지 방지, 배경 예약 취소/해제를 회귀 검사합니다. 임시 HTML/프로필/JSON만 사용하며 실API·사용자 파일은 사용하지 않습니다. 고정 대기가 들어간 wall 시간과 합성 burst의 dispatcher 지연은 FPS나 실제 클릭 응답 시간의 보장이 아닙니다. 원본 계측 소스/하네스와 전후 로그는 로컬 `.tools/ui-perf-01-instrumented-before/`, `.tools/ui-perf-01-before.log`, `.tools/ui-perf-01-after-final.log`에 기록합니다. 기본 검사 목록에는 자동 편입하지 않습니다.
+
+지속 재사용하는 GlassMenuWindow는 기능 창의 테마 전송 중복 제거에서 제외하여 기존 navigation/신뢰 메시지별 전송 시점을 유지합니다. 같은 전용 옵션에서 sleeping/표시/재열기 lifecycle의 실제 테마 수신 횟수와 메뉴 snapshot 제외를 별도로 검사합니다. 메뉴 호환 보정 뒤 최종 로그는 `.tools/ui-perf-01-menu-compat-ui-performance-only.log`이며, 메뉴 first-frame을 포함한 기존 회귀는 `.tools/ui-perf-01-menu-compat-glass-only.log`입니다.

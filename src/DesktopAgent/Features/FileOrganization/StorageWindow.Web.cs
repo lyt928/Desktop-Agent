@@ -30,7 +30,7 @@ public sealed partial class StorageWindow
 
     private void ConfigureWebSurface()
     {
-        IsVisibleChanged+=(_,_)=> {if(IsVisible)Appearance.GenieMotion.ReserveOrigin(this);};
+        IsVisibleChanged+=(_,_)=> {if(IsVisible){Appearance.GenieMotion.ReserveOrigin(this);Appearance.GenieMotion.PrepareOpen(this);}else if(storageWeb.CoreWebView2 is null)Appearance.GenieMotion.Stop(this);};
         storageWeb.DefaultBackgroundColor=System.Drawing.Color.Transparent;
         var surface=new Grid();surface.Children.Add(storageWeb);surface.Children.Add(webNotice);surface.Children.Add(windowDragArea);Content=surface;
         WindowChrome.SetIsHitTestVisibleInChrome(windowDragArea,true);
@@ -38,7 +38,7 @@ public sealed partial class StorageWindow
         windowDragArea.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed&&IsVisible&&!webClosing&&popupKind is null){e.Handled=true;DragMove();}};
         Loaded+=async(_,_)=>await InitializeWebSurfaceAsync();
         Activated+=(_,_)=>{if(webPrepared)storageWeb.Focus();};
-        Closed+=(_,_)=>{webClosing=true;webReady.TrySetCanceled();storageWeb.Dispose();};
+        Closed+=(_,_)=>{webClosing=true;Appearance.GenieMotion.ReleasePreparation(this);webReady.TrySetCanceled();storageWeb.Dispose();};
     }
     private async Task InitializeWebSurfaceAsync()
     {
@@ -93,6 +93,7 @@ public sealed partial class StorageWindow
         if (!StorageWebCommand.TryParse(message.WebMessageAsJson, out var command))
         { LocalDiagnostics.Record(FailureArea.StorageCommand); return; }
         string action = command!.Type;
+        if(action is "appearance-ready" or "appearance-dirty")return;
         if(action=="ready"){webPrepared=true;PublishStorage();return;}
         if(action=="prepared"){webNotice.Visibility=Visibility.Collapsed;if(IsVisible)storageWeb.Focus();webReady.TrySetResult();PublishStorage();return;}
         if(!webReady.Task.IsCompletedSuccessfully||!IsVisible||!IsEnabled||webClosing)return;

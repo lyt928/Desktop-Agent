@@ -95,7 +95,9 @@ internal static class AppearanceTests
         var subtitle=new DesktopAgent.Views.SubtitleWindow();subtitle.Show();await Paint(subtitle,Path.Combine(output,"native-subtitle.png"));subtitle.Close();
         DesktopAgent.Features.StickyNotes.StickyNoteWindow.OpenNew();var note=Application.Current.Windows.OfType<DesktopAgent.Features.StickyNotes.StickyNoteWindow>().Single();await Paint(note,Path.Combine(output,"native-note.png"));note.Close();
         // A real native transition, followed by interruption and the reduced-motion path.
-        AppTheme.MotionOverride=false;settings=new SettingsWindow(character,()=>{});settings.Show();await Task.Delay(50);GenieMotion.Stop(settings);
+        AppTheme.MotionOverride=false;settings=new SettingsWindow(character,()=>{});settings.Show();
+        Check(settings.Opacity==0&&GenieMotion.IsPreparing(settings),"native first show is gated before its live frame can flash");
+        await Task.Delay(50);GenieMotion.Stop(settings);
         GenieMotion.From(character.PointToScreen(new Point(character.ActualWidth/2,character.ActualHeight/2)));GenieMotion.Open(settings);
         Check(GenieMotion.ActiveCount>0&&settings.Opacity<.02,"native genie starts from an actual screen anchor");
         var middle=settings.PointToScreen(new Point(settings.ActualWidth/2,settings.ActualHeight/2));
@@ -105,6 +107,14 @@ internal static class AppearanceTests
         if(source is not null)Check(!IsWindowVisible(source.Handle),"native backdrop stays hidden while the window unfolds");
         await Task.Delay(160);var transition=Application.Current.Windows.Cast<Window>().FirstOrDefault(w=>w.Title=="Desktop Agent · 창 전환");
         Check(transition is not null,"native mesh transition has a visible overlay");
+        if(transition is not null){
+            var viewport=Elements<System.Windows.Controls.Viewport3D>(transition).Single();
+            var geometry=(System.Windows.Media.Media3D.GeometryModel3D)((System.Windows.Media.Media3D.ModelVisual3D)viewport.Children[0]).Content;
+            var texture=(BitmapSource)((ImageBrush)((System.Windows.Media.Media3D.EmissiveMaterial)geometry.Material).Brush).ImageSource;
+            var pixel=new byte[4];texture.CopyPixels(new Int32Rect(texture.PixelWidth/2,texture.PixelHeight/2,1,1),pixel,4,0);
+            Check(pixel[3]>=250&&transition.Opacity==1,"genie carries a dense surface without an extra opacity fade");
+            texture.CopyPixels(new Int32Rect(0,0,1,1),pixel,4,0);Check(pixel[3]==0,"dense genie retains transparent rounded outer corners");
+        }
         if(transition is not null)await Paint(transition,Path.Combine(output,"native-genie-mid.png"));
         GenieMotion.Stop(settings);Check(GenieMotion.ActiveCount==0&&settings.Opacity==1,"interruption restores live window and removes overlay");
         if(source is not null)Check(IsWindowVisible(source.Handle),"native backdrop returns with the restored live window");
@@ -113,6 +123,10 @@ internal static class AppearanceTests
         settings.Close();Check(!settings.IsVisible&&GenieMotion.ActiveCount>0,"accepted close keeps only the reverse visual overlay");
         Check(GenieMotion.LastAnchor is Point closeAnchor&&(closeAnchor-visibleAnchor).Length<1,"closing returns to the character's current visible position rather than the vanished menu icon");
         await Task.Delay(600);Check(GenieMotion.ActiveCount==0,"reverse transition releases its overlay");character.Left=originalLeft;
+        var unrenderable=new ProductWindow {Width=160,Height=100,Opacity=.7};unrenderable.Show();
+        await Task.Delay(3200);
+        Check(!GenieMotion.IsPreparing(unrenderable)&&unrenderable.Opacity==.7,"unrenderable entrance expires safely and restores the requested live opacity");
+        unrenderable.Close();
         Check(typeof(App).Assembly.GetType("DesktopAgent.RadialMenuWindow") is null&&typeof(App).Assembly.GetType("DesktopAgent.LinearMenuWindow") is null,"retired menu implementations are absent from the shipped application");
         AppTheme.MotionOverride=true;settings=new SettingsWindow(character,()=>{});settings.Show();GenieMotion.Open(settings);Check(GenieMotion.ActiveCount==0,"reduced motion has no animated overlay");settings.Close();
         Console.WriteLine($"Appearance checks: {checks}; evidence: {output}");

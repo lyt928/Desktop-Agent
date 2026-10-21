@@ -89,6 +89,8 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         conversation.Content = messages;
+        System.Windows.Automation.AutomationProperties.SetName(Input, "메시지 입력");
+        System.Windows.Automation.AutomationProperties.SetHelpText(Input, "Enter로 전송하고 Shift+Enter로 줄바꿈합니다.");
         conversation.SizeChanged += (_, _) =>
         {
             foreach (var bubble in messages.Children.OfType<Grid>().SelectMany(row => row.Children.OfType<Border>()))

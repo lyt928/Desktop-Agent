@@ -2,6 +2,10 @@
 
 현재 카드 상태가 DONE 또는 CLOSED인 작업을 보관합니다. CLOSED는 사용자 요청으로 작업을 종료한 상태이며 전체 기능 완료를 뜻하지 않습니다. 상세 합의·증거·미검증 항목과 기존 상태는 각 카드에 그대로 남아 있습니다.
 
+- [UI-MOTION-01](UI-MOTION-01.md) DONE: 첫 표시 깜빡임·선형 그림자·지니 농도 보정. 전체37/37·1,782 PASS·성능30·네이티브57 PASS.
+- [UI-HARDEN-01](UI-HARDEN-01.md) DONE: 감사 A01~A03 보강·전체37/37·1,778 PASS·성능28 PASS·최소 창 화면 확인.
+- [UI-AUDIT-01](UI-AUDIT-01.md) DONE(감사): 조건부13/20·개선6건. 후속 UI-HARDEN-01에서 A01~A03 구현.
+- [UI-PERF-01](UI-PERF-01.md) DONE: Multi-Agent UI 최적화·중복 캡처/배경 갱신 감소·최종 독립 전체37/37·1,765 PASS.
 - [RF-07](RF-07.md) / [RF-08](RF-08.md) DONE: 공통 경계·파일 책임 정리·기간 조회 개선. Release·종료6/6·전체37/37·1,765 assertion PASS.
 - [RF-05](RF-05.md) DONE: 채팅 작업 상태 분리·종료6/6·전체37/37·1,738 assertion PASS.
 - [RF-04](RF-04.md) DONE: Todo 편집·저장 조정자·Todo5/5·종료6/6·최종 전체37/37·1,725 assertion PASS.

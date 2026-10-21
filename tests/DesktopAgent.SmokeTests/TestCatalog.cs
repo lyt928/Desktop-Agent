@@ -58,6 +58,7 @@ internal static class TestCatalog
         Suite("translation-recovery", "mixed/WPF+mock", TranslationRecoveryTests.RunAsync),
         new("note-shutdown-prepare", "WPF", true, c => { c.NoteShutdownCheck = OrganizerTests.PrepareNoteShutdownCheck(); return Task.CompletedTask; }),
         new("query-cost", "SQLite/synthetic-benchmark", false, _ => QueryCostTests.RunAsync()),
+        new("ui-performance", "Windows/WPF+WebView2/synthetic-benchmark", false, _ => UiPerformanceTests.RunAsync()),
         new("appearance", "Windows/WPF+WebView2", false, c => AppearanceTests.RunAsync(c.Character)),
         new("appearance-extra", "Windows/WPF+WebView2", false, c => AppearanceTests.ExtraAsync(c.Character)),
         new("appearance-controls", "Windows/WPF", false, c => AppearanceTests.ControlsAsync(c.Character)),
@@ -70,6 +71,7 @@ internal static class TestCatalog
     internal static readonly TestOption[] Options =
     [
         new("--query-cost-only", ["query-cost"]),
+        new("--ui-performance-only", ["ui-performance"]),
         new("--notifications-only", ["notifications"]),
         new("--chat-tasks-only", ["chat-tasks"]), new("--chat-ai-only", ["chat-ai"]),
         new("--schedule-inputs-only", ["schedule-inputs"]),

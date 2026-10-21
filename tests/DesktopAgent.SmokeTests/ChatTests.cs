@@ -53,6 +53,8 @@ internal static class ChatTests
         using var failure=new ChatSession(new MockAiService(failureLedger,new FixedMockAiProvider()),failureLedger,failureHistory);
         Check(await failure.SendAsync(FixedMockAiProvider.ExactSchedule,"schedule.draft") is null&&failure.Draft is null,"history write failure cannot expose an unsaved result");
         var failureWindow=new ChatWindow(()=>Task.FromResult(failure)); failureWindow.Show(); await failureWindow.Ready;
+        var inputPeer=new System.Windows.Automation.Peers.TextBoxAutomationPeer(failureWindow.Input);
+        Check(inputPeer.GetName()=="메시지 입력"&&inputPeer.GetHelpText().Contains("Shift+Enter"),"input exposes purpose and keyboard instructions through UI Automation");
         failureWindow.Input.Text="합성 보존"; await failureWindow.SendAsync("chat.answer");
         Check(failureWindow.Input.Text=="합성 보존","failed local write preserves WPF input for retry"); failureWindow.Close();
         var menu=FeatureCatalog.Groups.SelectMany(x=>x.Entries).Single(x=>x.Id=="Chat");
