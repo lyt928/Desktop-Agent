@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using DesktopAgent.Features;
 using DesktopAgent.Features.StickyNotes;
 using DesktopAgent.Features.Campus;
+using DesktopAgent.Features.ClipboardShelf;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -98,6 +99,7 @@ public static class FeatureCatalog
         })),
 
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
+            new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available, ClipboardShelfWindow.Open),
             new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
             new FeatureEntry("Resources", "리소스 모니터링") }))
     });
