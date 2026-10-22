@@ -37,7 +37,7 @@ namespace DesktopAgent.Views
             StateText.Text = update.Message;
             if (update.State == SpeechState.ModelMissing) ready = false;
             if (update.State is SpeechState.Idle or SpeechState.Stopping or SpeechState.Failed or SpeechState.ModelMissing)
-                SubtitleTextBlock.Text = "시작을 누른 뒤 인식한 문장이 여기에 표시됩니다.";
+                SubtitleTextBlock.Text = "";
             Update();
         });
         private void Recognized(object? sender, SpeechText text) => Dispatch(() => {

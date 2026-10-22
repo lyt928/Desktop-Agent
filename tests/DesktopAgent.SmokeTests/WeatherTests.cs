@@ -212,7 +212,7 @@ internal static class WeatherTests
             var scroll=Find<ScrollViewer>(window).First(s=>s.Content is StackPanel panel&&panel.Children.OfType<StackPanel>().Count()>=3);
             Check(scroll.ScrollableHeight>0&&Find<Button>(window).Single(b=>Equals(b.Content,"안내 설정 저장")).IsVisible,"compact window scrolls forecasts while keeping settings available");
             now=now.AddHours(3);client.Error="network";Click(window,"선택 지역 조회");await Until(()=>client.Calls==2&&!service.Busy);
-            Check(Find<TextBlock>(window).Any(t=>t.Text.Contains("이전 발표의 예보")),"failed refresh keeps visibly stale cached forecast");
+            Check(service.Stale&&Find<TextBlock>(window).Any(t=>t.Text=="이전 예보"),"failed refresh keeps visibly stale cached forecast");
             Check(FeatureCatalog.Groups.SelectMany(g=>g.Entries).Single(x=>x.Id=="Weather").CanOpen,"weather remains connected to common menu");
         }
         finally{window.Close();}

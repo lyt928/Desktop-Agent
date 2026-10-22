@@ -133,7 +133,6 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 0) };
         title.Children.Add(new TextBlock { Text = "작업 도우미", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Appearance.AppTheme.Brush("ink") });
-        title.Children.Add(new TextBlock { Text = "기본 로컬 · AI는 전송 전 별도 확인", FontSize = 12, Foreground = Appearance.AppTheme.Brush("muted"), Margin = new Thickness(0, 2, 0, 0) });
         bar.Children.Add(title);
         Grid.SetColumn(clear, 1);
         clear.Margin = new Thickness(0, 0, 16, 0);
@@ -172,14 +171,6 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         localActions.Children.Add(BuildPasteButton()); panel.Children.Add(localActions);
         panel.Children.Add(BuildAiActions());
 
-        var hint = new TextBlock
-        {
-            Text = "예: 내일 오후 3시 팀 회의 · Enter 전송, Shift+Enter 줄바꿈",
-            FontSize = 12,
-            Foreground = Appearance.AppTheme.Brush("muted"),
-            Margin = new Thickness(14, 0, 14, 4)
-        };
-        panel.Children.Add(hint);
         status.Margin = new Thickness(14, 3, 14, 8);
         panel.Children.Add(status);
         return panel;
@@ -198,7 +189,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
             if (closed) { session.Dispose(); return; }
             await session.PruneAsync();
             await RefreshAsync();
-            if (!closed && status.Text == "대화 기록을 불러오는 중이에요.") status.Text = "기본 전송은 로컬 처리입니다. AI 사용은 별도로 확인합니다.";
+            if (!closed && status.Text == "대화 기록을 불러오는 중이에요.") status.Text = "";
         }
         catch (Exception)
         {
@@ -382,7 +373,6 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
     private void AddWelcomeMessage()
     {
         messages.Children.Clear();
-        AddBotMessage("요청을 초안으로 만든 뒤 확인받고 저장해요.\n일정: 내일 오후 3시 팀 회의\n다른 작업: 할 일: 보고서 제출 / 메모: 준비물 확인 / 타이머: 25분 집중 / 파일 규칙: PDF를 보고서 분류에 넣기");
     }
 
     private void AddUserMessage(string text) => AddBubble(

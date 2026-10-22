@@ -108,10 +108,6 @@ public partial class CharacterWindow : Window
             UpdatePose();
         };
         bubbleTimer.Tick += (_, _) => HideBubble();
-        ManualHint.Opened += (_, _) => {
-            if (PresentationSource.FromVisual(ManualHint.Child) is HwndSource source)
-                NativeWindow.Configure(source.Handle, clickThrough: true);
-        };
         NotificationBubble.Opened += (_, _) => {
             if (PresentationSource.FromVisual(NotificationText) is HwndSource source)
                 NativeWindow.Configure(source.Handle, clickThrough: true);
@@ -122,7 +118,6 @@ public partial class CharacterWindow : Window
                 NativeWindow.Configure(source.Handle, clickThrough: true);
         };
         LocationChanged += (_, _) => {
-            if (ManualHint.IsOpen) { ManualHint.HorizontalOffset += 1; ManualHint.HorizontalOffset -= 1; }
             if (TimerBadge.IsOpen) {
                 EnsureTimerBadgeSpace();
                 TimerBadge.HorizontalOffset += 1;

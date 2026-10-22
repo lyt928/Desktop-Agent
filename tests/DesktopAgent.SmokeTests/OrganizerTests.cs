@@ -94,7 +94,7 @@ internal static class OrganizerTests
             picker.SelectedDate=new DateTime(2026,10,15);
             var timed=Visuals<CheckBox>(todo).First(x=>Equals(x.Content,"시간 지정")); timed.IsChecked=true;
             var clock=Visuals<TextBox>(todo).First(x=>x.MaxLength==5); clock.Text="15:00";
-            var reminder=Visuals<CheckBox>(todo).First(x=>Equals(x.Content,"알림 켜기 (오늘 안내에도 포함)"));
+            var reminder=Visuals<CheckBox>(todo).First(x=>Equals(x.Content,"알림"));
             Check(reminder.IsChecked!=true,"T17 schedule UI keeps reminder off until explicitly selected");
             await todo.ReloadAsync();
             Check(clock.Text=="15:00"&&clock.IsVisible,"T17 schedule unapplied time survives automatic reload");

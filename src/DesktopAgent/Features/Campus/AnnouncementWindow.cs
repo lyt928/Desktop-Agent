@@ -30,8 +30,6 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
         ResizeMode = ResizeMode.CanResize;
         var stack = new StackPanel { Margin = new Thickness(22, 12, 22, 22) };
         Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        stack.Children.Add(new TextBlock { Text = "LMS 공지 문장을 복사해 붙여 넣어 주세요. 시험과 과제를 각각 찾아 보여드려요.",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
         AddLabel(stack, "공지 원문", notice);
         AddButton(stack, "클립보드 문장 붙여넣고 분석", PasteText);
         AddButton(stack, "입력한 문장 다시 분석", ParseText);

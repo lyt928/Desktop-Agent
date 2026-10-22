@@ -16,8 +16,9 @@ public sealed partial class RecordingWindow
         if (summaryTab is null) return;
         results.Children.Clear(); resultScroll.ScrollToTop();
         var info = (recordings.SelectedItem as Row)?.Info;
-        detailTitle.Text = info is null ? "새 회의를 기록해 보세요" : $"{info.Created.ToLocalTime():M월 d일} 회의";
-        detailMeta.Text = info is null ? "녹음은 이 PC에 저장됩니다." : $"{info.Created.ToLocalTime():HH:mm} 시작 · {Clock(info.DurationSeconds)}" + (info.Synthetic ? " · 합성 시험 자료" : " · 로컬 원본");
+        detailTitle.Text = info is null ? "회의 기록" : $"{info.Created.ToLocalTime():M월 d일} 회의";
+        detailMeta.Text = info is null ? "" : $"{info.Created.ToLocalTime():HH:mm} 시작 · {Clock(info.DurationSeconds)}" + (info.Synthetic ? " · 합성 시험 자료" : "");
+        detailMeta.Visibility = info is null ? Visibility.Collapsed : Visibility.Visible;
         foreach (var (button, selected) in new[] { (summaryTab, showingSummary), (transcriptTab, !showingSummary) })
         {
             button.SetResourceReference(Control.BackgroundProperty, selected ? "Theme.selected" : "Theme.hover");
@@ -27,17 +28,15 @@ public sealed partial class RecordingWindow
         bool hasContent = showingSummary ? transcript?.Summary.Length is > 0 : transcript?.Segments.Length is > 0;
         emptyContent.Visibility = hasContent ? Visibility.Collapsed : Visibility.Visible;
         resultScroll.Visibility = hasContent ? Visibility.Visible : Visibility.Collapsed;
-        emptyTitle.Text = info is null ? "회의가 끝나도, 기록은 여기에" : info.DeletedAt is not null ? "휴지통에 있는 녹음입니다" : showingSummary ? "중요한 내용을 한눈에" : "회의 내용을 문장으로";
-        emptyHint.Text = info is null ? "위의 ‘녹음 시작’을 누르세요.\n저장한 회의를 왼쪽에서 선택하면 전사와 요약을 다시 볼 수 있습니다."
-            : info.DeletedAt is not null ? "원본은 보존되어 있습니다. 더보기에서 복원하면 다시 사용할 수 있습니다. 휴지통은 자동으로 비워지지 않습니다."
-            : info.DurationSeconds > 300 ? "원본을 재생하거나 더보기에서 내보낼 수 있습니다. 현재 AI 처리는 5분 이내 녹음을 지원합니다."
-            : transcript is null ? "‘전사 만들기’로 음성을 글로 바꿔 보세요.\n보낼 내용과 비용을 확인한 뒤에만 처리를 시작합니다."
-            : "전사가 준비됐습니다. ‘요약 만들기’를 누르면 핵심 내용과 원문 근거를 함께 정리합니다.";
-        if (processor is null && info is { DeletedAt: null }) emptyHint.Text = "원본을 재생하거나 더보기에서 내보낼 수 있습니다. 현재 AI 처리 연결이 준비되지 않았습니다.";
+        emptyTitle.Text = info is null ? "선택한 녹음 없음" : info.DeletedAt is not null ? "휴지통" : showingSummary ? "요약 없음" : "전사 없음";
+        emptyHint.Text = info is { DeletedAt: null, DurationSeconds: > 300 } ? "AI 처리: 5분 이내 녹음" : "";
+        if (processor is null && info is { DeletedAt: null }) emptyHint.Text = "AI 연결 필요";
+        emptyHint.Visibility = emptyHint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         retention.Text = info?.DeletedAt is not null ? "원본 보존 · 자동 비움 없음"
-            : persistedTranscript is not null && resultExpiresAt is DateTimeOffset until ? $"이 PC에 저장됨 · 결과 보관 {until.ToLocalTime():yyyy.MM.dd}까지\n원본은 계속 보존됩니다."
+            : persistedTranscript is not null && resultExpiresAt is DateTimeOffset until ? $"결과 보관 {until.ToLocalTime():yyyy.MM.dd}까지"
             : transcript is not null ? "합성 시험 결과 · 현재 화면에서만 사용"
-            : "원본은 이 PC에 보존 · AI 결과는 생성 후 30일 보관";
+            : "";
+        retention.Visibility = retention.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (transcript is not null && hasContent)
         {
             var current = transcript;

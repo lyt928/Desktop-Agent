@@ -167,12 +167,12 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         dateEditor.Children.Add(time);
         var zoneLabel = new TextBlock { Text = zone.DisplayName, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3) };
         dateEditor.Children.Add(zoneLabel);
-        var remind = new CheckBox { Content = "알림 켜기 (오늘 안내에도 포함)", IsChecked = item?.ReminderEnabled == true, IsEnabled = timed.IsChecked == true };
+        var remind = new CheckBox { Content = "알림", IsChecked = item?.ReminderEnabled == true, IsEnabled = timed.IsChecked == true };
         dateEditor.Children.Add(remind);
         var lead = new ComboBox { Width = 110, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4),
             ItemsSource = new[] { "10분 전", "기한 시각" }, SelectedIndex = item?.DueAt is not null && item.RemindAt == item.DueAt ? 1 : 0 };
         dateEditor.Children.Add(lead);
-        var scheduleStatus = new TextBlock { Text = "시간·알림 변경 후 적용을 눌러주세요.", FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        var scheduleStatus = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         var apply = new Button { Content = "시간·알림 적용", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 3, 6, 3) };
         dateEditor.Children.Add(apply); dateEditor.Children.Add(scheduleStatus);
         void ToggleTime() {
@@ -182,7 +182,7 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         void MarkSchedule() {
             if (item is null || rendering) return;
             scheduleDrafts.Add(item);
-            scheduleStatus.Text = "적용 전 · 시간·알림 적용을 눌러주세요.";
+            scheduleStatus.Text = "적용 전";
         }
         timed.Checked += (_, _) => { ToggleTime(); MarkSchedule(); };
         timed.Unchecked += (_, _) => { ToggleTime(); MarkSchedule(); };
@@ -265,7 +265,7 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
                 TodoSchedule.Apply(item, picker.SelectedDate, timed.IsChecked == true ? time.Text : null,
                     remind.IsChecked == true, lead.SelectedIndex == 1 ? 0 : 10, zone);
                 scheduleDrafts.Remove(item);
-                scheduleStatus.Text = "적용됨 · 아래 저장 상태를 확인하세요.";
+                scheduleStatus.Text = "적용됨";
                 UpdateRow(); ScheduleSave();
             } catch (ArgumentException ex) { scheduleStatus.Text = ex.Message; }
         };

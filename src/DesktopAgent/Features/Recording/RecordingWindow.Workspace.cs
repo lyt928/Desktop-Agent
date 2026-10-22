@@ -115,7 +115,7 @@ public sealed partial class RecordingWindow
         DockPanel.SetDock(settings, Dock.Bottom); libraryLayout.Children.Add(settings);
         var settingsBody = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; settings.Content = settingsBody;
         settingsBody.Children.Add(Text("마이크", 12, "muted")); devices.MinHeight = 34; Label(devices, "녹음 마이크"); settingsBody.Children.Add(devices);
-        settingsBody.Children.Add(Text("참여자에게 녹음을 알려 주세요. 최대 60분 후 자동 저장됩니다. 창을 숨겨도 녹음은 계속됩니다.", 12, "muted"));
+        start.ToolTip = "최대 60분 · 창을 숨겨도 녹음은 계속됩니다.";
         MenuAction(libraryMenu, "개발용 시험 도구", () => { diagnostics.Visibility = diagnostics.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; return Task.CompletedTask; });
         diagnostics.Visibility = Visibility.Collapsed; diagnostics.Margin = new Thickness(0, 10, 0, 0);
         DockPanel.SetDock(diagnostics, Dock.Bottom); libraryLayout.Children.Add(diagnostics);
@@ -183,7 +183,6 @@ public sealed partial class RecordingWindow
         captureNotice.SetResourceReference(Border.BackgroundProperty, "Theme.solid"); captureNotice.Visibility = Visibility.Collapsed;
         var capture = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(28) };
         capture.Children.Add(Text("녹음 중", 23)); captureClock.FontSize = 48; captureClock.Margin = new Thickness(0, 12, 0, 12); capture.Children.Add(captureClock);
-        capture.Children.Add(Text("회의에 집중하세요. 중지하면 이 PC에 저장됩니다.\n창을 숨겨도 녹음은 계속됩니다.", 14, "muted"));
         discardRecording = Action(capture, "저장하지 않고 중단", () => {
             discardHint.Text = "현재 녹음을 버릴까요? 저장되지 않으며 되돌릴 수 없습니다.\n확인 전까지 녹음은 계속됩니다.";
             discardPrompt.Visibility = Visibility.Visible;
@@ -242,7 +241,8 @@ public sealed partial class RecordingWindow
         aiPanel.Visibility = active || processor is null ? Visibility.Collapsed : Visibility.Visible;
         readingFooter.Visibility = active || approvedRecording is not null ? Visibility.Collapsed : Visibility.Visible;
         if (active) { detailTitle.Text = "새 회의 녹음 중"; detailMeta.Text = Session.DeviceName; }
-        recordingHint.Text = devices.SelectedItem is RecordingDevice ? "녹음부터 요약까지, 회의별로 모아 보세요." : "마이크가 없습니다. 녹음 설정에서 장치를 확인해 주세요.";
+        recordingHint.Text = devices.SelectedItem is RecordingDevice ? "" : "마이크 없음 · 녹음 설정 확인";
+        recordingHint.Visibility = recordingHint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         play.IsEnabled = available && info is { DeletedAt: null };
         play.Content = playbackRequested ? "재생 중지" : "원본 재생";
         export.IsEnabled = trash.IsEnabled = available && info is { DeletedAt: null };

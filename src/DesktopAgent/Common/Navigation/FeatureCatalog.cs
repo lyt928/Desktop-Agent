@@ -80,7 +80,7 @@ public static class FeatureCatalog
         new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
             new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),
             new FeatureEntry("WatchTogether", "같이보기"),
-            new FeatureEntry("Translation", "음성 자막 · 번역 준비 중", FeatureAvailability.Available, OpenTranslation)
+            new FeatureEntry("Translation", "음성 자막", FeatureAvailability.Available, OpenTranslation)
         })),
 
         new FeatureGroup("Schedule", "일정·메모", Array.AsReadOnly(new[] {
@@ -94,10 +94,10 @@ public static class FeatureCatalog
             new FeatureEntry("ScheduleAutomation", "일정 등록", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
 
         new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {
-            new FeatureEntry("StorageOpen", "창고 열기 · 파일/폴더 추가", FeatureAvailability.Available,
+            new FeatureEntry("StorageOpen", "펫 창고", FeatureAvailability.Available,
                 () => ((App)System.Windows.Application.Current).Storage.Show()) })),
 
-        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅 열기 · 모형", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
+        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
 
         new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
             new FeatureEntry("News", "데일리 신문", newsOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, newsOpen),

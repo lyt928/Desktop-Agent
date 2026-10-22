@@ -32,7 +32,7 @@ internal sealed class ScheduleReviewWindow : DesktopAgent.Appearance.ProductWind
         panel.Children.Add(new TextBlock
         {
             Text = (registration.Extraction.Method == EventExtractionMethod.Ai ? "AI 일정 초안" : "로컬 규칙 추출 초안") +
-                " · " + ScheduleInput.SourceLabel(registration.Extraction.Source) + "\n확인·등록 전에는 일정이 저장되지 않습니다.",
+                " · " + ScheduleInput.SourceLabel(registration.Extraction.Source),
             TextWrapping = TextWrapping.Wrap
         });
 
@@ -53,13 +53,7 @@ internal sealed class ScheduleReviewWindow : DesktopAgent.Appearance.ProductWind
         AddRow(panel, "시간 옵션", AllDayInput);
         AddRow(panel, "시작 (HH:mm)", StartInput);
         AddRow(panel, "종료 (HH:mm, 선택)", EndInput);
-        panel.Children.Add(new TextBlock
-        {
-            Text = "서울 시간 · 시각이 없는 일정은 종일로 저장됩니다. 종료 시각은 비워 둘 수 있습니다.",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Margin = new Thickness(0, 6, 0, 0)
-        });
+        StartInput.ToolTip = EndInput.ToolTip = "서울 시간 (HH:mm)";
 
         TitleInput.Text = registration.DisplayTitle;
         DateInput.Text = registration.DisplayDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

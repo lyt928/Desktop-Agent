@@ -240,7 +240,7 @@ internal static class RecordingProcessingTests
             await window.PrepareAiAsync(false);Check(calls==0,"transmission preview is network-free");
             var ai=RecordingTests.Field<StackPanel>(window,"aiPanel");
             Check(RecordingTests.Nodes<TextBlock>(ai).Any(x=>x.Text.Contains("$0.10")&&x.Text.Contains("whisper-1")&&x.Text.Contains("기본 공급자 보관")),"preview shows exact data scope model cap and retention");
-            await window.ConfirmAiAsync();Check(calls==1&&RecordingTests.Nodes<TextBlock>(ai).Any(x=>x.Text.Contains("전사 결과를 저장")),"explicit confirmation persists and displays successful transcript");
+            await window.ConfirmAiAsync();Check(calls==1&&RecordingTests.Nodes<TextBlock>(ai).Any(x=>x.Text.StartsWith("전사 저장됨")),"explicit confirmation persists and displays successful transcript");
             await window.PrepareAiAsync(true);Check(calls==1,"summary has separate preview and confirmation");await window.ConfirmAiAsync();Check(calls==2,"summary confirmation sends once");
             await window.ReopenAiAsync();Check(calls==2,"UI reopen uses saved result without network");
             scroller.ScrollToEnd();window.UpdateLayout();var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bitmap.Render(window);

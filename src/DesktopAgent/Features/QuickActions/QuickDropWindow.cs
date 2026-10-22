@@ -35,13 +35,12 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         var panel = new StackPanel { Margin = new Thickness(18, 8, 18, 15) };
         Content = panel;
         panel.Children.Add(new TextBlock {
-            Text = paths is null ? "드롭한 문장으로 무엇을 할까요?" :
-                paths.Length == 1 ? $"{Path.GetFileName(paths[0])}으로 무엇을 할까요?" :
-                $"파일·폴더 {paths.Length}개로 무엇을 할까요?",
+            Text = paths is null ? "텍스트" :
+                paths.Length == 1 ? Path.GetFileName(paths[0]) : $"파일·폴더 {paths.Length}개",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12)
         });
         if (paths is not null)
-            AddAction(panel, "펫 창고에 등록 · 원본 유지", async () =>
+            AddAction(panel, "펫 창고에 등록", async () =>
                 await ((App)Application.Current).Storage.Show().ImportAsync(paths));
         else if (text is not null)
         {

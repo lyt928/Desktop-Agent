@@ -6,8 +6,6 @@
         Topmost="True" ShowInTaskbar="False" WindowStartupLocation="Manual">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="20,4,20,20">
-            <TextBlock Text="한국어 원문 자막 · 번역은 아직 준비 중입니다."
-                       Foreground="{DynamicResource Theme.muted}" TextWrapping="Wrap" Margin="0,0,0,16"/>
             <TextBlock x:Name="StateText" Text="준비 상태를 확인하고 있습니다."
                        TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             <TextBlock Text="모델 파일 위치" Margin="0,14,0,5"/>
@@ -17,14 +15,12 @@
                 <Button x:Name="SelectModelButton" Content="모델 파일 선택" Margin="0,0,8,6" Padding="10,6" Click="SelectModel"/>
                 <Button x:Name="CheckButton" Content="준비 상태 확인" Margin="0,0,0,6" Padding="10,6" Click="CheckReady"/>
             </WrapPanel>
-            <TextBlock x:Name="SubtitleTextBlock" Text="시작을 누른 뒤 인식한 문장이 여기에 표시됩니다."
+            <TextBlock x:Name="SubtitleTextBlock" Text=""
                        Foreground="{DynamicResource Theme.ink}" FontSize="15" TextWrapping="Wrap" Margin="0,0,0,16"/>
             <WrapPanel>
                 <Button x:Name="StartButton" Content="시작" Padding="16,7" Margin="0,0,8,6" Click="Start" IsEnabled="False"/>
                 <Button x:Name="StopButton" Content="중지" Padding="16,7" Margin="0,0,0,6" Click="Stop" IsEnabled="False"/>
             </WrapPanel>
-            <TextBlock Text="이 PC에서만 처리하며 자막을 저장하지 않습니다. 닫기 또는 Esc로 중지하고 창을 닫습니다."
-                       Foreground="{DynamicResource Theme.muted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
         </StackPanel>
     </ScrollViewer>
 </appearance:ProductWindow>

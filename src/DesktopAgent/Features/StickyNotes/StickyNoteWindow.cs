@@ -93,10 +93,10 @@ internal sealed class StickyNoteWindow : DesktopAgent.Appearance.ProductWindow
         DockPanel.SetDock(clear, Dock.Right);
         bar.Children.Add(clear);
 
-        var footer = new DockPanel { Height = 62, Margin = new Thickness(8, 0, 8, 6) };
+        var footer = new DockPanel { Margin = new Thickness(8, 0, 8, 6) };
         DockPanel.SetDock(footer, Dock.Bottom);
         layout.Children.Add(footer);
-        lifetime.Text = "닫거나 앱을 종료하면 내용이 사라집니다.";
+        lifetime.Text = "닫으면 삭제";
         lifetime.FontSize = 12;
         lifetime.Foreground = Appearance.AppTheme.Brush("muted");
         lifetime.Margin = new Thickness(0, 0, 0, 5);

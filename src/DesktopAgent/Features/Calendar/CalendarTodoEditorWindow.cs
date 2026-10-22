@@ -41,11 +41,8 @@ internal sealed class CalendarTodoEditorWindow : DesktopAgent.Appearance.Product
         AddField(root, "장소 · 선택", location);
         AddField(root, "시작일 · 선택", DateTimeRow(startDate, startTime));
         AddField(root, "마감일", DateTimeRow(dueDate, dueTime));
-        root.Children.Add(new TextBlock { Text = "시각은 선택 사항입니다. 24시간제로 입력해 주세요 (예: 17:00).",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+        startTime.ToolTip = dueTime.ToolTip = "시각 · 선택 (HH:mm)";
         AddField(root, "내용", notes);
-        if (Features.Campus.AnnouncementImport.ReadSource(item) is not null)
-            root.Children.Add(new TextBlock { Text = "붙여넣은 공지 원문은 그대로 보존됩니다.", Margin = new Thickness(0, 2, 0, 8) });
         root.Children.Add(error);
         var actions = new StackPanel { Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };

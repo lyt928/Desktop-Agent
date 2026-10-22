@@ -40,8 +40,6 @@ internal sealed class UnifiedSearchWindow : Appearance.ProductWindow
         Content = root;
         var heading = new StackPanel();
         DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
-        heading.Children.Add(new TextBlock { Text = "일정 · 할 일 · 클립보드 서랍", FontSize = 20,
-            FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 9) });
         query.ToolTip = "찾을 단어 입력";
         query.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, "통합 검색어");
         query.TextChanged += (_, _) => Render();
@@ -124,7 +122,7 @@ internal sealed class UnifiedSearchWindow : Appearance.ProductWindow
         results.Items.Clear();
         if (string.IsNullOrWhiteSpace(query.Text))
         {
-            status.Text = "찾을 단어를 입력해 주세요.";
+            status.Text = "";
             ShowSelection();
             return;
         }
@@ -144,7 +142,7 @@ internal sealed class UnifiedSearchWindow : Appearance.ProductWindow
     private void ShowSelection()
     {
         var hit = Selected;
-        details.Text = hit is null ? "결과를 선택해 주세요." :
+        details.Text = hit is null ? "" :
             string.IsNullOrWhiteSpace(hit.Detail) ? hit.Title : hit.Title + "\n\n" + hit.Detail;
         open.IsEnabled = hit?.WorkItem is not null;
         source.Visibility = hit?.HasAnnouncementSource == true ? Visibility.Visible : Visibility.Collapsed;

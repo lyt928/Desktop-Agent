@@ -124,7 +124,7 @@ internal static class TranslationRecoveryTests
     private static async Task MenuAsync()
     {
         var entry = FeatureCatalog.Groups.SelectMany(x => x.Entries).Single(x => x.Id == "Translation");
-        Check(entry.Label.Contains("번역 준비 중"), "menu identifies the original-subtitle prototype accurately");
+        Check(entry.Label == "음성 자막", "menu names the available subtitle feature without promising translation");
         entry.Open!(); var first = Application.Current.Windows.OfType<SubtitleWindow>().Single(); await first.Ready;
         entry.Open(); Check(Application.Current.Windows.OfType<SubtitleWindow>().Count() == 1, "repeated menu activation reuses one subtitle window");
         Check(Find<Button>(first).Any(x => AutomationProperties.GetName(x) == "닫기"), "real menu window exposes an accessible close button");

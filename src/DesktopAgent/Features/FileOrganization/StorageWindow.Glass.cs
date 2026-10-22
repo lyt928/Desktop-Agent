@@ -47,7 +47,7 @@ public sealed partial class StorageWindow
         sortFilter.ItemsSource = new[] { "이름순", "최근 추가순", "파일 형식순" }; sortFilter.SelectedIndex = 0;
         list.SelectionChanged += (_,_)=>SelectionChanged(); ReloadCategories();
         categoryFilter.SelectionChanged += (_,_)=>Browse(null); formatFilter.SelectionChanged += (_,_)=>Browse(null); sortFilter.SelectionChanged += (_,_)=>Browse(currentFolder);
-        status.Text = "등록 정보는 이 PC에 저장 · 원본은 그대로";
+        status.Text = "";
         ConfigureWebSurface(); Refresh();
         AllowDrop = true;
         DragOver += (_,e)=>{ e.Effects = !IsBusy&&!HasPreview&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Link:DragDropEffects.None; e.Handled=true; };
