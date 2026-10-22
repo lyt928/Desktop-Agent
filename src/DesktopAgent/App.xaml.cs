@@ -18,6 +18,7 @@ public partial class App : Application
 {
     private TrayController? tray;
     public string? ThemeSettingsPath { get; set; }
+    public string? MenuSettingsPath { get; set; }
     public string? MenuProfilePath { get; set; }
     public string? StorageWebProfilePath { get; set; }
     private Features.Recording.RecordingWindow? recording;
@@ -69,6 +70,8 @@ public partial class App : Application
     private async System.Threading.Tasks.Task InitializeAsync(StartupEventArgs e)
     {
         await Appearance.AppTheme.LoadAsync(ThemeSettingsPath ?? Appearance.AppTheme.DefaultPath);
+        await MenuVisibility.LoadAsync(MenuSettingsPath ?? (ThemeSettingsPath is null ? MenuVisibility.DefaultPath
+            : System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(ThemeSettingsPath))!, "menu-visibility.json")));
         if (IsStopping || Dispatcher.HasShutdownStarted) return;
         // ContextMenuStrip relies on WinForms message filters for Esc and dismissal.
         // WPF owns the dispatcher, so explicitly bridge it before creating the tray.

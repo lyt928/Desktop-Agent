@@ -68,6 +68,7 @@ internal static class TestCatalog
         new("query-cost", "SQLite/synthetic-benchmark", false, _ => QueryCostTests.RunAsync()),
         new("ui-performance", "Windows/WPF+WebView2/synthetic-benchmark", false, _ => UiPerformanceTests.RunAsync()),
         new("appearance", "Windows/WPF+WebView2", false, c => AppearanceTests.RunAsync(c.Character)),
+        new("modern-ui", "Windows/WPF+WebView2+settings", true, c => ModernUiTests.RunAsync(c.Character)),
         new("appearance-extra", "Windows/WPF+WebView2", false, c => AppearanceTests.ExtraAsync(c.Character)),
         new("appearance-controls", "Windows/WPF", false, c => AppearanceTests.ControlsAsync(c.Character)),
         new("schedule-prepared-real", "existing-local-artifact/WPF", false, _ => SchedulePreparedResultTests.RunAsync(true)),
@@ -87,6 +88,7 @@ internal static class TestCatalog
         new("--translation-recovery-only", ["translation-recovery"]),
         new("--schedule-prepared-only", ["schedule-prepared"]), new("--schedule-prepared-real", ["schedule-prepared-real"]),
         new("--appearance-only", ["appearance"]), new("--appearance-extra", ["appearance-extra"]), new("--appearance-controls", ["appearance-controls"]),
+        new("--modern-ui-only", ["modern-ui"]),
         new("--glass-only", ["character-ready", "glass-menu"]),
         new("--warehouse-only", ["storage", "storage-persistence", "storage-feedback", "storage-refresh", "storage-navigation", "storage-glass"]),
         new("--storage-navigation-only", ["storage-navigation"]),
@@ -111,6 +113,7 @@ internal static class TestCatalog
         ["--t24-inputs-read"] = 2, ["--t14-tasks-read"] = 2, ["--t18-pending"] = 2,
         ["--t32-seed"] = 2, ["--t32-verify"] = 2, ["--t32-init"] = 2,
         ["--theme-check"] = 3, ["--todo-crash-migrate"] = 2, ["--todo-crash-save"] = 2, ["--todo-restart"] = 2,
+        ["--menu-visibility-check"] = 3,
         ["--recording-management-crash"] = 3, ["--recording-crash"] = 2, ["--ai-crash"] = 3,
         ["--storage-seed"] = 2, ["--storage-verify"] = 2, ["--storage-crash"] = 2, ["--storage-refresh-check"] = 2,
         ["--shutdown-probe"] = 2

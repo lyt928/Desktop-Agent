@@ -50,6 +50,7 @@ internal static class Program
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         }
         if(args.Length==3&&args[0]=="--theme-check")return AppearanceTests.RestartCheck(args[1],args[2]);
+        if(args.Length==3&&args[0]=="--menu-visibility-check")return ModernUiTests.RestartCheck(args[1],args[2]);
         if (args.Length == 2 && args[0].StartsWith("--todo-")) return TodoStoreTests.ProcessCommand(args[0], args[1]);
         if (args.Length == 3 && args[0] == "--recording-management-crash")
             return RecordingManagementTests.Crash(args[1], args[2]);

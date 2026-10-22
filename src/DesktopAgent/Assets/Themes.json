@@ -4,57 +4,60 @@
     "name": "프로스트 네이비",
     "colors": [
       [
-        "Frost Navy",
-        "#071629"
+        "Ink",
+        "#182B3E"
       ],
       [
-        "Deep Winter Blue",
-        "#17345C"
+        "Accent",
+        "#28547A"
       ],
       [
-        "Icy Steel",
-        "#9DB7D5"
+        "Mist",
+        "#D7E5F3"
       ],
       [
-        "Frost Mist",
-        "#EAF4FF"
+        "Surface",
+        "#EEF4FB"
       ],
       [
-        "Snow White",
+        "White",
         "#FFFFFF"
       ]
     ],
     "tokens": {
-      "--ink": "#FFFFFF",
-      "--muted": "#cdd0d4",
-      "--quiet": "#bdc1c5",
-      "--accent": "#9DB7D5",
-      "--accent-text": "#b3c7de",
-      "--accent-ink": "#071629",
-      "--surface": "rgba(7,22,41,0.86)",
-      "--solid": "#091a2f",
-      "--field": "rgba(15,30,48,0.7)",
-      "--field-focus": "rgba(7,22,41,0.95)",
-      "--hover": "rgba(255,255,255,0.07)",
-      "--hover-strong": "rgba(255,255,255,0.1)",
-      "--solid-hover": "#1a2a3e",
-      "--edge": "rgba(255,255,255,0.15)",
-      "--rule": "rgba(255,255,255,0.1)",
-      "--control-edge": "#9ca2a9",
-      "--focus": "#b3c7de",
-      "--selection": "rgba(157,183,213,0.28)",
-      "--selected": "rgba(23,52,92,0.26)",
-      "--accent-soft": "rgba(157,183,213,0.09)",
-      "--accent-hover": "#afc4dd",
-      "--scrollbar": "rgba(255,255,255,0.32)",
-      "--strike": "rgba(189,193,197,0.5)",
-      "--switch-off": "#2f3b4b",
-      "--sheen": "rgba(255,255,255,0.02)",
-      "--shade": "rgba(7,22,41,0.4)",
-      "--shade-light": "rgba(7,22,41,0.12)",
-      "--preview-field": "rgba(7,22,41,0.5)",
-      "--danger": "#ffb4ac",
-      "--shadow": "0 22px 60px -22px rgba(7,22,41,0.58)"
+      "--ink": "#182B3E",
+      "--muted": "#4F6068",
+      "--quiet": "#4F5D65",
+      "--accent": "#28547A",
+      "--accent-text": "#28547A",
+      "--accent-ink": "#FFFFFF",
+      "--surface": "rgba(238,244,251,0.96)",
+      "--solid": "#EEF4FB",
+      "--field": "#FFFFFF",
+      "--field-focus": "#FFFFFF",
+      "--hover": "rgba(23,49,56,0.055)",
+      "--hover-strong": "#E7F0F9",
+      "--solid-hover": "#E7F0F9",
+      "--edge": "rgba(42,69,76,0.16)",
+      "--rule": "rgba(42,69,76,0.10)",
+      "--control-edge": "#7C8E93",
+      "--focus": "#28547A",
+      "--selection": "#D7E5F3",
+      "--selected": "#D7E5F3",
+      "--accent-soft": "#E7F0F9",
+      "--accent-hover": "#28547A",
+      "--scrollbar": "rgba(49,79,86,0.42)",
+      "--strike": "rgba(79,96,104,0.65)",
+      "--switch-off": "#7C8E93",
+      "--sheen": "rgba(255,255,255,0.6)",
+      "--shade": "rgba(42,69,76,0.14)",
+      "--shade-light": "rgba(42,69,76,0.055)",
+      "--preview-field": "#D7E5F3",
+      "--danger": "#A52A43",
+      "--shadow": "0 18px 48px -20px rgba(42,69,76,0.24)",
+      "--surface-start": "#D7E5F3",
+      "--surface-end": "#EEF4FB",
+      "--switch-thumb": "#FFFFFF"
     }
   },
   {
@@ -62,57 +65,60 @@
     "name": "스노 파인",
     "colors": [
       [
-        "Pine Shadow",
-        "#12372A"
+        "Ink",
+        "#18382B"
       ],
       [
-        "Evergreen",
-        "#2F6B4F"
+        "Accent",
+        "#276347"
       ],
       [
-        "Snow Sage",
-        "#BFD8C2"
+        "Mist",
+        "#DDECDC"
       ],
       [
-        "Pine Mist",
-        "#F3FAF4"
+        "Surface",
+        "#F3F8F1"
       ],
       [
-        "Dark Wood",
-        "#3A2B22"
+        "White",
+        "#FFFFFF"
       ]
     ],
     "tokens": {
-      "--ink": "#F3FAF4",
-      "--muted": "#d9e4dd",
-      "--quiet": "#d5e0d9",
-      "--accent": "#BFD8C2",
-      "--accent-text": "#d4e6d6",
-      "--accent-ink": "#12372A",
-      "--surface": "rgba(18,55,42,0.86)",
-      "--solid": "#153d2e",
-      "--field": "rgba(19,55,42,0.7)",
-      "--field-focus": "rgba(18,55,42,0.95)",
-      "--hover": "rgba(243,250,244,0.07)",
-      "--hover-strong": "rgba(243,250,244,0.1)",
-      "--solid-hover": "#254a3c",
-      "--edge": "rgba(243,250,244,0.15)",
-      "--rule": "rgba(243,250,244,0.1)",
-      "--control-edge": "#aebeb6",
-      "--focus": "#d4e6d6",
-      "--selection": "rgba(191,216,194,0.28)",
-      "--selected": "rgba(47,107,79,0.26)",
-      "--accent-soft": "rgba(191,216,194,0.09)",
-      "--accent-hover": "#c8decb",
-      "--scrollbar": "rgba(243,250,244,0.32)",
-      "--strike": "rgba(213,224,217,0.5)",
-      "--switch-off": "#36564a",
-      "--sheen": "rgba(243,250,244,0.02)",
-      "--shade": "rgba(18,55,42,0.4)",
-      "--shade-light": "rgba(18,55,42,0.12)",
-      "--preview-field": "rgba(18,55,42,0.5)",
-      "--danger": "#ffb4ac",
-      "--shadow": "0 22px 60px -22px rgba(18,55,42,0.58)"
+      "--ink": "#18382B",
+      "--muted": "#4F6068",
+      "--quiet": "#4F5D65",
+      "--accent": "#276347",
+      "--accent-text": "#276347",
+      "--accent-ink": "#FFFFFF",
+      "--surface": "rgba(243,248,241,0.96)",
+      "--solid": "#F3F8F1",
+      "--field": "#FFFFFF",
+      "--field-focus": "#FFFFFF",
+      "--hover": "rgba(23,49,56,0.055)",
+      "--hover-strong": "#E8F2E5",
+      "--solid-hover": "#E8F2E5",
+      "--edge": "rgba(42,69,76,0.16)",
+      "--rule": "rgba(42,69,76,0.10)",
+      "--control-edge": "#7C8E93",
+      "--focus": "#276347",
+      "--selection": "#DDECDC",
+      "--selected": "#DDECDC",
+      "--accent-soft": "#E8F2E5",
+      "--accent-hover": "#276347",
+      "--scrollbar": "rgba(49,79,86,0.42)",
+      "--strike": "rgba(79,96,104,0.65)",
+      "--switch-off": "#7C8E93",
+      "--sheen": "rgba(255,255,255,0.6)",
+      "--shade": "rgba(42,69,76,0.14)",
+      "--shade-light": "rgba(42,69,76,0.055)",
+      "--preview-field": "#DDECDC",
+      "--danger": "#A52A43",
+      "--shadow": "0 18px 48px -20px rgba(42,69,76,0.24)",
+      "--surface-start": "#DDECDC",
+      "--surface-end": "#F3F8F1",
+      "--switch-thumb": "#FFFFFF"
     }
   },
   {
@@ -120,57 +126,60 @@
     "name": "윈터 라벤더",
     "colors": [
       [
-        "Night Violet",
-        "#2B2540"
+        "Ink",
+        "#322747"
       ],
       [
-        "Winter Lavender",
-        "#7C6BAE"
+        "Accent",
+        "#69518C"
       ],
       [
-        "Ice Lilac",
-        "#CFC8F8"
+        "Mist",
+        "#E6DFF5"
       ],
       [
-        "Pale Violet",
-        "#F1EEFF"
+        "Surface",
+        "#F7F4FC"
       ],
       [
-        "Snow White",
+        "White",
         "#FFFFFF"
       ]
     ],
     "tokens": {
-      "--ink": "#FFFFFF",
-      "--muted": "#dddbe0",
-      "--quiet": "#d8d7dc",
-      "--accent": "#CFC8F8",
-      "--accent-text": "#ddd8fa",
-      "--accent-ink": "#2B2540",
-      "--surface": "rgba(43,37,64,0.86)",
-      "--solid": "#352d4d",
-      "--field": "rgba(50,44,71,0.7)",
-      "--field-focus": "rgba(43,37,64,0.95)",
-      "--hover": "rgba(255,255,255,0.07)",
-      "--hover-strong": "rgba(255,255,255,0.1)",
-      "--solid-hover": "#433c59",
-      "--edge": "rgba(255,255,255,0.15)",
-      "--rule": "rgba(255,255,255,0.1)",
-      "--control-edge": "#b6b5be",
-      "--focus": "#ddd8fa",
-      "--selection": "rgba(207,200,248,0.28)",
-      "--selected": "rgba(124,107,174,0.26)",
-      "--accent-soft": "rgba(207,200,248,0.09)",
-      "--accent-hover": "#d8d2f9",
-      "--scrollbar": "rgba(255,255,255,0.32)",
-      "--strike": "rgba(216,215,220,0.5)",
-      "--switch-off": "#4d485f",
-      "--sheen": "rgba(255,255,255,0.02)",
-      "--shade": "rgba(43,37,64,0.4)",
-      "--shade-light": "rgba(43,37,64,0.12)",
-      "--preview-field": "rgba(43,37,64,0.5)",
-      "--danger": "#ffb4ac",
-      "--shadow": "0 22px 60px -22px rgba(43,37,64,0.58)"
+      "--ink": "#322747",
+      "--muted": "#4F6068",
+      "--quiet": "#4F5D65",
+      "--accent": "#69518C",
+      "--accent-text": "#69518C",
+      "--accent-ink": "#FFFFFF",
+      "--surface": "rgba(247,244,252,0.96)",
+      "--solid": "#F7F4FC",
+      "--field": "#FFFFFF",
+      "--field-focus": "#FFFFFF",
+      "--hover": "rgba(23,49,56,0.055)",
+      "--hover-strong": "#EEE8F9",
+      "--solid-hover": "#EEE8F9",
+      "--edge": "rgba(42,69,76,0.16)",
+      "--rule": "rgba(42,69,76,0.10)",
+      "--control-edge": "#7C8E93",
+      "--focus": "#69518C",
+      "--selection": "#E6DFF5",
+      "--selected": "#E6DFF5",
+      "--accent-soft": "#EEE8F9",
+      "--accent-hover": "#69518C",
+      "--scrollbar": "rgba(49,79,86,0.42)",
+      "--strike": "rgba(79,96,104,0.65)",
+      "--switch-off": "#7C8E93",
+      "--sheen": "rgba(255,255,255,0.6)",
+      "--shade": "rgba(42,69,76,0.14)",
+      "--shade-light": "rgba(42,69,76,0.055)",
+      "--preview-field": "#E6DFF5",
+      "--danger": "#A52A43",
+      "--shadow": "0 18px 48px -20px rgba(42,69,76,0.24)",
+      "--surface-start": "#E6DFF5",
+      "--surface-end": "#F7F4FC",
+      "--switch-thumb": "#FFFFFF"
     }
   },
   {
@@ -178,57 +187,60 @@
     "name": "노르딕 우드",
     "colors": [
       [
-        "Nordic Charcoal",
-        "#1F2933"
+        "Ink",
+        "#302C28"
       ],
       [
-        "Fjord Gray",
-        "#6B7280"
+        "Accent",
+        "#665343"
       ],
       [
-        "Cloud Gray",
-        "#D1D5DB"
+        "Mist",
+        "#E9E1D4"
       ],
       [
-        "Snow Cream",
-        "#F7F7F2"
+        "Surface",
+        "#F8F6F1"
       ],
       [
-        "Warm Wood",
-        "#A68A64"
+        "White",
+        "#FFFFFF"
       ]
     ],
     "tokens": {
-      "--ink": "#F7F7F2",
-      "--muted": "#d8d9d7",
-      "--quiet": "#d4d5d3",
-      "--accent": "#c3b197",
-      "--accent-text": "#e0d8c9",
-      "--accent-ink": "#1F2933",
-      "--surface": "rgba(31,41,51,0.86)",
-      "--solid": "#28323c",
-      "--field": "rgba(37,47,57,0.7)",
-      "--field-focus": "rgba(31,41,51,0.95)",
-      "--hover": "rgba(247,247,242,0.07)",
-      "--hover-strong": "rgba(247,247,242,0.1)",
-      "--solid-hover": "#364049",
-      "--edge": "rgba(247,247,242,0.15)",
-      "--rule": "rgba(247,247,242,0.1)",
-      "--control-edge": "#b0b3b3",
-      "--focus": "#e0d8c9",
-      "--selection": "rgba(195,177,151,0.28)",
-      "--selected": "rgba(107,114,128,0.26)",
-      "--accent-soft": "rgba(195,177,151,0.09)",
-      "--accent-hover": "#ccbea7",
-      "--scrollbar": "rgba(247,247,242,0.32)",
-      "--strike": "rgba(212,213,211,0.5)",
-      "--switch-off": "#424a52",
-      "--sheen": "rgba(247,247,242,0.02)",
-      "--shade": "rgba(31,41,51,0.4)",
-      "--shade-light": "rgba(31,41,51,0.12)",
-      "--preview-field": "rgba(31,41,51,0.5)",
-      "--danger": "#ffb4ac",
-      "--shadow": "0 22px 60px -22px rgba(31,41,51,0.58)"
+      "--ink": "#302C28",
+      "--muted": "#4F6068",
+      "--quiet": "#4F5D65",
+      "--accent": "#665343",
+      "--accent-text": "#665343",
+      "--accent-ink": "#FFFFFF",
+      "--surface": "rgba(248,246,241,0.96)",
+      "--solid": "#F8F6F1",
+      "--field": "#FFFFFF",
+      "--field-focus": "#FFFFFF",
+      "--hover": "rgba(23,49,56,0.055)",
+      "--hover-strong": "#F1EBE1",
+      "--solid-hover": "#F1EBE1",
+      "--edge": "rgba(42,69,76,0.16)",
+      "--rule": "rgba(42,69,76,0.10)",
+      "--control-edge": "#7C8E93",
+      "--focus": "#665343",
+      "--selection": "#E9E1D4",
+      "--selected": "#E9E1D4",
+      "--accent-soft": "#F1EBE1",
+      "--accent-hover": "#665343",
+      "--scrollbar": "rgba(49,79,86,0.42)",
+      "--strike": "rgba(79,96,104,0.65)",
+      "--switch-off": "#7C8E93",
+      "--sheen": "rgba(255,255,255,0.6)",
+      "--shade": "rgba(42,69,76,0.14)",
+      "--shade-light": "rgba(42,69,76,0.055)",
+      "--preview-field": "#E9E1D4",
+      "--danger": "#A52A43",
+      "--shadow": "0 18px 48px -20px rgba(42,69,76,0.24)",
+      "--surface-start": "#E9E1D4",
+      "--surface-end": "#F8F6F1",
+      "--switch-thumb": "#FFFFFF"
     }
   },
   {
@@ -236,57 +248,60 @@
     "name": "크랜베리",
     "colors": [
       [
-        "Deep Cranberry",
-        "#7F1D1D"
+        "Ink",
+        "#482634"
       ],
       [
-        "Winter Berry",
-        "#BE3A3A"
+        "Accent",
+        "#963953"
       ],
       [
-        "Berry Snow",
-        "#F4D6D6"
+        "Mist",
+        "#F4DEE5"
       ],
       [
-        "Warm Snow",
-        "#FFF8F2"
+        "Surface",
+        "#FCF5F6"
       ],
       [
-        "Dark Cocoa",
-        "#2A1C1C"
+        "White",
+        "#FFFFFF"
       ]
     ],
     "tokens": {
-      "--ink": "#FFF8F2",
-      "--muted": "#e0d4cf",
-      "--quiet": "#ddd0cb",
-      "--accent": "#F4D6D6",
-      "--accent-text": "#F4D6D6",
-      "--accent-ink": "#421c1c",
-      "--surface": "rgba(66,28,28,0.86)",
-      "--solid": "#491c1c",
-      "--field": "rgba(70,29,29,0.7)",
-      "--field-focus": "rgba(66,28,28,0.95)",
-      "--hover": "rgba(255,248,242,0.07)",
-      "--hover-strong": "rgba(255,248,242,0.1)",
-      "--solid-hover": "#562b2b",
-      "--edge": "rgba(255,248,242,0.15)",
-      "--rule": "rgba(255,248,242,0.1)",
-      "--control-edge": "#bdaca8",
-      "--focus": "#F4D6D6",
-      "--selection": "rgba(244,214,214,0.28)",
-      "--selected": "rgba(127,29,29,0.26)",
-      "--accent-soft": "rgba(244,214,214,0.09)",
-      "--accent-hover": "#f6dcdb",
-      "--scrollbar": "rgba(255,248,242,0.32)",
-      "--strike": "rgba(221,208,203,0.5)",
-      "--switch-off": "#603f3e",
-      "--sheen": "rgba(255,248,242,0.02)",
-      "--shade": "rgba(66,28,28,0.4)",
-      "--shade-light": "rgba(66,28,28,0.12)",
-      "--preview-field": "rgba(66,28,28,0.5)",
-      "--danger": "#ffb4ac",
-      "--shadow": "0 22px 60px -22px rgba(66,28,28,0.58)"
+      "--ink": "#482634",
+      "--muted": "#4F6068",
+      "--quiet": "#4F5D65",
+      "--accent": "#963953",
+      "--accent-text": "#963953",
+      "--accent-ink": "#FFFFFF",
+      "--surface": "rgba(252,245,246,0.96)",
+      "--solid": "#FCF5F6",
+      "--field": "#FFFFFF",
+      "--field-focus": "#FFFFFF",
+      "--hover": "rgba(23,49,56,0.055)",
+      "--hover-strong": "#F9EAF0",
+      "--solid-hover": "#F9EAF0",
+      "--edge": "rgba(42,69,76,0.16)",
+      "--rule": "rgba(42,69,76,0.10)",
+      "--control-edge": "#7C8E93",
+      "--focus": "#963953",
+      "--selection": "#F4DEE5",
+      "--selected": "#F4DEE5",
+      "--accent-soft": "#F9EAF0",
+      "--accent-hover": "#963953",
+      "--scrollbar": "rgba(49,79,86,0.42)",
+      "--strike": "rgba(79,96,104,0.65)",
+      "--switch-off": "#7C8E93",
+      "--sheen": "rgba(255,255,255,0.6)",
+      "--shade": "rgba(42,69,76,0.14)",
+      "--shade-light": "rgba(42,69,76,0.055)",
+      "--preview-field": "#F4DEE5",
+      "--danger": "#A52A43",
+      "--shadow": "0 18px 48px -20px rgba(42,69,76,0.24)",
+      "--surface-start": "#F4DEE5",
+      "--surface-end": "#FCF5F6",
+      "--switch-thumb": "#FFFFFF"
     }
   },
   {
@@ -294,57 +309,60 @@
     "name": "오로라 시안",
     "colors": [
       [
-        "Arctic Night",
-        "#020617"
+        "Ink",
+        "#183237"
       ],
       [
-        "Deep Teal",
-        "#0F766E"
+        "Accent",
+        "#246976"
       ],
       [
-        "Ice Cyan",
-        "#67E8F9"
+        "Mist",
+        "#D5EBEC"
       ],
       [
-        "Frozen Blue",
-        "#E0F2FE"
+        "Surface",
+        "#F2F8F8"
       ],
       [
-        "Frost White",
-        "#F8FAFC"
+        "White",
+        "#FFFFFF"
       ]
     ],
     "tokens": {
-      "--ink": "#F8FAFC",
-      "--muted": "#c7c9ce",
-      "--quiet": "#b3b6bc",
-      "--accent": "#67E8F9",
-      "--accent-text": "#67E8F9",
-      "--accent-ink": "#020617",
-      "--surface": "rgba(2,6,23,0.86)",
-      "--solid": "#041321",
-      "--field": "rgba(10,14,31,0.7)",
-      "--field-focus": "rgba(2,6,23,0.95)",
-      "--hover": "rgba(248,250,252,0.07)",
-      "--hover-strong": "rgba(248,250,252,0.1)",
-      "--solid-hover": "#152330",
-      "--edge": "rgba(248,250,252,0.15)",
-      "--rule": "rgba(248,250,252,0.1)",
-      "--control-edge": "#90939b",
-      "--focus": "#67E8F9",
-      "--selection": "rgba(103,232,249,0.28)",
-      "--selected": "rgba(15,118,110,0.26)",
-      "--accent-soft": "rgba(103,232,249,0.09)",
-      "--accent-hover": "#81ebfa",
-      "--scrollbar": "rgba(248,250,252,0.32)",
-      "--strike": "rgba(179,182,188,0.5)",
-      "--switch-off": "#292d3c",
-      "--sheen": "rgba(248,250,252,0.02)",
-      "--shade": "rgba(2,6,23,0.4)",
-      "--shade-light": "rgba(2,6,23,0.12)",
-      "--preview-field": "rgba(2,6,23,0.5)",
-      "--danger": "#ffb4ac",
-      "--shadow": "0 22px 60px -22px rgba(2,6,23,0.58)"
+      "--ink": "#183237",
+      "--muted": "#4F6068",
+      "--quiet": "#4F5D65",
+      "--accent": "#246976",
+      "--accent-text": "#246976",
+      "--accent-ink": "#FFFFFF",
+      "--surface": "rgba(242,248,248,0.96)",
+      "--solid": "#F2F8F8",
+      "--field": "#FFFFFF",
+      "--field-focus": "#FFFFFF",
+      "--hover": "rgba(23,49,56,0.055)",
+      "--hover-strong": "#E4F2F1",
+      "--solid-hover": "#E4F2F1",
+      "--edge": "rgba(42,69,76,0.16)",
+      "--rule": "rgba(42,69,76,0.10)",
+      "--control-edge": "#7C8E93",
+      "--focus": "#246976",
+      "--selection": "#D5EBEC",
+      "--selected": "#D5EBEC",
+      "--accent-soft": "#E4F2F1",
+      "--accent-hover": "#246976",
+      "--scrollbar": "rgba(49,79,86,0.42)",
+      "--strike": "rgba(79,96,104,0.65)",
+      "--switch-off": "#7C8E93",
+      "--sheen": "rgba(255,255,255,0.6)",
+      "--shade": "rgba(42,69,76,0.14)",
+      "--shade-light": "rgba(42,69,76,0.055)",
+      "--preview-field": "#D5EBEC",
+      "--danger": "#A52A43",
+      "--shadow": "0 18px 48px -20px rgba(42,69,76,0.24)",
+      "--surface-start": "#D5EBEC",
+      "--surface-end": "#F2F8F8",
+      "--switch-thumb": "#FFFFFF"
     }
   },
   {
@@ -352,57 +370,60 @@
     "name": "캐시미어",
     "colors": [
       [
-        "Cashmere Brown",
-        "#332821"
+        "Ink",
+        "#3D3025"
       ],
       [
-        "Warm Taupe",
-        "#8C7562"
+        "Accent",
+        "#825B35"
       ],
       [
-        "Soft Cashmere",
-        "#D8C5AD"
+        "Mist",
+        "#EDDFC9"
       ],
       [
-        "Cream Knit",
-        "#F8EFE3"
+        "Surface",
+        "#FBF7F1"
       ],
       [
-        "Clean White",
+        "White",
         "#FFFFFF"
       ]
     ],
     "tokens": {
-      "--ink": "#FFFFFF",
-      "--muted": "#dedddc",
-      "--quiet": "#dbd9d7",
-      "--accent": "#D8C5AD",
-      "--accent-text": "#e7dccd",
-      "--accent-ink": "#332821",
-      "--surface": "rgba(51,40,33,0.86)",
-      "--solid": "#3e3129",
-      "--field": "rgba(58,47,40,0.7)",
-      "--field-focus": "rgba(51,40,33,0.95)",
-      "--hover": "rgba(255,255,255,0.07)",
-      "--hover-strong": "rgba(255,255,255,0.1)",
-      "--solid-hover": "#4c3f38",
-      "--edge": "rgba(255,255,255,0.15)",
-      "--rule": "rgba(255,255,255,0.1)",
-      "--control-edge": "#bab6b3",
-      "--focus": "#e7dccd",
-      "--selection": "rgba(216,197,173,0.28)",
-      "--selected": "rgba(140,117,98,0.26)",
-      "--accent-soft": "rgba(216,197,173,0.09)",
-      "--accent-hover": "#dfcfbc",
-      "--scrollbar": "rgba(255,255,255,0.32)",
-      "--strike": "rgba(219,217,215,0.5)",
-      "--switch-off": "#544a45",
-      "--sheen": "rgba(255,255,255,0.02)",
-      "--shade": "rgba(51,40,33,0.4)",
-      "--shade-light": "rgba(51,40,33,0.12)",
-      "--preview-field": "rgba(51,40,33,0.5)",
-      "--danger": "#ffb4ac",
-      "--shadow": "0 22px 60px -22px rgba(51,40,33,0.58)"
+      "--ink": "#3D3025",
+      "--muted": "#4F6068",
+      "--quiet": "#4F5D65",
+      "--accent": "#825B35",
+      "--accent-text": "#825B35",
+      "--accent-ink": "#FFFFFF",
+      "--surface": "rgba(251,247,241,0.96)",
+      "--solid": "#FBF7F1",
+      "--field": "#FFFFFF",
+      "--field-focus": "#FFFFFF",
+      "--hover": "rgba(23,49,56,0.055)",
+      "--hover-strong": "#F5ECDD",
+      "--solid-hover": "#F5ECDD",
+      "--edge": "rgba(42,69,76,0.16)",
+      "--rule": "rgba(42,69,76,0.10)",
+      "--control-edge": "#7C8E93",
+      "--focus": "#825B35",
+      "--selection": "#EDDFC9",
+      "--selected": "#EDDFC9",
+      "--accent-soft": "#F5ECDD",
+      "--accent-hover": "#825B35",
+      "--scrollbar": "rgba(49,79,86,0.42)",
+      "--strike": "rgba(79,96,104,0.65)",
+      "--switch-off": "#7C8E93",
+      "--sheen": "rgba(255,255,255,0.6)",
+      "--shade": "rgba(42,69,76,0.14)",
+      "--shade-light": "rgba(42,69,76,0.055)",
+      "--preview-field": "#EDDFC9",
+      "--danger": "#A52A43",
+      "--shadow": "0 18px 48px -20px rgba(42,69,76,0.24)",
+      "--surface-start": "#EDDFC9",
+      "--surface-end": "#FBF7F1",
+      "--switch-thumb": "#FFFFFF"
     }
   },
   {
@@ -431,16 +452,16 @@
       ]
     ],
     "tokens": {
-      "--ink": "#F8F3E6",
-      "--muted": "#c7c4bc",
-      "--quiet": "#b4b1ac",
-      "--accent": "#C9A84A",
-      "--accent-text": "#d0b360",
+      "--ink": "#FFF7E5",
+      "--muted": "#DEE2EC",
+      "--quiet": "#CDD6E6",
+      "--accent": "#E4C374",
+      "--accent-text": "#E4C374",
       "--accent-ink": "#050816",
-      "--surface": "rgba(5,8,22,0.86)",
-      "--solid": "#060a1a",
-      "--field": "rgba(13,15,27,0.7)",
-      "--field-focus": "rgba(5,8,22,0.95)",
+      "--surface": "rgba(28,40,66,0.97)",
+      "--solid": "#1C2842",
+      "--field": "#273650",
+      "--field-focus": "#30415E",
       "--hover": "rgba(248,243,230,0.07)",
       "--hover-strong": "rgba(248,243,230,0.1)",
       "--solid-hover": "#171a28",
@@ -449,7 +470,7 @@
       "--control-edge": "#959492",
       "--focus": "#d0b360",
       "--selection": "rgba(201,168,74,0.28)",
-      "--selected": "rgba(17,27,58,0.26)",
+      "--selected": "#3C4352",
       "--accent-soft": "rgba(201,168,74,0.09)",
       "--accent-hover": "#d1b666",
       "--scrollbar": "rgba(248,243,230,0.32)",
@@ -460,7 +481,10 @@
       "--shade-light": "rgba(5,8,22,0.12)",
       "--preview-field": "rgba(5,8,22,0.5)",
       "--danger": "#ffb4ac",
-      "--shadow": "0 22px 60px -22px rgba(5,8,22,0.58)"
+      "--shadow": "0 22px 60px -22px rgba(5,8,22,0.58)",
+      "--surface-start": "#32445F",
+      "--surface-end": "#1C2842",
+      "--switch-thumb": "#FFFFFF"
     }
   }
 ]

@@ -112,7 +112,7 @@ internal static class CampusImportTests
             catch (ArgumentException) { rejected = true; }
             Check(rejected, "start after deadline cannot be stored");
         }
-        finally { Directory.Delete(root, recursive: true); }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(root, recursive: true); }
 
         var first = new CampusRange(Guid.NewGuid(), new DateOnly(2026, 10, 20), new DateOnly(2026, 10, 27));
         var overlapping = new CampusRange(Guid.NewGuid(), new DateOnly(2026, 10, 22), new DateOnly(2026, 10, 25));

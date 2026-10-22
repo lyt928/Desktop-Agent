@@ -111,7 +111,7 @@ internal sealed class GlassBackdrop : IDisposable
         var handle=new WindowInteropHelper(window).Handle;if(handle==IntPtr.Zero||!BackdropGetWindowRect(handle,out var rect))return;
         float scale=(float)VisualTreeHelper.GetDpi(window).DpiScaleX;
         // Exclude the transparent margin from native hit testing, including windows in other processes.
-        int inset=(int)Math.Round(6*scale),diameter=(int)Math.Round(48*scale);
+        int inset=(int)Math.Round(WindowShape.Inset*scale),diameter=(int)Math.Round(WindowShape.Radius*2*scale);
         var requestedRegion=(rect.Right-rect.Left,rect.Bottom-rect.Top,inset,diameter);
         if(appliedRegion!=requestedRegion) {
             IntPtr region=BackdropCreateRoundRectRgn(inset,inset,requestedRegion.Item1-inset+1,requestedRegion.Item2-inset+1,diameter,diameter);
@@ -122,9 +122,9 @@ internal sealed class GlassBackdrop : IDisposable
         var position=(rect.Left,rect.Top,rect.Right-rect.Left,rect.Bottom-rect.Top,visible,window.Topmost);
         if(!force&&backdropPosition==position)return;backdropPosition=position;
 
-        backdropVisual.Offset=new Vector3(6*scale,6*scale,0);
-        backdropVisual.Size=new Vector2(Math.Max(0,position.Item3-12*scale),Math.Max(0,position.Item4-12*scale));
-        backdropGeometry.Size=backdropVisual.Size;backdropGeometry.CornerRadius=new Vector2(24*scale);
+        backdropVisual.Offset=new Vector3((float)WindowShape.Inset*scale,(float)WindowShape.Inset*scale,0);
+        backdropVisual.Size=new Vector2(Math.Max(0,position.Item3-(float)WindowShape.Inset*2*scale),Math.Max(0,position.Item4-(float)WindowShape.Inset*2*scale));
+        backdropGeometry.Size=backdropVisual.Size;backdropGeometry.CornerRadius=new Vector2((float)WindowShape.Radius*scale);
         BackdropSetWindowPos(backdropSource.Handle,new IntPtr(window.Topmost?-1:-2),position.Item1,position.Item2,position.Item3,position.Item4,0x10|(visible?0x40u:0x80u));
 
     }

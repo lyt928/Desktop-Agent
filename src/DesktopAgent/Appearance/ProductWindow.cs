@@ -65,16 +65,28 @@ public class ProductWindow : Window
             DockPanel.SetDock(header,Dock.Top);layout.Children.Add(header);
         }
         layout.Children.Add(body);
-        glass=new Border { Tag="ThemeSurface",CornerRadius=new CornerRadius(23),BorderThickness=new Thickness(1),Margin=new Thickness(6),Child=layout,SnapsToDevicePixels=true };
-        glass.SetResourceReference(Border.BorderBrushProperty,"Theme.edge");glass.SetResourceReference(Border.BackgroundProperty,"Theme.surface");
+        glass=new Border { Tag="ThemeSurface",CornerRadius=new CornerRadius(WindowShape.Radius),BorderThickness=new Thickness(1),Margin=new Thickness(WindowShape.Inset),Child=layout,SnapsToDevicePixels=true };
+        glass.SetResourceReference(Border.BorderBrushProperty,"Theme.edge");SetSurface();
+        glass.SizeChanged+=(_,_)=>glass.Clip=new RectangleGeometry(new Rect(0,0,glass.ActualWidth,glass.ActualHeight),WindowShape.Radius,WindowShape.Radius);
         Content=glass;
         WindowChrome.SetWindowChrome(this,new WindowChrome { CaptionHeight=0,ResizeBorderThickness=ResizeMode==ResizeMode.NoResize?new Thickness(0):new Thickness(8),GlassFrameThickness=new Thickness(0),UseAeroCaptionButtons=false });
-        backdrop=new GlassBackdrop(this,()=> {if(glass is not null)glass.SetResourceReference(Border.BackgroundProperty,"Theme.solid");});
+        backdrop=new GlassBackdrop(this,SetSurface);
         if(SystemParameters.HighContrast)glass.SetResourceReference(Border.BackgroundProperty,"Theme.solid");
         AppTheme.Changed+=ThemeChanged;
         Closed+=(_,_)=>AppTheme.Changed-=ThemeChanged;
     }
-    private void ThemeChanged() {GenieMotion.Stop(this);if(glass is not null)glass.SetResourceReference(Border.BackgroundProperty,HasGlass?"Theme.surface":"Theme.solid");}
+    private void ThemeChanged() {GenieMotion.Stop(this);SetSurface();}
+    private void SetSurface()
+    {
+        if(glass is null)return;
+        if(SystemParameters.HighContrast){glass.SetResourceReference(Border.BackgroundProperty,"Theme.solid");return;}
+        var paint=new LinearGradientBrush {StartPoint=new Point(0,0),EndPoint=new Point(1,1)};
+        foreach(var (role,offset) in new[]{("surface-start",0d),("surface",.52d),("surface-end",1d)}) {
+            var stop=new GradientStop {Offset=offset};
+            System.Windows.Data.BindingOperations.SetBinding(stop,GradientStop.ColorProperty,new System.Windows.Data.Binding("Color"){Source=AppTheme.Brush(role)});paint.GradientStops.Add(stop);
+        }
+        glass.Background=paint;
+    }
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);

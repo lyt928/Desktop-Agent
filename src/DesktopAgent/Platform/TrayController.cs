@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -88,6 +89,14 @@ internal sealed class TrayController : IDisposable
             }
             menu.Items.Add(category);
         }
+        menu.Opening+=(_,_)=> {
+            foreach(var group in FeatureCatalog.Groups) {
+                if(menu.Items["Category_"+group.Id] is not ToolStripMenuItem category)continue;
+                category.Visible=group.Entries.Any(f=>MenuVisibility.IsVisible(f.Id));
+                foreach(var feature in group.Entries)
+                    if(category.DropDownItems["Feature_"+feature.Id] is ToolStripMenuItem item)item.Visible=MenuVisibility.IsVisible(feature.Id);
+            }
+        };
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("앱 종료(&X)", null, (_, _) => exit());
         icon = new NotifyIcon

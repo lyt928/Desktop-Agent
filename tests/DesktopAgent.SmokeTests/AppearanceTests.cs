@@ -106,13 +106,12 @@ internal static class AppearanceTests
         var source=(System.Windows.Interop.HwndSource?)backdrop?.GetType().GetField("backdropSource",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(backdrop);
         if(source is not null)Check(!IsWindowVisible(source.Handle),"native backdrop stays hidden while the window unfolds");
         await Task.Delay(160);var transition=Application.Current.Windows.Cast<Window>().FirstOrDefault(w=>w.Title=="Desktop Agent · 창 전환");
-        Check(transition is not null,"native mesh transition has a visible overlay");
+        Check(transition is not null,"native reveal transition has a visible overlay");
         if(transition is not null){
-            var viewport=Elements<System.Windows.Controls.Viewport3D>(transition).Single();
-            var geometry=(System.Windows.Media.Media3D.GeometryModel3D)((System.Windows.Media.Media3D.ModelVisual3D)viewport.Children[0]).Content;
-            var texture=(BitmapSource)((ImageBrush)((System.Windows.Media.Media3D.EmissiveMaterial)geometry.Material).Brush).ImageSource;
+            Check(!Elements<System.Windows.Controls.Viewport3D>(transition).Any(),"window reveal has no mesh deformation");
+            var texture=(BitmapSource)Elements<Image>(transition).Single().Source;
             var pixel=new byte[4];texture.CopyPixels(new Int32Rect(texture.PixelWidth/2,texture.PixelHeight/2,1,1),pixel,4,0);
-            Check(pixel[3]>=250&&transition.Opacity==1,"genie carries a dense surface without an extra opacity fade");
+            Check(pixel[3]>=250&&transition.Opacity>0&&transition.Opacity<=1,"short reveal carries a dense surface with a bounded fade");
             texture.CopyPixels(new Int32Rect(0,0,1,1),pixel,4,0);Check(pixel[3]==0,"dense genie retains transparent rounded outer corners");
         }
         if(transition is not null)await Paint(transition,Path.Combine(output,"native-genie-mid.png"));

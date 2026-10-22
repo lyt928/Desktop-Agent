@@ -196,8 +196,8 @@ internal static class OrganizerTests
         var colors = bar.Children.OfType<StackPanel>().Single();
         ((Button)colors.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(editor.Text == "바로 쓰는 메모" &&
-            paper.BorderBrush is SolidColorBrush brush && brush.Color == (Color)ColorConverter.ConvertFromString("#CFF1D2"),
-            "sticky note edits directly and changes its color marker without saving");
+            paper.Background is SolidColorBrush brush && brush.Color == (Color)ColorConverter.ConvertFromString("#CFF1D2") && ReferenceEquals(editor.Background,paper.Background),
+            "sticky note edits directly and changes its paper color without saving");
         var pin = bar.Children.OfType<Button>().Single(x => Equals(x.ToolTip, "항상 위에 표시"));
         pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(window.Topmost, "T30 pin keeps note above other windows");

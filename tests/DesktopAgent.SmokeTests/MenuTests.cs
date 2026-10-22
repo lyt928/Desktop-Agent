@@ -48,9 +48,9 @@ internal static class MenuTests
             "settings replace anonymous placeholders with named features");
         foreach (var group in FeatureCatalog.Groups)
             foreach (var feature in group.Entries)
-                Check(settings.FindName("Setting_" + feature.Id) is TextBlock row &&
-                    row.Text.Contains(feature.Label) && row.Text.Contains(feature.Status),
-                    "settings show feature state: " + feature.Id);
+                Check(settings.FindName("Setting_" + feature.Id) is CheckBox toggle &&
+                    toggle.IsChecked == MenuVisibility.IsVisible(feature.Id),
+                    "settings expose persisted menu visibility: " + feature.Id);
         Check(settings.FindName("Setting_CharacterInteraction") is TextBlock, "settings include character extension");
         Click(settings, "Focus");
         Check(character.Mode == CompanionMode.Focus, "settings focus mode is connected");

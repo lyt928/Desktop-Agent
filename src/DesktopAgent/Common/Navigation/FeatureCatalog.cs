@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using DesktopAgent.Features;
 using DesktopAgent.Features.StickyNotes;
@@ -65,6 +66,8 @@ public static class FeatureCatalog
     public static void ConfigureRecording(Action? open) { recordingOpen = open; Groups = BuildGroups(); }
 
     public static IReadOnlyList<FeatureGroup> Groups { get; private set; } = BuildGroups();
+    public static IReadOnlyList<FeatureGroup> MenuGroups => Groups.Select(g => new FeatureGroup(g.Id, g.Label,
+        g.Entries.Where(f => MenuVisibility.IsVisible(f.Id)).ToArray())).Where(g => g.Entries.Count > 0).ToArray();
 
     public static void ConfigureCalendar(Action? open)
     {

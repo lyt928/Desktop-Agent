@@ -30,3 +30,11 @@ body[data-narrow=true] #entries small{white-space:normal}
 body[data-mode=linear] #groups{padding:18px 28px}
 body[data-mode=linear] .group,body[data-mode=linear] .group:hover,body[data-mode=linear] footer button,body[data-mode=linear] footer button:hover{box-shadow:0 3px 8px #0004}
 body[data-mode=linear] #panel{box-shadow:0 6px 12px #0004}
+#ring,#panel{background:linear-gradient(140deg,var(--ui-surface-start),var(--ui-surface) 58%,var(--ui-surface-end));box-shadow:0 12px 32px rgba(42,69,76,.14)}
+.group,footer button{background:var(--ui-field);box-shadow:0 4px 14px rgba(42,69,76,.10)}
+.group svg{color:var(--ui-accent-text)}
+body[data-mode=linear] #ring{background:linear-gradient(140deg,var(--ui-surface-start),var(--ui-surface-end));border-radius:28px}
+body[data-mode=linear] .group,body[data-mode=linear] .group:hover,body[data-mode=linear] footer button,body[data-mode=linear] footer button:hover{box-shadow:0 3px 8px rgba(42,69,76,.10)}
+body[data-mode=linear] #panel{border-radius:28px;box-shadow:0 5px 14px rgba(42,69,76,.14)}
+#groups:empty::after{content:'표시할 메뉴가 없습니다. 설정에서 다시 켤 수 있어요.';position:absolute;top:18%;left:10%;width:80%;font-size:13px;line-height:1.6;text-align:center;color:var(--ui-muted)}
+html[data-contrast=high] #ring,html[data-contrast=high] #panel{background:var(--ui-solid)}
