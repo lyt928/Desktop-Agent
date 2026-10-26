@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build', 'run', 'start', 'test')]
+    [ValidateSet('build', 'run', 'start')]
     [string]$Action = 'build'
 )
 $ErrorActionPreference = 'Stop'
@@ -28,9 +28,6 @@ try {
     if ($Action -eq 'run') {
         # Use the apphost EXE so the Windows DPI manifest is applied.
         & ./src/DesktopAgent/bin/Release/net10.0-windows10.0.19041.0/DesktopAgent.exe
-    } elseif ($Action -eq 'test') {
-        & ./tests/DesktopAgent.SmokeTests/bin/Release/net10.0-windows10.0.19041.0/DesktopAgent.SmokeTests.exe
-        if ($LASTEXITCODE -ne 0) { throw "Smoke test failed (exit $LASTEXITCODE)." }
     }
 } finally {
     Pop-Location
