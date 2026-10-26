@@ -9,4 +9,4 @@ internal sealed record StorageWebModel(string Type, string? Category, StorageWeb
     StorageWebItem[] Items, StorageWebItem? Selected, string Status, string Scope,
     bool Busy, bool CanMutate, bool CanCancel, bool CanAccept, bool HasPending,
     string? Popup, StorageWebItem? Managed, string? ManagedCategory, string? Confirmation,
-    StorageWebRelink? Relink, bool Motion);
+    StorageWebRelink? Relink, bool Motion, string[] SelectedIds, string SelectionScope, StorageWebItem[] RemovalPreview);

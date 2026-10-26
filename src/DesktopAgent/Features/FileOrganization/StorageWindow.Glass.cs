@@ -31,7 +31,7 @@ public sealed partial class StorageWindow
         ConfigureBackdrop();
         files = Command("AddFiles",PickFiles); folders = Command("AddFolders",PickFolders);
         refreshSources = Command("RefreshSources",()=>_ = RefreshSourcesAsync());
-        all = Command("AllItems",()=>Browse(null)); up = Command("ParentFolder",()=>Browse(currentFolder is null ? null : System.IO.Path.GetDirectoryName(currentFolder)));
+        all = Command("AllItems",()=>Browse(null)); up = Command("ParentFolder",BrowseParent);
         previous = Command("PreviousPage",()=>{page--;RefreshSlots();}); next = Command("NextPage",()=>{page++;RefreshSlots();});
         open = Command("OpenOriginal",()=>_ = OpenSelectedAsync(false)); reveal = Command("RevealOriginal",()=>_ = OpenSelectedAsync(true));
         relink = Command("RelinkSource",PickRelink); applyRelink = Command("ApplyRelink",()=>_ = ApplyRelinkAsync()); cancelRelink = Command("CancelRelink",CancelRelink);

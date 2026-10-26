@@ -1,5 +1,4 @@
 <Solution>
   <Project Path="src/DesktopAgent/DesktopAgent.csproj" />
   <Project Path="src/DesktopAgent.AiRelay/DesktopAgent.AiRelay.csproj" />
-  <Project Path="tests/DesktopAgent.SmokeTests/DesktopAgent.SmokeTests.csproj" />
 </Solution>

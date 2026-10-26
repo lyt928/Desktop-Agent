@@ -44,6 +44,9 @@ public sealed class GlassMenuWindow : Window
         System.Drawing.Point anchor,string? initialGroup=null,string? profile=null)
     {
         this.character=character;this.settings=settings;this.exit=exit;this.anchor=anchor;this.initialGroup=initialGroup;
+        void VisibilityChanged(){if(open)Dismiss(false);if(IsPrepared)Publish("model");}
+        MenuVisibility.Changed+=VisibilityChanged;
+        Closed+=(_,_)=>MenuVisibility.Changed-=VisibilityChanged;
         this.profile=profile??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopAgent","MenuWebView");
         Title="메뉴";Width=480;Height=520;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
         AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;
@@ -196,7 +199,7 @@ public sealed class GlassMenuWindow : Window
                 "watch"=>()=>character.ToggleMode(CompanionMode.WatchTogether),
                 "focus"=>()=>character.ToggleMode(CompanionMode.Focus),
                 "restore"=>()=>{character.Show();character.ReturnToPrimaryScreen();},
-                "feature"=>FeatureCatalog.Groups.SelectMany(g=>g.Entries).FirstOrDefault(f=>f.Id==id&&f.CanOpen)?.Open,
+                "feature"=>FeatureCatalog.MenuGroups.SelectMany(g=>g.Entries).FirstOrDefault(f=>f.Id==id&&f.CanOpen)?.Open,
                 _=>null};
             if(action==null){Error("실행할 수 없는 항목입니다.");return;}
             if(type=="close"){action();return;}
@@ -236,7 +239,7 @@ public sealed class GlassMenuWindow : Window
             new{id="hide",type="hide",label="숨기기",enabled=true,status=""},
             new{id="restore",type="restore",label="주 화면으로 가져오기",enabled=true,status=""},
             new{id="exit",type="exit",label="앱 종료",enabled=true,status=""}};
-        Post(new{type,generation,origin,layout,initialGroup,controls,groups=FeatureCatalog.Groups.Select(g=>new{id=g.Id,label=g.Label,directFeatureId=g.DirectEntry?.Id,
+        Post(new{type,generation,origin,layout,initialGroup,controls,groups=FeatureCatalog.MenuGroups.Select(g=>new{id=g.Id,label=g.Label,directFeatureId=g.DirectEntry?.Id,
             entries=g.Entries.Select(f=>new{id=f.Id,label=f.Label,enabled=f.CanOpen,status=f.CanOpen?"":f.Status})})});
     }
 

@@ -8,7 +8,23 @@ root.querySelectorAll('[data-lucide]').forEach(node=>node.outerHTML=icon(node.da
 const send=(type,data={})=>window.chrome.webview.postMessage({type,...data});
 const typeIcon=kind=>kind==='폴더'?'folder':kind==='이미지'?'image':'file-text';
 let model=null,popupKey='',popupOpener=null,tooltipTimer=0,gridKey='',tooltipOwner=null;
-let contextOpener=null;
+let contextOpener=null,selected=new Set(),marqueeState=null,suppressSelectionClick=false;
+const inventory=root.querySelector('.pg-inventory');
+const marquee=document.createElement('div');marquee.className='pg-marquee';marquee.hidden=true;inventory.append(marquee);
+function paintSelection(){
+ for(const slot of grid.querySelectorAll('[data-id]'))slot.setAttribute('aria-pressed',String(selected.has(slot.dataset.id)));
+ const count=selected.size,x=model.selected;
+ root.querySelector('[data-selected-name]').textContent=count>1?`${count}개 선택됨`:count===1?model.items.find(i=>selected.has(i.id))?.name||x?.name||'선택한 자료 없음':'선택한 자료 없음';
+ root.querySelector('[data-selected-path]').textContent=count>1?'현재 페이지 선택 · 등록 해제해도 원본은 그대로입니다.':x&&count?`${x.classes} · ${x.path}`:'빈 공간을 드래그해 여러 항목을 선택할 수 있습니다.';
+ root.querySelector('[data-action=unregister-selected]').disabled=!model.canMutate||count===0;
+}
+function commitSelection(){send('select-many',{ids:[...selected],value:model.selectionScope});}
+function endMarquee(commit=false){
+ if(!marqueeState)return;
+ const drag=marqueeState;marqueeState=null;cancelAnimationFrame(drag.frame);marquee.hidden=true;
+ if(inventory.hasPointerCapture(drag.pointer))inventory.releasePointerCapture(drag.pointer);
+ if(commit){suppressSelectionClick=true;setTimeout(()=>suppressSelectionClick=false,0);commitSelection();}else{selected=new Set(model.selectedIds||[]);paintSelection();}
+}
 function rememberFocus(element=document.activeElement){
  if(!element||!root.contains(element))return null;
  if(context.contains(element))return contextOpener;
@@ -30,21 +46,23 @@ function hideTooltip(){clearTimeout(tooltipTimer);tooltip.hidden=true;tooltipOwn
 function showTooltip(element){const focused=document.activeElement?.closest('[data-tooltip]');if(focused&&focused!==element)return;hideTooltip();tooltipOwner=element;tooltipTimer=setTimeout(()=>{if(!element.isConnected)return;tooltip.textContent=element.dataset.tooltip;tooltip.hidden=false;const b=element.getBoundingClientRect();tooltip.style.left=Math.max(14,Math.min(b.left,innerWidth-tooltip.offsetWidth-14))+'px';tooltip.style.top=Math.max(14,Math.min(b.bottom+8,innerHeight-tooltip.offsetHeight-14))+'px';},250);}
 function render(){
  if(!model)return;
+ if(marqueeState&&(marqueeState.scope!==model.selectionScope||model.busy||model.popup))endMarquee();
+ if(!marqueeState)selected=new Set(model.selectedIds||[]);
  const focused=rememberFocus();
  if(!popup.open&&model.popup)popupOpener=focused;
  root.dataset.motion=model.motion?'on':'off';
  const tabs=[{id:null,name:'전체'},...model.categories];
  root.querySelector('.pg-tabs').innerHTML=tabs.map(c=>`<button class="pg-tab cursor-interaction" data-category="${esc(c.id??'')}" aria-pressed="${c.id===model.category}" ${model.canMutate?'':'disabled'}>${icon(c.id===null?'layout-grid':'folder')}<span>${esc(c.name)}</span></button>`).join('')+`<button class="pg-new-tab cursor-interaction" data-action="new-category" aria-label="분류 추가" data-tooltip="분류 추가" ${model.canMutate?'':'disabled'}>${icon('plus')}</button>`;
  const current=root.querySelector('[data-current]');
- current.innerHTML=model.folder?`<button data-action="back" title="전체 목록으로 돌아가기">${esc(model.folder.split(/[\\/]/).pop())} ${icon('chevron-left')}</button>`:esc(model.categories.find(c=>c.id===model.category)?.name||'전체 자료');
+ current.innerHTML=model.folder?`<button data-action="home" aria-label="전체 목록으로 돌아가기">전체</button><button data-action="back" title="상위 폴더로 돌아가기">${icon('chevron-left')}${esc(model.folder.split(/[\\/]/).pop())}</button>`:esc(model.categories.find(c=>c.id===model.category)?.name||'전체 자료');
  root.querySelector('[data-count]').textContent=`${model.total}개`;
  root.querySelector('[data-format]').value=model.format==='구조'?'all':model.format;
  root.querySelector('[data-format]').disabled=!model.canMutate;
  root.querySelector('[data-sort-label]').textContent=model.sort;
  for(const action of ['add','refresh','sort'])root.querySelector(`[data-action=${action}]`).disabled=!model.canMutate;
- const nextGridKey=JSON.stringify([model.items,model.selected?.id,model.busy]);
+ const nextGridKey=JSON.stringify([model.items,model.selectionScope,model.busy]);
  if(gridKey!==nextGridKey){gridKey=nextGridKey;grid.innerHTML=Array.from({length:48},(_,i)=>{
-  const x=model.items[i];return x?`<button class="pg-slot cursor-interaction ${x.accessible?'':'pg-missing'}" data-id="${esc(x.id)}" data-type="${esc(x.kind)}" aria-pressed="${model.selected?.id===x.id}" aria-label="${esc(x.name+(x.accessible?'':' · 원본 확인 필요'))}" data-tooltip="${esc(x.name+(x.accessible?'':' · '+x.reason))}" ${model.busy?'disabled':''}><div class="pg-file-icon">${icon(x.accessible?typeIcon(x.kind):'file-warning')}</div><span class="pg-name">${esc(x.name)}</span>${x.accessible?'':`<span class="pg-warning-icon">${icon('triangle-alert')}</span>`}</button>`:'<div class="pg-slot pg-blank" aria-label="빈 슬롯"></div>';
+  const x=model.items[i];return x?`<button class="pg-slot cursor-interaction ${x.accessible?'':'pg-missing'}" draggable="false" data-id="${esc(x.id)}" data-type="${esc(x.kind)}" aria-pressed="${selected.has(x.id)}" aria-label="${esc(x.name+(x.accessible?'':' · 원본 확인 필요'))}" data-tooltip="${esc(x.name+(x.accessible?'':' · '+x.reason))}" ${model.busy?'disabled':''}><div class="pg-file-icon">${icon(x.accessible?typeIcon(x.kind):'file-warning')}</div><span class="pg-name">${esc(x.name)}</span>${x.accessible?'':`<span class="pg-warning-icon">${icon('triangle-alert')}</span>`}</button>`:'<div class="pg-slot pg-blank" aria-label="빈 슬롯"></div>';
  }).join('');}
  root.querySelector('.pg-empty').hidden=model.total>0;
  root.querySelector('[data-page]').textContent=`${model.page+1} / ${model.pages}`;
@@ -54,6 +72,7 @@ function render(){
  root.querySelector('[data-selected-name]').textContent=x?x.name+(x.accessible?'':' · 원본 확인 필요'):'선택한 자료 없음';
  root.querySelector('[data-selected-path]').textContent=x?`${x.classes} · ${x.path}`:'파일을 선택하면 전체 이름과 원본 경로를 확인할 수 있습니다.';
  root.querySelector('.pg-selected-icon').innerHTML=icon(x?typeIcon(x.kind):'archive');
+ paintSelection();
  root.querySelector('[data-status]').textContent=model.status;
  root.querySelector('.pg-footer').title=model.status;
  root.querySelector('[data-action=operation]').disabled=!(model.busy||model.hasPending);
@@ -62,7 +81,7 @@ function render(){
 }
 function renderPopup(){
  if(!model.popup){if(popup.open)popup.close();popupKey='';return;}
- const key=model.popup+':'+(model.managed?.id||model.managedCategory||'');
+ const key=model.popup+':'+(model.managed?.id||model.managedCategory||'')+':'+model.confirmation+':'+(model.removalPreview||[]).map(x=>x.id).join('|');
  const changed=popupKey!==key,oldInput=popup.querySelector('input')?.value,oldSelect=popup.querySelector('[data-assignment]')?.value;
  const focusedInput=popup.contains(document.activeElement)&&document.activeElement.matches('input,select')?document.activeElement.tagName.toLowerCase():null;
  const focusedAction=popup.contains(document.activeElement)?rememberFocus():null;
@@ -79,9 +98,11 @@ function renderPopup(){
  if(model.popup==='confirm'){
   const message=model.confirmation==='delete-category'?'이 분류의 연결만 제거합니다. 다른 분류·창고 등록·원본은 유지됩니다.':model.confirmation==='remove-category'?'선택한 분류에서 이 자료와 해당 하위 범위를 뺍니다. 다른 분류·창고 등록·원본은 유지됩니다.':model.managed?.kind==='폴더'?'이 폴더를 통한 하위 자료 등록을 해제합니다. 별도로 등록한 하위 자료는 유지합니다. 명시적으로 재등록하기 전 갱신으로 복원하지 않습니다. 원본은 삭제하지 않습니다.':'모든 분류와 폴더에서 이 자료의 창고 등록을 해제합니다. 명시적으로 재등록하기 전 갱신으로 복원하지 않습니다. 원본은 삭제하지 않습니다.';
   body=`<h3>연결 제거 확인</h3><p>${esc(message)}</p><div class="pg-panel-actions"><button data-action="confirm" ${disabled}>이 연결 제거</button></div>`;
+  if(model.confirmation==='unregister-many')body=`<h3>${model.removalPreview.length}개 항목 등록 해제</h3><p>창고 목록에서만 제거하며 원본 파일·폴더는 삭제하지 않습니다.\n폴더를 선택하면 그 폴더를 통한 하위 등록도 해제합니다. 별도로 등록한 하위 자료는 유지합니다.</p><ul class="pg-removal-list">${model.removalPreview.map(i=>`<li>${esc(i.name)}${i.kind==='폴더'?' · 폴더':''}</li>`).join('')}</ul><div class="pg-panel-actions"><button data-action="confirm" ${disabled}>선택 ${model.removalPreview.length}개 등록 해제</button></div>`;
  }
  if(model.popup==='operation')body=`<h3>등록 결과</h3><p>${esc(model.scope)}</p><div class="pg-panel-actions"><button data-action="cancel" ${model.canCancel?'':'disabled'}>조회 취소</button><button data-action="retry" ${model.canAccept?'':'disabled'}>등록 재시도</button><button data-action="discard" ${model.hasPending&&!model.busy?'':'disabled'}>결과 닫기</button></div>`;
  content.innerHTML=body+`<p data-popup-status aria-live="polite">${esc(model.status)}</p>`;
+ popup.querySelector('[data-action=close-popup]').disabled=model.busy&&model.confirmation==='unregister-many';
  if(!changed&&oldInput!=null&&content.querySelector('input'))content.querySelector('input').value=oldInput;
  if(!changed&&oldSelect&&content.querySelector('[data-assignment]'))content.querySelector('[data-assignment]').value=oldSelect;
  if(!popup.open)popup.showModal();
@@ -90,11 +111,12 @@ function renderPopup(){
  else if(focusedAction)restoreFocus(focusedAction);
 }
 root.addEventListener('click',e=>{
+ if(suppressSelectionClick){suppressSelectionClick=false;e.preventDefault();return;}
  const tab=e.target.closest('[data-category]'),slot=e.target.closest('[data-id].pg-slot'),sort=e.target.closest('[data-sort]'),button=e.target.closest('[data-action]');
  if(!e.target.closest('.pg-context'))context.hidden=true;
  if(!e.target.closest('.pg-sort')){sortMenu.hidden=true;root.querySelector('[data-action=sort]').setAttribute('aria-expanded','false');}
  if(tab){send('category',{value:tab.dataset.category||null});return;}
- if(slot){send('select',{id:slot.dataset.id});return;}
+ if(slot){if(e.ctrlKey||e.metaKey){if(selected.has(slot.dataset.id))selected.delete(slot.dataset.id);else selected.add(slot.dataset.id);paintSelection();commitSelection();}else send('select',{id:slot.dataset.id});return;}
  if(sort){send('sort',{value:sort.textContent});sortMenu.hidden=true;root.querySelector('[data-action=sort]').setAttribute('aria-expanded','false');root.querySelector('[data-action=sort]').focus();return;}
  if(!button||button.disabled)return;
  const action=button.dataset.action;
@@ -114,6 +136,10 @@ grid.addEventListener('contextmenu',e=>{
 });
 root.querySelector('.pg-tabs').addEventListener('contextmenu',e=>{const tab=e.target.closest('[data-category]');if(tab?.dataset.category){e.preventDefault();send('edit-category',{value:tab.dataset.category});}});
 root.addEventListener('keydown',e=>{
+ const editing=e.target.matches('input,textarea,select')||e.target.isContentEditable;
+ if(!editing&&!popup.open&&model.canMutate&&inventory.contains(document.activeElement)&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();selected=new Set(model.items.map(i=>i.id));paintSelection();commitSelection();return;}
+ if(!editing&&!popup.open&&model.canMutate&&selected.size&&e.key==='Delete'){e.preventDefault();send('unregister-selected');return;}
+ if(e.key==='Escape'&&marqueeState){e.preventDefault();endMarquee();return;}
  if(e.key==='Escape'){e.preventDefault();if(popup.open)send('close-popup');else if(!context.hidden){context.hidden=true;restoreFocus(contextOpener);}else if(!sortMenu.hidden){sortMenu.hidden=true;const button=root.querySelector('[data-action=sort]');button.setAttribute('aria-expanded','false');button.focus();}else send('close');}
  if(e.key==='Enter'&&e.target.matches('[data-id].pg-slot')){e.preventDefault();send('open',{id:e.target.dataset.id});}
  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&!context.hidden){e.preventDefault();const buttons=[...context.querySelectorAll('button:not(:disabled)')],i=buttons.indexOf(document.activeElement);buttons[(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}
@@ -122,7 +148,41 @@ popup.addEventListener('cancel',e=>{e.preventDefault();send('close-popup');});po
 root.addEventListener('pointerover',e=>{const item=e.target.closest('[data-tooltip]');if(item)showTooltip(item);});
 root.addEventListener('pointerout',e=>{const item=e.target.closest('[data-tooltip]');if(item&&tooltipOwner===item&&!item.contains(e.relatedTarget)&&document.activeElement!==item)hideTooltip();});
 root.addEventListener('focusin',e=>{if(e.target.dataset.tooltip)showTooltip(e.target);});root.addEventListener('focusout',e=>{if(tooltipOwner===e.target)hideTooltip();});
-const inventory=root.querySelector('.pg-inventory'),drop=root.querySelector('.pg-drop');let depth=0;
+const drop=root.querySelector('.pg-drop');let depth=0;
+inventory.tabIndex=0;
+inventory.setAttribute('aria-label','자료 영역 · 빈 공간을 드래그해 선택 · Ctrl+A로 현재 페이지 선택');
+function updateMarquee(){
+ const drag=marqueeState;if(!drag)return;
+ const bounds=inventory.getBoundingClientRect();
+ if(drag.y>bounds.bottom-24)inventory.scrollTop+=12;
+ else if(drag.y<bounds.top+24)inventory.scrollTop-=12;
+ const x=Math.max(0,Math.min(bounds.width,drag.x-bounds.left))+inventory.scrollLeft;
+ const y=Math.max(0,Math.min(bounds.height,drag.y-bounds.top))+inventory.scrollTop;
+ const left=Math.min(drag.startX,x),top=Math.min(drag.startY,y),right=Math.max(drag.startX,x),bottom=Math.max(drag.startY,y);
+ const moved=Math.abs(drag.x-drag.originX)>4||Math.abs(drag.y-drag.originY)>4;
+ marquee.hidden=!moved;
+ Object.assign(marquee.style,{left:`${left}px`,top:`${top}px`,width:`${right-left}px`,height:`${bottom-top}px`});
+ selected=new Set(drag.base);
+ if(moved)for(const slot of grid.querySelectorAll('[data-id]')){
+  const r=slot.getBoundingClientRect(),sx=r.left-bounds.left+inventory.scrollLeft,sy=r.top-bounds.top+inventory.scrollTop;
+  if(sx<right&&sx+r.width>left&&sy<bottom&&sy+r.height>top)selected.add(slot.dataset.id);
+ }
+ paintSelection();drag.frame=requestAnimationFrame(updateMarquee);
+}
+inventory.addEventListener('pointerdown',e=>{
+ if(e.button!==0||!model?.canMutate||popup.open||e.target.closest('[data-id]'))return;
+ e.preventDefault();hideTooltip();context.hidden=true;inventory.focus({preventScroll:true});
+ const b=inventory.getBoundingClientRect();
+ marqueeState={pointer:e.pointerId,scope:model.selectionScope,startX:e.clientX-b.left+inventory.scrollLeft,startY:e.clientY-b.top+inventory.scrollTop,
+  originX:e.clientX,originY:e.clientY,x:e.clientX,y:e.clientY,base:e.ctrlKey||e.metaKey?[...selected]:[],frame:0};
+ inventory.setPointerCapture(e.pointerId);updateMarquee();
+});
+inventory.addEventListener('pointermove',e=>{if(marqueeState?.pointer===e.pointerId){marqueeState.x=e.clientX;marqueeState.y=e.clientY;}});
+inventory.addEventListener('pointerup',e=>{if(marqueeState?.pointer===e.pointerId)endMarquee(true);});
+inventory.addEventListener('pointercancel',()=>endMarquee());
+inventory.addEventListener('lostpointercapture',()=>endMarquee());
+window.addEventListener('blur',()=>endMarquee());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)endMarquee();});
 inventory.addEventListener('dragenter',e=>{e.preventDefault();if(!model?.canMutate)return;depth++;drop.hidden=false;const category=model.categories.find(c=>c.id===model.category)?.name;root.querySelector('[data-drop-category]').textContent=category?category+' 분류에 등록 · 원본은 그대로':'원본은 그대로 유지됩니다';});
 inventory.addEventListener('dragover',e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect=model?.canMutate?'link':'none';});
 inventory.addEventListener('dragleave',()=>{depth=Math.max(0,depth-1);if(!depth)drop.hidden=true;});
