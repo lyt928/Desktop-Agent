@@ -118,7 +118,8 @@ public sealed class NewsService : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (disposed) return;
-        disposed = true; lifetime.Cancel(); await initialization; await gate.WaitAsync();
-        gate.Release(); client.Dispose(); lifetime.Dispose(); lease?.Dispose();
+        disposed = true;
+        try { lifetime.Cancel(); await initialization; await gate.WaitAsync(); gate.Release(); }
+        finally { try { client.Dispose(); } finally { try { lifetime.Dispose(); } finally { lease?.Dispose(); } } }
     }
 }

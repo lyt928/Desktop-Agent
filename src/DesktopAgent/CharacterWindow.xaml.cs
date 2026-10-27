@@ -33,9 +33,8 @@ public partial class CharacterWindow : Window
     private bool menuOpen;
     private bool storageDragOver;
     public bool IsBehaviorTimerRunning => timer.IsEnabled;
-    public bool DoNotDisturb { get; private set; }
     public CompanionMode Mode { get; private set; }
-    public bool IsNotificationSuppressed => DoNotDisturb || Mode == CompanionMode.Focus;
+    public bool IsNotificationSuppressed => Mode == CompanionMode.Focus;
     public bool IsDotBubbleVisible => DotBubble.Visibility == Visibility.Visible;
     public bool IsNotificationVisible => NotificationBubble.IsOpen;
     public string NotificationMessage => NotificationText.Text;
@@ -50,8 +49,13 @@ public partial class CharacterWindow : Window
     public void SetMode(CompanionMode mode)
     {
         if (Mode == mode) return;
+        if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         bool wasSuppressed = IsNotificationSuppressed;
+        bool wasManual = Mode == CompanionMode.Manual;
         Mode = mode;
+        EndPlayInput(wasManual);
+        Behavior.Cancel();
+        if (mode == CompanionMode.Dance) playClock.Restart();
         bubblePending = mode == CompanionMode.WatchTogether;
         UpdateActivity();
         RaiseNotificationSuppressionChanged(wasSuppressed);
@@ -59,14 +63,6 @@ public partial class CharacterWindow : Window
 
     public void ToggleMode(CompanionMode mode) =>
         SetMode(mode != CompanionMode.Normal && Mode == mode ? CompanionMode.Normal : mode);
-
-    public void ToggleDoNotDisturb()
-    {
-        bool wasSuppressed = IsNotificationSuppressed;
-        DoNotDisturb = !DoNotDisturb;
-        UpdateActivity();
-        RaiseNotificationSuppressionChanged(wasSuppressed);
-    }
 
     private void RaiseNotificationSuppressionChanged(bool wasSuppressed)
     {
@@ -83,20 +79,20 @@ public partial class CharacterWindow : Window
         AllowDrop = true;
         DragOver += (_, e) =>
         {
-            storageDragOver = e.Data.GetDataPresent(DataFormats.FileDrop);
-            e.Effects = storageDragOver ? DragDropEffects.Link : DragDropEffects.None;
+            storageDragOver = Features.QuickActions.QuickDropWindow.CanAccept(e.Data);
+            e.Effects = !storageDragOver ? DragDropEffects.None :
+                e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.Copy;
             CharacterVisual.Opacity = storageDragOver ? 0.65 : 1;
-            ToolTip = storageDragOver ? "펫 창고에 바로 등록 · 원본 유지" : null;
+            ToolTip = storageDragOver ? "놓으면 할 일을 선택할 수 있어요" : null;
             UpdateActivity();
             e.Handled = true;
         };
         DragLeave += (_, _) => EndStorageDrag();
-        Drop += async (_, e) =>
+        Drop += (_, e) =>
         {
             e.Handled = true;
             EndStorageDrag();
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] paths)
-                await ((App)Application.Current).Storage.Show().ImportAsync(paths);
+            Features.QuickActions.QuickDropWindow.Open(this, e.Data);
         };
         SourceInitialized += (_, _) =>
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
@@ -106,11 +102,16 @@ public partial class CharacterWindow : Window
         {
             double seconds = Math.Min(motionClock.Elapsed.TotalSeconds, 0.1);
             motionClock.Restart();
+            if (AdvancePlayFrame(seconds)) return;
             if (!timer.IsEnabled) Behavior.Tick(seconds);
             poseMilliseconds += seconds * 1000;
             UpdatePose();
         };
         bubbleTimer.Tick += (_, _) => HideBubble();
+        ManualHint.Opened += (_, _) => {
+            if (PresentationSource.FromVisual(ManualHint.Child) is HwndSource source)
+                NativeWindow.Configure(source.Handle, clickThrough: true);
+        };
         NotificationBubble.Opened += (_, _) => {
             if (PresentationSource.FromVisual(NotificationText) is HwndSource source)
                 NativeWindow.Configure(source.Handle, clickThrough: true);
@@ -121,6 +122,7 @@ public partial class CharacterWindow : Window
                 NativeWindow.Configure(source.Handle, clickThrough: true);
         };
         LocationChanged += (_, _) => {
+            if (ManualHint.IsOpen) { ManualHint.HorizontalOffset += 1; ManualHint.HorizontalOffset -= 1; }
             if (TimerBadge.IsOpen) {
                 EnsureTimerBadgeSpace();
                 TimerBadge.HorizontalOffset += 1;
@@ -137,8 +139,14 @@ public partial class CharacterWindow : Window
             // The popup's owner HWND is restored after this event; reopen once loaded.
             if (IsVisible) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateTimerBadgeVisibility));
         };
-        Closed += (_, _) => { DisconnectStorageFeedback(); timer.Stop(); motionTimer.Stop(); motionClock.Reset(); HideBubble();
+        Closed += (_, _) => { EndPlayInput(Mode == CompanionMode.Manual); DisconnectStorageFeedback(); timer.Stop(); motionTimer.Stop(); motionClock.Reset(); HideBubble();
             timerBadgeActive = false; TimerBadge.IsOpen = false; };
+        PreviewKeyDown += OnPlayKeyDown;
+        PreviewKeyUp += OnPlayKeyUp;
+        EndManualButton.Click += (_, _) => SetMode(CompanionMode.Normal);
+        MouseEnter += (_, _) => { if (Mode == CompanionMode.Manual) EndManualButton.Visibility = Visibility.Visible; };
+        MouseLeave += (_, _) => EndManualButton.Visibility = Visibility.Collapsed;
+        Deactivated += (_, _) => { if (Mode == CompanionMode.Manual) SetMode(CompanionMode.Normal); };
         MouseLeftButtonDown += OnPress;
         MouseMove += OnMove;
         MouseLeftButtonUp += OnRelease;
@@ -176,6 +184,7 @@ public partial class CharacterWindow : Window
     public void SetMenuOpen(bool open)
     {
         menuOpen = open;
+        if (open && Mode == CompanionMode.Manual) SetMode(CompanionMode.Normal);
         if (open) CancelInteraction();
         UpdateActivity();
     }
@@ -183,6 +192,7 @@ public partial class CharacterWindow : Window
     private void CancelInteraction()
     {
         Behavior.Cancel();
+        greetingClock.Reset();
         if (IsMouseCaptured) ReleaseMouseCapture();
         fractionalMove = 0;
         UpdatePose();
@@ -198,15 +208,18 @@ public partial class CharacterWindow : Window
 
     private void UpdateActivity()
     {
+        if ((!IsVisible && Mode is CompanionMode.Manual or CompanionMode.Dance) ||
+            (Mode == CompanionMode.Dance && playClock.Elapsed.TotalSeconds >= CharacterPlayMotion.DanceSeconds))
+        { SetMode(CompanionMode.Normal); return; }
         UpdateTimerBadgeVisibility();
         if (!CanShowStorageReaction) ClearStorageReaction();
-        Behavior.Suspended = !IsVisible || menuOpen || storageDragOver || DoNotDisturb || Mode != CompanionMode.Normal;
+        Behavior.Suspended = !IsVisible || menuOpen || storageDragOver || Mode != CompanionMode.Normal;
         if (Behavior.Suspended) { CancelInteraction(); timer.Stop(); clock.Reset(); }
         else { clock.Restart(); timer.Interval = TimeSpan.FromMilliseconds(100); timer.Start(); }
-        if (!IsVisible || menuOpen || DoNotDisturb)
+        if (!IsVisible || menuOpen || Mode == CompanionMode.Focus)
         {
             HideBubble();
-            if (DoNotDisturb || Mode != CompanionMode.WatchTogether) bubblePending = false;
+            if (Mode != CompanionMode.WatchTogether) bubblePending = false;
         }
         else if (Mode != CompanionMode.WatchTogether)
         {
@@ -244,7 +257,7 @@ public partial class CharacterWindow : Window
 
     private void UpdateTimerBadgeVisibility()
     {
-        bool visible = timerBadgeActive && IsVisible && !menuOpen && !DoNotDisturb;
+        bool visible = timerBadgeActive && IsVisible && !menuOpen;
         if (visible && !TimerBadge.IsOpen) EnsureTimerBadgeSpace();
         TimerBadge.IsOpen = visible;
     }
@@ -265,7 +278,7 @@ public partial class CharacterWindow : Window
 
     public bool ShowNotification(string text)
     {
-        if (!IsVisible || menuOpen || DoNotDisturb || string.IsNullOrWhiteSpace(text)) return false;
+        if (!IsVisible || menuOpen || IsNotificationSuppressed || string.IsNullOrWhiteSpace(text)) return false;
         HideBubble();
         bubblePending = false;
         NotificationText.Text = text;
@@ -297,6 +310,8 @@ public partial class CharacterWindow : Window
     private void OnPress(object sender, MouseButtonEventArgs e)
     {
         if (menuOpen) return;
+        if (Mode is CompanionMode.Manual or CompanionMode.Dance) SetMode(CompanionMode.Normal);
+        greetingClock.Reset();
         storageReactionActive = false; // Pointer interaction owns subsequent poses.
         pressPoint = Forms.Cursor.Position;
         pressBounds = NativeWindow.Bounds(new WindowInteropHelper(this).Handle);
@@ -330,8 +345,9 @@ public partial class CharacterWindow : Window
     {
         if (!IsMouseCaptured) return;
         MovePointer();
-        if (DoNotDisturb) Behavior.Cancel();
-        else Behavior.Release();
+        bool greet = Behavior.State == BehaviorState.Pressed;
+        Behavior.Release();
+        if (greet) greetingClock.Restart();
         ReleaseMouseCapture();
         UpdatePose();
         e.Handled = true;
@@ -345,22 +361,30 @@ public partial class CharacterWindow : Window
             poseMilliseconds = 0;
             motionClock.Restart();
         }
-        string clip = Behavior.State switch
+        string clip = Mode == CompanionMode.Manual && moveButtons != MoveButtons.None ? "walk" : Behavior.State switch
         {
             BehaviorState.Walking => "walk",
             BehaviorState.Dragging => "drag",
             BehaviorState.Landing => "land",
             _ => "idle"
         };
-        bool effects = IsVisible && !menuOpen && !DoNotDisturb;
+        bool effects = IsVisible && !menuOpen && !storageDragOver &&
+            (Mode != CompanionMode.Focus || IsGreeting || Behavior.State is BehaviorState.Pressed or BehaviorState.Dragging or BehaviorState.Landing);
         bool animated = effects && motion?.Has(clip) == true && clip != "idle";
         if (motion is not null) Sprite.Source = motion.Frame(animated ? clip : "idle", poseMilliseconds, clip == "walk");
-        if (animated) Facing.ScaleX = Behavior.Direction > 0 ? -1 : 1;
+        if (animated && Mode != CompanionMode.Manual) Facing.ScaleX = Behavior.Direction > 0 ? -1 : 1;
         // Held poses stop ticking after the final frame; user input can still replace them immediately.
         bool ticking = effects && ((animated && (clip == "walk" || poseMilliseconds < motion!.Duration(clip))) ||
+            IsGreeting || Mode == CompanionMode.Dance || (Mode == CompanionMode.Manual && moveButtons != MoveButtons.None) ||
             (Behavior.Suspended && Behavior.State is BehaviorState.Reacting or BehaviorState.Landing));
         if (ticking && !motionTimer.IsEnabled) { motionClock.Restart(); motionTimer.Start(); }
         else if (!ticking) { motionTimer.Stop(); motionClock.Reset(); }
+        InteractionTilt.Angle = InteractionLift.Y = 0;
+        CharacterVisual.Opacity = storageDragOver ? 0.65 : Mode == CompanionMode.Focus ? 0.75 : 1;
+        if (effects && Mode == CompanionMode.Dance)
+        { ApplyPlayPose(CharacterPlayMotion.Dance(playClock.Elapsed.TotalSeconds, Appearance.AppTheme.ReducedMotion)); return; }
+        if (effects && IsGreeting)
+        { ApplyPlayPose(CharacterPlayMotion.Greeting(greetingClock.Elapsed.TotalSeconds, Appearance.AppTheme.ReducedMotion)); return; }
         if (Mode == CompanionMode.WatchTogether &&
             Behavior.State is not (BehaviorState.Pressed or BehaviorState.Dragging or BehaviorState.Landing))
         {
@@ -368,7 +392,6 @@ public partial class CharacterWindow : Window
             CharacterVisual.Opacity = 1;
             return;
         }
-        CharacterVisual.Opacity = storageDragOver ? 0.65 : Mode == CompanionMode.Focus ? 0.75 : 1;
         if (animated || !effects) { (Pose.ScaleX, Pose.ScaleY) = (1, 1); return; }
         // Existing rest/click cues and fallback packs retain simple transforms.
         (Pose.ScaleX, Pose.ScaleY) = Behavior.State switch

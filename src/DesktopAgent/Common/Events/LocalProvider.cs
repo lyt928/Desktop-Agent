@@ -67,7 +67,13 @@ public sealed partial class LocalProvider : IWorkItemProvider, INotificationDeli
         CancellationToken cancellationToken = default)
     {
         await InitializeAsync(cancellationToken).ConfigureAwait(false);
-        return await Task.Run(() => ListCore(query, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return (await Task.Run(() => ListCore(query, cancellationToken), cancellationToken).ConfigureAwait(false)).Items;
+    }
+
+    internal async Task<(IReadOnlyList<WorkItem> Items, int RowsRead)> MeasureListAsync(WorkItemQuery query)
+    {
+        await InitializeAsync().ConfigureAwait(false);
+        return await Task.Run(() => ListCore(query, CancellationToken.None)).ConfigureAwait(false);
     }
 
     public async Task<WorkItem?> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -189,7 +195,7 @@ public sealed partial class LocalProvider : IWorkItemProvider, INotificationDeli
             throw new InvalidOperationException($"Database schema version {version} is not supported (maximum {CurrentSchemaVersion}).");
     }
 
-    private IReadOnlyList<WorkItem> ListCore(WorkItemQuery? query, CancellationToken cancellationToken)
+    private (IReadOnlyList<WorkItem> Items, int RowsRead) ListCore(WorkItemQuery? query, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         (DateTimeOffset startUtc, DateTimeOffset endUtc) = query?.GetUtcRange()
@@ -202,11 +208,29 @@ public sealed partial class LocalProvider : IWorkItemProvider, INotificationDeli
         if (query?.Type is not null)
             command.Parameters.AddWithValue("$type", ToStorage(query.Type.Value));
 
+        // Only bounded Event queries: keep all other query and recurrence semantics unchanged.
+        // Stored timestamps are normalized UTC round-trip strings; dates are ISO dates.
+        if (query is { Type: WorkItemType.Event, StartDate: not null, EndDateExclusive: not null })
+        {
+            command.CommandText += """
+
+                AND ((all_day = 1 AND start_date < $end_date AND end_date_exclusive > $start_date)
+                    OR (all_day = 0 AND start_at_utc < $end_utc
+                        AND ((end_at_utc IS NULL AND start_at_utc >= $start_utc) OR end_at_utc > $start_utc)))
+                """;
+            command.Parameters.AddWithValue("$start_date", FormatDate(query.StartDate)!);
+            command.Parameters.AddWithValue("$end_date", FormatDate(query.EndDateExclusive)!);
+            command.Parameters.AddWithValue("$start_utc", FormatUtc(startUtc)!);
+            command.Parameters.AddWithValue("$end_utc", FormatUtc(endUtc)!);
+        }
+
         var items = new List<WorkItem>();
+        int rowsRead = 0;
         using SqliteDataReader reader = command.ExecuteReader();
         while (reader.Read())
         {
             cancellationToken.ThrowIfCancellationRequested();
+            rowsRead++;
             WorkItem item = ReadWorkItem(reader);
             if (query is null)
             {
@@ -218,7 +242,7 @@ public sealed partial class LocalProvider : IWorkItemProvider, INotificationDeli
                 items.Add(item);
         }
 
-        return items.OrderBy(GetSortValue).ThenBy(item => item.Title, StringComparer.CurrentCulture).ToArray();
+        return (items.OrderBy(GetSortValue).ThenBy(item => item.Title, StringComparer.CurrentCulture).ToArray(), rowsRead);
     }
 
     private WorkItem? GetCore(Guid id, CancellationToken cancellationToken)

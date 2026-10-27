@@ -1,3 +1,5 @@
+using DesktopAgent.Common.Services;
+using DesktopAgent.Common.Navigation;
 using System;
 using System.IO;
 using System.Linq;
@@ -28,7 +30,7 @@ public sealed partial class StorageWindow
 
     private void ConfigureWebSurface()
     {
-        IsVisibleChanged+=(_,_)=> {if(IsVisible)Appearance.GenieMotion.ReserveOrigin(this);};
+        IsVisibleChanged+=(_,_)=> {if(IsVisible){Appearance.GenieMotion.ReserveOrigin(this);Appearance.GenieMotion.PrepareOpen(this);}else if(storageWeb.CoreWebView2 is null)Appearance.GenieMotion.Stop(this);};
         storageWeb.DefaultBackgroundColor=System.Drawing.Color.Transparent;
         var surface=new Grid();surface.Children.Add(storageWeb);surface.Children.Add(webNotice);surface.Children.Add(windowDragArea);Content=surface;
         WindowChrome.SetIsHitTestVisibleInChrome(windowDragArea,true);
@@ -36,71 +38,74 @@ public sealed partial class StorageWindow
         windowDragArea.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed&&IsVisible&&!webClosing&&popupKind is null){e.Handled=true;DragMove();}};
         Loaded+=async(_,_)=>await InitializeWebSurfaceAsync();
         Activated+=(_,_)=>{if(webPrepared)storageWeb.Focus();};
-        Closed+=(_,_)=>{webClosing=true;webReady.TrySetCanceled();storageWeb.Dispose();};
+        Closed+=(_,_)=>{webClosing=true;Appearance.GenieMotion.ReleasePreparation(this);webReady.TrySetCanceled();storageWeb.Dispose();};
     }
     private async Task InitializeWebSurfaceAsync()
     {
         try
         {
             string profile=(Application.Current as App)?.StorageWebProfilePath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopAgent","StorageWebView");
-            var environment=await CoreWebView2Environment.CreateAsync(null,profile).WaitAsync(TimeSpan.FromSeconds(10));
-            if(webClosing)return;
-            await storageWeb.EnsureCoreWebView2Async(environment).WaitAsync(TimeSpan.FromSeconds(10));
-            if(webClosing)return;
-            var core=storageWeb.CoreWebView2;
-            core.Settings.AreHostObjectsAllowed=false;core.Settings.AreDevToolsEnabled=false;core.Settings.AreDefaultContextMenusEnabled=false;
-            core.Settings.IsStatusBarEnabled=false;core.Settings.IsZoomControlEnabled=false;
-            core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-            core.NewWindowRequested+=(_,e)=>e.Handled=true;core.DownloadStarting+=(_,e)=>e.Cancel=true;
-            core.NavigationStarting+=(_,e)=>{if(!TrustedStorage(e.Uri))e.Cancel=true;};
+            var core = await LocalWebSurface.InitializeAsync(storageWeb, profile, TimeSpan.FromSeconds(10), () => webClosing);
+            if (core is null) return;
+            LocalWebSurface.Configure(core, "storage.local", TrustedStorage, disableZoom: true);
             core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
             core.WebResourceRequested+=(_,e)=>{if(!Uri.TryCreate(e.Request.Uri,UriKind.Absolute,out var uri)||uri.Scheme!="https"||uri.Host!="storage.local")e.Response=core.Environment.CreateWebResourceResponse(null,403,"Forbidden","");};
-            core.ProcessFailed+=(_,_)=>WebFailed("펫 창고 화면이 중단되었습니다. 창을 닫고 앱을 다시 시작해주세요.");
-            core.SetVirtualHostNameToFolderMapping("storage.local",Path.Combine(AppContext.BaseDirectory,"WebUI"),CoreWebView2HostResourceAccessKind.DenyCors);
+            core.ProcessFailed+=(_,_)=>{ LocalDiagnostics.Record(FailureArea.StorageProcess); WebFailed("펫 창고 화면이 중단되었습니다. 창을 닫고 앱을 다시 시작해주세요."); };
             core.WebMessageReceived+=async(_,e)=>{
                 if(webClosing||!TrustedStorage(e.Source))return;
                 try { await ReceiveStorageAsync(e); }
-                catch(Exception ex) when(ex is not OutOfMemoryException) { Report(StoragePhase.Failed,"요청 실패 · "+ex.Message);Refresh(); }
+                catch(Exception ex) when(ex is not OutOfMemoryException) { LocalDiagnostics.Record(FailureArea.StorageCommand, ex); Report(StoragePhase.Failed,"요청 실패 · "+ex.Message);Refresh(); }
             };
             Appearance.WebTheme.Connect(this,core,TrustedStorage);
             core.Navigate("https://storage.local/storage.html");
             await WebReady.WaitAsync(TimeSpan.FromSeconds(15));
         }
-        catch(Exception ex) when(ex is not OutOfMemoryException) { if(!webClosing)WebFailed("펫 창고 화면을 준비하지 못했습니다. 앱을 다시 시작해주세요."); }
+        catch(Exception ex) when(ex is not OutOfMemoryException) { LocalDiagnostics.Record(FailureArea.StorageInitialize, ex); if(!webClosing)WebFailed("펫 창고 화면을 준비하지 못했습니다. 앱을 다시 시작해주세요."); }
     }
     private void WebFailed(string message)
     {WebError=message;webPrepared=false;webNotice.Text=message;webNotice.Visibility=Visibility.Visible;webReady.TrySetException(new InvalidOperationException(message));}
-    private static bool TrustedStorage(string source) => Uri.TryCreate(source,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.Host=="storage.local"&&uri.IsDefaultPort&&uri.AbsolutePath=="/storage.html";
-    private object? WebItem(StorageItem? item) => item is null?null:new { id=item.Path,name=item.Name,path=item.Path,kind=TypeOf(item),accessible=item.Accessible,reason=item.Reason,
-        classes=session.CategoryNames(item.Path),modified=item.ModifiedUtc?.ToLocalTime().ToString("g"),size=item.Size,canOpen=item.Accessible&&(item.IsDirectory||StorageOpener.CanOpenDocument(item.Path)) };
+    private static bool TrustedStorage(string source) => LocalWebSurface.IsTrusted(source, "storage.local", "/storage.html");
+    private static readonly JsonSerializerOptions WebJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private StorageWebItem? WebItem(StorageItem? item) => item is null ? null : new(
+        item.Path, item.Name, item.Path, TypeOf(item), item.Accessible, item.Reason,
+        session.CategoryNames(item.Path), item.ModifiedUtc?.ToLocalTime().ToString("g"), item.Size,
+        item.Accessible && (item.IsDirectory || StorageOpener.CanOpenDocument(item.Path)));
     private void PublishStorage()
     {
         if(!webPrepared||webClosing||storageWeb.CoreWebView2 is null)return;
         if(relinkPreview is not null&&popupKind is null&&!IsBusy){managedPath=relinkPreview.Original.Path;popupKind="manage";}
         windowDragArea.IsHitTestVisible=popupKind is null;
-        var managed=session.Items.FirstOrDefault(i=>StorageSession.Same(i.Path,managedPath??""));
-        var model=new { type="model",category=Category,categories=session.Categories.Select(c=>new{id=c.Id,name=c.Name}),format=Format,sort=sortFilter.SelectedItem as string,
-            folder=currentFolder,total=visibleItems.Count,page,pages=Math.Max(1,(visibleItems.Count+PageSize-1)/PageSize),
-            items=visibleItems.Skip(page*PageSize).Take(PageSize).Select(WebItem),selected=WebItem(SelectedItem),status=status.Text,scope=scope.Text,
-            busy=IsBusy,canMutate=!IsBusy&&!HasPreview&&session.LoadError is null,canCancel=cancel.IsEnabled,canAccept=accept.IsEnabled,hasPending=pending is not null,
-            popup=popupKind,managed=WebItem(managed),managedCategory,confirmation,relink=relinkPreview is null?null:new{summary=relinkPreview.Summary,target=relinkPreview.Target},
-            motion=SystemParameters.ClientAreaAnimation };
-        storageWeb.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(model));
+        var registered=session.Items.ToDictionary(i=>i.Path,StringComparer.OrdinalIgnoreCase);
+        var managed=registered.TryGetValue(managedPath??"",out var managedItem)?managedItem:null;
+        var model = new StorageWebModel("model", Category,
+            session.Categories.Select(c => new StorageWebCategory(c.Id, c.Name)).ToArray(),
+            Format, sortFilter.SelectedItem as string, currentFolder, visibleItems.Count, page,
+            Math.Max(1, (visibleItems.Count + PageSize - 1) / PageSize),
+            visibleItems.Skip(page * PageSize).Take(PageSize).Select(item => WebItem(item)!).ToArray(),
+            WebItem(SelectedItem), status.Text, scope.Text, IsBusy,
+            !IsBusy && !HasPreview && session.LoadError is null, cancel.IsEnabled, accept.IsEnabled,
+            pending is not null, popupKind, WebItem(managed), managedCategory, confirmation,
+            relinkPreview is null ? null : new StorageWebRelink(relinkPreview.Summary, relinkPreview.Target),
+            SystemParameters.ClientAreaAnimation, selectedPaths.ToArray(), selectionScope,
+            removalPreview.Select(path => WebItem(registered.TryGetValue(path,out var found)?found:null))
+                .Where(i => i is not null).Select(i => i!).ToArray());
+        storageWeb.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(model, WebJson));
     }
     private async Task ReceiveStorageAsync(CoreWebView2WebMessageReceivedEventArgs message)
     {
-        using var document=JsonDocument.Parse(message.WebMessageAsJson);var input=document.RootElement;
-        string? action=input.GetProperty("type").GetString();
-        string? Value(string key) => input.TryGetProperty(key,out var value)&&value.ValueKind==JsonValueKind.String?value.GetString():null;
+        if (!StorageWebCommand.TryParse(message.WebMessageAsJson, out var command))
+        { LocalDiagnostics.Record(FailureArea.StorageCommand); return; }
+        string action = command!.Type;
+        if(action is "appearance-ready" or "appearance-dirty")return;
         if(action=="ready"){webPrepared=true;PublishStorage();return;}
         if(action=="prepared"){webNotice.Visibility=Visibility.Collapsed;if(IsVisible)storageWeb.Focus();webReady.TrySetResult();PublishStorage();return;}
-        if(!webReady.Task.IsCompletedSuccessfully||!IsVisible||webClosing)return;
-        string? path=Value("id"),value=Value("value");
+        if(!webReady.Task.IsCompletedSuccessfully||!IsVisible||!IsEnabled||webClosing)return;
+        string? path=command.Id,value=command.Value;
         var item=visibleItems.FirstOrDefault(i=>StorageSession.Same(i.Path,path??""));
         if(item is null&&popupKind=="manage"&&StorageSession.Same(managedPath??"",path??""))item=session.Items.FirstOrDefault(i=>StorageSession.Same(i.Path,path??""));
         if(action=="close"){Hide();return;}
-        if(action=="cancel"){cancellation?.Cancel();return;}
-        if(action=="close-popup"){if(relinkPreview is not null&&!IsBusy)CancelRelink();popupKind=null;confirmation=null;PublishStorage();return;}
+        if(action=="cancel"){operations.Cancel();return;}
+        if(action=="close-popup"){if(IsBusy&&confirmation=="unregister-many")return;if(relinkPreview is not null&&!IsBusy)CancelRelink();popupKind=null;confirmation=null;removalPreview=[];removalScope=null;PublishStorage();return;}
         if(action=="operation"){popupKind="operation";PublishStorage();return;}
         if(action=="retry"&&accept.IsEnabled){await AcceptPendingAsync();if(pending is null)popupKind=null;PublishStorage();return;}
         if(action=="discard"&&discard.IsEnabled){DiscardPending();popupKind=null;PublishStorage();return;}
@@ -120,8 +125,11 @@ public sealed partial class StorageWindow
             case "sort": if(sortFilter.Items.Contains(value))sortFilter.SelectedItem=value;break;
             case "previous": if(previous.IsEnabled){page--;RefreshSlots();}break;
             case "next": if(next.IsEnabled){page++;RefreshSlots();}break;
-            case "back":Browse(null);break;
-            case "select":if(item is not null)SelectItem(item.Path);break;
+            case "back":BrowseParent();break;
+            case "home":Browse(null);break;
+            case "select":if(item is not null){selectedPaths.Clear();selectedPaths.Add(item.Path);SelectItem(item.Path);}break;
+            case "select-many":if(command.Ids is not null)SelectMany(command.Ids, value);break;
+            case "unregister-selected":PreviewRemoval();break;
             case "open":
                 if(item is {Accessible:true}){SelectItem(item.Path);if(item.IsDirectory)Browse(item.Path);else if(StorageOpener.CanOpenDocument(item.Path))await OpenSelectedAsync(false);}break;
             case "locate":if(item is {Accessible:true}){SelectItem(item.Path);await OpenSelectedAsync(true);}break;
@@ -142,6 +150,7 @@ public sealed partial class StorageWindow
                 if(action=="relink"&&!managed.Accessible){SelectItem(managed.Path);PickRelink();}
                 break;
             case "confirm":
+                if (confirmation == "unregister-many") { await ConfirmRemovalAsync(); break; }
                 var target=session.Items.FirstOrDefault(i=>StorageSession.Same(i.Path,managedPath??""));
                 if(confirmation=="delete-category"&&session.Categories.Any(c=>c.Id==managedCategory))await ChangeAsync(()=>session.DeleteCategoryAsync(managedCategory!));
                 else if(target is not null&&confirmation=="remove-category"&&session.Categories.Any(c=>c.Id==managedCategory))await ChangeAsync(()=>session.RemoveCategoryAsync(target,managedCategory!));

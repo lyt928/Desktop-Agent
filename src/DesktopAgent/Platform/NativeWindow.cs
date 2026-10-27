@@ -11,6 +11,22 @@ internal static class NativeWindow
     private const long ToolWindow = 0x80;
     private const long NoActivate = 0x08000000;
 
+    public static void SetKeyboardInput(IntPtr handle, bool enabled)
+    {
+        long style = GetWindowLongPtr(handle, ExtendedStyle).ToInt64();
+        style = enabled ? style & ~NoActivate : style | NoActivate;
+        Marshal.SetLastPInvokeError(0);
+        if (SetWindowLongPtr(handle, ExtendedStyle, new IntPtr(style)) == IntPtr.Zero && Marshal.GetLastPInvokeError() != 0)
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+    }
+
+    public static IntPtr Foreground => GetForegroundWindow();
+    public static void RestoreForeground(IntPtr previous, IntPtr character)
+    {
+        if (Foreground == character && previous != IntPtr.Zero && previous != character && IsWindowVisible(previous))
+            SetForegroundWindow(previous);
+    }
+
     public static void SetMenuPassive(IntPtr handle, bool passive)
     {
         var style=GetWindowLongPtr(handle,ExtendedStyle).ToInt64() | ToolWindow;
@@ -82,4 +98,7 @@ internal static class NativeWindow
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr handle, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr handle);
 }

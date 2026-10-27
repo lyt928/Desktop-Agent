@@ -47,6 +47,7 @@ public sealed partial class RecordingStore(string root)
     // Called only before capture begins, never concurrently with an active writer.
     public void Recover()
     {
+        RecoverDiscardedCaptures();
         RecoverOperations();
         foreach (var info in List().Where(x => x.State == "Recording"))
         {

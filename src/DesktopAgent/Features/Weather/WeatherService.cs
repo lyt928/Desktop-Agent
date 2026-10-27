@@ -141,6 +141,6 @@ public sealed class WeatherService:IAsyncDisposable
     {
         if(disposed)return;disposed=true;lifetime.Cancel();
         try{await Ready;await gate.WaitAsync();gate.Release();}
-        finally{client.Dispose();lease?.Dispose();lifetime.Dispose();}
+        finally{try{client.Dispose();}finally{try{lease?.Dispose();}finally{lifetime.Dispose();}}}
     }
 }

@@ -25,8 +25,9 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
     private ChatSession? session;
     private readonly IEventExtractor eventExtractor;
     private readonly LocalEventDeletionService? deletionService;
-    private bool closed;
-    private bool extracting;
+    private readonly ChatWorkState work = new();
+    private bool closed => work.IsClosed;
+    private bool extracting => work.IsProcessing;
     private EventExtractionResult? extraction;
     private ImageSource? avatar;
     private readonly List<Panel> pendingActionPanels = new();
@@ -62,6 +63,15 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
     public Action? ForgetDrafts { get; set; }
     public Func<bool>? CanForgetDrafts { get; set; }
     internal Task Ready { get; }
+    internal async Task ShutdownAsync()
+    {
+        IsEnabled = false;
+        work.Stop(); session?.Cancel();
+        await Ready;
+        await work.Completion;
+        if (session is not null) await session.DrainHistoryAsync();
+        Close();
+    }
     internal CalendarEventDraft? CurrentDraft => extraction?.Draft;
     internal EventExtractionResult? CurrentExtraction => extraction;
 
@@ -81,6 +91,8 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         conversation.Content = messages;
+        System.Windows.Automation.AutomationProperties.SetName(Input, "메시지 입력");
+        System.Windows.Automation.AutomationProperties.SetHelpText(Input, "Enter로 전송하고 Shift+Enter로 줄바꿈합니다.");
         conversation.SizeChanged += (_, _) =>
         {
             foreach (var bubble in messages.Children.OfType<Grid>().SelectMany(row => row.Children.OfType<Border>()))
@@ -110,7 +122,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
             }
         };
 
-        Closed += (_, _) => { closed = true; CancelAi(); importStop?.Cancel(); session?.Dispose(); calendarAi?.Dispose(); ForgetDrafts?.Invoke(); };
+        Closed += (_, _) => { work.Close(); session?.Dispose(); calendarAi?.Dispose(); ForgetDrafts?.Invoke(); };
         Closing += (_, e) => { if (localTaskBusy || CanForgetDrafts?.Invoke() == false) e.Cancel = true; };
         Update();
         Ready = InitializeAsync(create);
@@ -199,34 +211,43 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
 
     private void Update(bool notice = true)
     {
-        bool canWork = session is not null && !session.Busy && !extracting && !aiPending && CanForgetDrafts?.Invoke() != false;
+        bool canWork = CanStartWork;
         aiButton.IsEnabled = canWork && AiSend is not null;
         aiCancel.Visibility = aiPending ? Visibility.Visible : Visibility.Collapsed;
         Input.IsEnabled = send.IsEnabled = canWork;
-        clear.IsEnabled = session is not null && !extracting && CanForgetDrafts?.Invoke() != false;
+        clear.IsEnabled = CanClearWork;
         if (notice && extraction is null && session is null && status.Text.Length == 0)
             status.Text = "대화 기록을 불러오는 중이에요.";
         conversation.ScrollToEnd();
     }
 
+    [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(session))]
+    private bool CanStartWork => work.CanStart && session is not null && !session.Busy && CanForgetDrafts?.Invoke() != false;
+    [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(session))]
+    private bool CanClearWork => work.CanClear && session is not null && CanForgetDrafts?.Invoke() != false;
+
     // Retained for the existing mock-chat callers; the visible chat composer uses local extraction below.
     internal async Task SendAsync(string operation)
     {
-        if (session is null || session.Busy || extracting || CanForgetDrafts?.Invoke() == false) return;
-        var input = Input.Text;
-        var pending = session.SendAsync(input, operation);
-        Update();
-        var result = await pending;
-        if (closed) return;
-        if (result?.Status is AiStatus.Answer or AiStatus.Draft or AiStatus.NeedsInput)
-            Input.Clear();
-        await RefreshAsync();
-        Update();
+        if (!CanStartWork) return;
+        using var request = work.Begin(ChatWorkKind.Mock);
+        try
+        {
+            var input = Input.Text;
+            var pending = session.SendAsync(input, operation);
+            Update();
+            var result = await pending;
+            if (closed) return;
+            if (result?.Status is AiStatus.Answer or AiStatus.Draft or AiStatus.NeedsInput)
+                Input.Clear();
+            await RefreshAsync();
+        }
+        finally { request.Dispose(); if (!closed) Update(); }
     }
 
     internal async Task SendMessageAsync()
     {
-        if (session is null || session.Busy || extracting || aiPending || CanForgetDrafts?.Invoke() == false) return;
+        if (!CanStartWork) return;
         string input = Input.Text.Trim();
         if (string.IsNullOrWhiteSpace(input)) return;
         if (input.Length > 8000) { status.Text = "요청은 8,000자 이내로 입력하세요. 내용을 유지했습니다."; return; }
@@ -237,7 +258,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         InvalidateCurrentDraft();
         Input.Clear();
         AddUserMessage(input);
-        extracting = true;
+        using var operation = work.Begin(ChatWorkKind.Processing);
         status.Text = "요청을 로컬에서 살펴보고 있어요.";
         Update(false);
         try
@@ -308,14 +329,14 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         }
         finally
         {
-            extracting = false;
+            operation.Dispose();
             if (!closed) Update(false);
         }
     }
 
     internal async Task ExtractScheduleAsync()
     {
-        if (session is null || session.Busy || extracting || CanForgetDrafts?.Invoke() == false) return;
+        if (!CanStartWork) return;
         InvalidateCurrentDraft();
         if (string.IsNullOrWhiteSpace(Input.Text))
         {
@@ -326,7 +347,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
             return;
         }
 
-        extracting = true;
+        using var operation = work.Begin(ChatWorkKind.Processing);
         Update();
         try
         {
@@ -342,7 +363,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         }
         finally
         {
-            extracting = false;
+            operation.Dispose();
             if (!closed) Update(false);
         }
     }
@@ -523,8 +544,8 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
 
     private async Task DeleteEventAsync(WorkItem item, Panel actions)
     {
-        if (deletionService is null || extracting) return;
-        extracting = true;
+        if (deletionService is null || !CanStartWork) return;
+        using var operation = work.Begin(ChatWorkKind.Processing);
         Update(false);
         try
         {
@@ -551,7 +572,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         }
         finally
         {
-            extracting = false;
+            operation.Dispose();
             if (!closed) Update(false);
         }
     }
@@ -565,8 +586,8 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
 
     private async Task RegisterDraftAsync(EventExtractionResult result, Panel actions)
     {
-        if (RegisterRequested is null || extracting || !ReferenceEquals(extraction, result) || CanForgetDrafts?.Invoke() == false) return;
-        extracting = true;
+        if (RegisterRequested is null || !CanStartWork || !ReferenceEquals(extraction, result)) return;
+        using var operation = work.Begin(ChatWorkKind.Processing);
         Update(false);
         try
         {
@@ -590,7 +611,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         }
         finally
         {
-            extracting = false;
+            operation.Dispose();
             if (!closed) Update(false);
         }
     }
@@ -726,7 +747,9 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
 
     internal async Task ClearAsync()
     {
-        if (session is null || extracting || CanForgetDrafts?.Invoke() == false) return;
+        if (!CanClearWork) return;
+        using var operation = work.Begin(ChatWorkKind.Clear);
+        Update(false);
         CancelAi();
         calendarAction = null;
         ForgetDrafts?.Invoke();
@@ -747,7 +770,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
             status.Text = "대화 삭제에 실패했습니다. 다시 시도하세요.";
             return;
         }
-        Update(false);
+        finally { operation.Dispose(); if (!closed) Update(false); }
     }
 
     private async Task RefreshAsync()

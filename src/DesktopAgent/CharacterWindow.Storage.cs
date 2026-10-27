@@ -19,7 +19,7 @@ public partial class CharacterWindow
     public string StorageCueText => IsStorageBubbleVisible ? StorageCue.Text : "";
     public int StoragePresentationErrors { get; private set; }
     public int StoragePresentationCount { get; private set; }
-    private bool CanShowStorageReaction => StorageEffectsEnabled && IsVisible && !DoNotDisturb && !menuOpen && !storageDragOver && !NotificationBubble.IsOpen;
+    private bool CanShowStorageReaction => StorageEffectsEnabled && IsVisible && Mode is Character.CompanionMode.Normal or Character.CompanionMode.WatchTogether && !menuOpen && !storageDragOver && !NotificationBubble.IsOpen;
 
     public void SetStorageEffectsEnabled(bool enabled)
     {

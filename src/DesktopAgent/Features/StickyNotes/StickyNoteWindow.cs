@@ -21,6 +21,9 @@ internal sealed class StickyNoteWindow : DesktopAgent.Appearance.ProductWindow
     private static int nextPosition;
     private readonly TextBox editor = new();
     private readonly Border paper = new();
+    private readonly TextBlock lifetime = new();
+    private readonly Button move = new();
+    private readonly System.Collections.Generic.List<Button> chromeButtons = new();
     private readonly Button pin;
     private readonly Guid transferId = Guid.NewGuid();
     private bool transferring;
@@ -62,6 +65,7 @@ internal sealed class StickyNoteWindow : DesktopAgent.Appearance.ProductWindow
             DragMove();
         };
         var newButton = IconButton("+", "새 메모 (Ctrl+N)", OpenNew);
+        chromeButtons.Add(newButton);
         DockPanel.SetDock(newButton, Dock.Left);
         bar.Children.Add(newButton);
         var colors = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -73,29 +77,37 @@ internal sealed class StickyNoteWindow : DesktopAgent.Appearance.ProductWindow
                 Background = ColorBrush(hex), BorderBrush = Appearance.AppTheme.Brush("edge"),
                 BorderThickness = new Thickness(1), ToolTip = name + "색" };
             swatch.Tag="ThemeSwatch";
-            swatch.Click += (_, _) => { paper.BorderBrush = ColorBrush(hex); paper.Background = Appearance.AppTheme.Brush("hover"); editor.Background=Appearance.AppTheme.Brush("field"); };
+            swatch.Click += (_, _) => ApplyNoteColor(hex);
             colors.Children.Add(swatch);
         }
         var close = IconButton("×", "닫기 · 내용 버리기", Close);
+        chromeButtons.Add(close);
         DockPanel.SetDock(close, Dock.Right);
         bar.Children.Add(close);
         pin = IconButton("◇", "항상 위에 표시", TogglePin);
+        chromeButtons.Add(pin);
         DockPanel.SetDock(pin, Dock.Right);
         bar.Children.Add(pin);
         var clear = IconButton("⌫", "내용 지우기", editor.Clear);
+        chromeButtons.Add(clear);
         DockPanel.SetDock(clear, Dock.Right);
         bar.Children.Add(clear);
 
         var footer = new DockPanel { Height = 62, Margin = new Thickness(8, 0, 8, 6) };
         DockPanel.SetDock(footer, Dock.Bottom);
         layout.Children.Add(footer);
-        var lifetime = new TextBlock { Text = "닫거나 앱을 종료하면 내용이 사라집니다.", FontSize = 12,
-            Foreground = Appearance.AppTheme.Brush("muted"), Margin = new Thickness(0, 0, 0, 5) };
+        lifetime.Text = "닫거나 앱을 종료하면 내용이 사라집니다.";
+        lifetime.FontSize = 12;
+        lifetime.Foreground = Appearance.AppTheme.Brush("muted");
+        lifetime.Margin = new Thickness(0, 0, 0, 5);
         DockPanel.SetDock(lifetime, Dock.Top);
         footer.Children.Add(lifetime);
-        var move = new Button { Content = "✓  할 일로 옮기기", Padding = new Thickness(10, 3, 10, 3),
-            HorizontalAlignment = HorizontalAlignment.Right, Background = Appearance.AppTheme.Brush("hover"),
-            BorderBrush = Appearance.AppTheme.Brush("edge"), ToolTip = "Todo에 저장한 뒤 이 메모를 닫습니다." };
+        move.Content = "✓  할 일로 옮기기";
+        move.Padding = new Thickness(10, 3, 10, 3);
+        move.HorizontalAlignment = HorizontalAlignment.Right;
+        move.Background = Appearance.AppTheme.Brush("hover");
+        move.BorderBrush = Appearance.AppTheme.Brush("edge");
+        move.ToolTip = "Todo에 저장한 뒤 이 메모를 닫습니다.";
         move.Click += async (_, _) => await MoveToTodo();
         footer.Children.Add(move);
 
@@ -169,6 +181,24 @@ internal sealed class StickyNoteWindow : DesktopAgent.Appearance.ProductWindow
 
     private static SolidColorBrush ColorBrush(string hex) =>
         new((Color)ColorConverter.ConvertFromString(hex));
+
+    private void ApplyNoteColor(string hex)
+    {
+        var color = (Color)ColorConverter.ConvertFromString(hex);
+        var surface = new SolidColorBrush(color);
+        var ink = ColorBrush("#302C37");
+        paper.Background = surface;
+        paper.BorderBrush = new SolidColorBrush(Color.FromRgb(
+            (byte)(color.R * .75), (byte)(color.G * .75), (byte)(color.B * .75)));
+        editor.Background = surface;
+        editor.Foreground = ink;
+        editor.CaretBrush = ink;
+        lifetime.Foreground = ink;
+        foreach (var button in chromeButtons) button.Foreground = ink;
+        move.Foreground = ink;
+        move.Background = new SolidColorBrush(Color.FromArgb(180, 255, 255, 255));
+        move.BorderBrush = paper.BorderBrush;
+    }
 
     private static Button IconButton(string label, string hint, Action action)
     {

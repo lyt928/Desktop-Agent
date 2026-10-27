@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -44,8 +45,6 @@ internal sealed class TrayController : IDisposable
             character.ReturnToPrimaryScreen();
         });
         menu.Items.Add(new ToolStripSeparator());
-        var quiet = new ToolStripMenuItem("방해 금지 · 배회/반응 멈춤(&D)", null, (_, _) => character.ToggleDoNotDisturb());
-        menu.Items.Add(quiet);
         var modes = new ToolStripMenuItem("캐릭터 · 동반 모드(&M)");
         foreach (var (label, mode) in new[] {
             ("같이 보기 (기존)", CompanionMode.WatchTogether),
@@ -59,13 +58,14 @@ internal sealed class TrayController : IDisposable
         menu.Items.Add("설정(&G)", null, (_, _) => ShowSettings());
         menu.Opening += (_, _) =>
         {
-            quiet.Checked = character.DoNotDisturb;
             for (int i = 0; i < 2; i++)
                 ((ToolStripMenuItem)modes.DropDownItems[i]).Checked = (int)character.Mode == i + 1;
         };
         modes.DropDownItems.Add(new ToolStripSeparator());
-        modes.DropDownItems.Add(new ToolStripMenuItem(FeatureCatalog.CharacterInteraction.Label + " · " + FeatureCatalog.CharacterInteraction.Status)
-            { Enabled = false, Name = "Feature_CharacterInteraction" });
+        modes.DropDownItems.Add(new ToolStripMenuItem("직접 조작 · 방향키 / Esc 종료", null,
+            (_, _) => { menu.Close(); character.ToggleManualControl(); }) { Name = "Character_Manual" });
+        modes.DropDownItems.Add(new ToolStripMenuItem("Dance · 10초 춤추기", null,
+            (_, _) => { menu.Close(); character.StartDance(); }) { Name = "Character_Dance" });
         foreach (var group in FeatureCatalog.Groups)
         {
             var category = new ToolStripMenuItem(group.Label) { Name = "Category_" + group.Id };
@@ -89,6 +89,14 @@ internal sealed class TrayController : IDisposable
             }
             menu.Items.Add(category);
         }
+        menu.Opening+=(_,_)=> {
+            foreach(var group in FeatureCatalog.Groups) {
+                if(menu.Items["Category_"+group.Id] is not ToolStripMenuItem category)continue;
+                category.Visible=group.Entries.Any(f=>MenuVisibility.IsVisible(f.Id));
+                foreach(var feature in group.Entries)
+                    if(category.DropDownItems["Feature_"+feature.Id] is ToolStripMenuItem item)item.Visible=MenuVisibility.IsVisible(feature.Id);
+            }
+        };
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("앱 종료(&X)", null, (_, _) => exit());
         icon = new NotifyIcon
@@ -131,9 +139,16 @@ internal sealed class TrayController : IDisposable
         finally { DestroyIcon(handle); }
     }
 
-    public void ShowMenu() => ShowGlass(Cursor.Position);
+    private bool suspended;
+    internal void SetSuspended(bool value)
+    {
+        suspended = value;
+        menu.Enabled = !value;
+        if (value) { menu.Close(); radial?.Dismiss(false); }
+    }
+    public void ShowMenu() { if (!suspended) ShowGlass(Cursor.Position); }
 
-    public void ShowToolsMenu() => ShowGlass(Cursor.Position, "Tools");
+    public void ShowToolsMenu() { if (!suspended) ShowGlass(Cursor.Position, "Tools"); }
 
     public Task PrepareMenuAsync()
     {
@@ -141,13 +156,14 @@ internal sealed class TrayController : IDisposable
         {
             radial=new GlassMenuWindow(character,ShowSettings,exit,Cursor.Position,profile:
                 ((App)System.Windows.Application.Current).MenuProfilePath);
-            radial.Unavailable+=()=>menu.Show(Cursor.Position);
+            radial.Unavailable+=()=>{if(!suspended)menu.Show(Cursor.Position);};
         }
         return radial.PrepareAsync();
     }
 
     private void ShowGlass(Point point, string? group = null)
     {
+        if (suspended) return;
         menu.Close();
         _=PrepareMenuAsync();
         if(radial!.Open(point,group))return;
@@ -157,6 +173,7 @@ internal sealed class TrayController : IDisposable
     }
     private void ShowSettings()
     {
+        if (suspended) return;
         radial?.Dismiss(false);
 
         if (settings?.IsVisible == true) { settings.Activate(); return; }

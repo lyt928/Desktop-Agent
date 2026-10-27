@@ -26,3 +26,15 @@ body[data-narrow=true] #entries small{white-space:normal}
 #ring{background:linear-gradient(145deg,var(--ui-hover-strong),transparent 65%),var(--ui-surface);border-color:var(--ui-edge);box-shadow:0 14px 36px #0005;backdrop-filter:blur(26px) saturate(1.15)}
 .group,.control,#detail,#controls,#error{color:var(--ui-ink);border-color:var(--ui-edge)}#detail,#controls,#error{background:var(--ui-surface);backdrop-filter:blur(26px)}.group:hover,.control:hover{background:var(--ui-hover-strong)}.group span,.entry span{color:var(--ui-muted)}
 #panel,.group,footer button{background:var(--ui-surface);border:1px solid var(--ui-edge);box-shadow:0 10px 28px #0004;color:var(--ui-ink);backdrop-filter:blur(26px) saturate(1.15)}.group:hover,footer button:hover{background:var(--ui-solid);box-shadow:0 10px 28px #0005}#entries small{color:var(--ui-muted)}#entries button{background:var(--ui-hover)}#entries button:hover:not(:disabled){background:var(--ui-selected)}body[data-mode=linear] #ring{background:var(--ui-edge);box-shadow:none}#panel h1{font-size:21px;font-weight:650}
+/* Keep each row's shadow inside the scroll viewport, including its final row. */
+body[data-mode=linear] #groups{padding:18px 28px}
+body[data-mode=linear] .group,body[data-mode=linear] .group:hover,body[data-mode=linear] footer button,body[data-mode=linear] footer button:hover{box-shadow:0 3px 8px #0004}
+body[data-mode=linear] #panel{box-shadow:0 6px 12px #0004}
+#ring,#panel{background:linear-gradient(140deg,var(--ui-surface-start),var(--ui-surface) 58%,var(--ui-surface-end));box-shadow:0 12px 32px rgba(42,69,76,.14)}
+.group,footer button{background:var(--ui-field);box-shadow:0 4px 14px rgba(42,69,76,.10)}
+.group svg{color:var(--ui-accent-text)}
+body[data-mode=linear] #ring{background:linear-gradient(140deg,var(--ui-surface-start),var(--ui-surface-end));border-radius:28px}
+body[data-mode=linear] .group,body[data-mode=linear] .group:hover,body[data-mode=linear] footer button,body[data-mode=linear] footer button:hover{box-shadow:0 3px 8px rgba(42,69,76,.10)}
+body[data-mode=linear] #panel{border-radius:28px;box-shadow:0 5px 14px rgba(42,69,76,.14)}
+#groups:empty::after{content:'표시할 메뉴가 없습니다. 설정에서 다시 켤 수 있어요.';position:absolute;top:18%;left:10%;width:80%;font-size:13px;line-height:1.6;text-align:center;color:var(--ui-muted)}
+html[data-contrast=high] #ring,html[data-contrast=high] #panel{background:var(--ui-solid)}

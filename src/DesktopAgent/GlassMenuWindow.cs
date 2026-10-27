@@ -1,3 +1,4 @@
+using DesktopAgent.Common.Services;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -43,6 +44,9 @@ public sealed class GlassMenuWindow : Window
         System.Drawing.Point anchor,string? initialGroup=null,string? profile=null)
     {
         this.character=character;this.settings=settings;this.exit=exit;this.anchor=anchor;this.initialGroup=initialGroup;
+        void VisibilityChanged(){if(open)Dismiss(false);if(IsPrepared)Publish("model");}
+        MenuVisibility.Changed+=VisibilityChanged;
+        Closed+=(_,_)=>MenuVisibility.Changed-=VisibilityChanged;
         this.profile=profile??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopAgent","MenuWebView");
         Title="메뉴";Width=480;Height=520;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
         AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;
@@ -73,26 +77,17 @@ public sealed class GlassMenuWindow : Window
             // It never activates or accepts input and is hidden once the page is prepared.
             if(File.Exists(profile))throw new IOException("WebView profile path is a file.");
             Show();await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            var env=await CoreWebView2Environment.CreateAsync(null,profile).WaitAsync(TimeSpan.FromSeconds(8));
-            if(closing)return;
-            await web.EnsureCoreWebView2Async(env).WaitAsync(TimeSpan.FromSeconds(8));
-            if(closing)return;
-            var core=web.CoreWebView2;
-            core.Settings.AreHostObjectsAllowed=false;core.Settings.AreDevToolsEnabled=false;
-            core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.IsStatusBarEnabled=false;core.Settings.IsZoomControlEnabled=false;
-            core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-            core.NewWindowRequested+=(_,e)=>e.Handled=true;
-            core.DownloadStarting+=(_,e)=>e.Cancel=true;
-            core.NavigationStarting+=(_,e)=>{if(!Trusted(e.Uri))e.Cancel=true;};
-            core.ProcessFailed+=(_,_)=>Fail("웹 메뉴가 중단되었습니다.");
-            core.SetVirtualHostNameToFolderMapping("menu.local",Path.Combine(AppContext.BaseDirectory,"WebUI"),CoreWebView2HostResourceAccessKind.DenyCors);
+            var core = await LocalWebSurface.InitializeAsync(web, profile, TimeSpan.FromSeconds(8), () => closing);
+            if (core is null) return;
+            LocalWebSurface.Configure(core, "menu.local", Trusted, disableZoom: true);
+            core.ProcessFailed+=(_,_)=>{ LocalDiagnostics.Record(FailureArea.MenuProcess); Fail("웹 메뉴가 중단되었습니다."); };
             core.WebMessageReceived+=(_,e)=>{if(!closing&&Trusted(e.Source))Receive(e.WebMessageAsJson);};
             Appearance.WebTheme.Connect(this,core,Trusted);
             core.Navigate("https://menu.local/index.html");
             await Ready.WaitAsync(TimeSpan.FromSeconds(20));
         }
         catch(Exception e) when(e is not OutOfMemoryException)
-        {if(!closing)Fail("웹 메뉴를 준비할 수 없습니다.");}
+        {LocalDiagnostics.Record(FailureArea.MenuInitialize, e); if(!closing)Fail("웹 메뉴를 준비할 수 없습니다.");}
     }
 
     public bool Open(System.Drawing.Point? point=null,string? group=null)
@@ -114,9 +109,27 @@ public sealed class GlassMenuWindow : Window
         var local=PointFromScreen(new Point(origin.X,origin.Y));
         open=true;ownsMenuPause=true;character.SetMenuOpen(true);web.IsHitTestVisible=true;
         Publish("open",new{x=local.X,y=local.Y});
-        NativeWindow.SetMenuPassive(handle,false);ShowActivated=true;Opacity=1;Topmost=true;
+        // Keep the old composition texture invisible until this generation's initial
+        // animation frame has reached the page compositor.
+        NativeWindow.SetMenuPassive(handle,false);ShowActivated=true;Opacity=.01;Topmost=true;
         Show();Activate();web.Focus();
+        _=CheckPresentationAsync(generation);
         return true;
+    }
+
+    private async Task CheckPresentationAsync(int ticket)
+    {
+        await Task.Delay(3000);
+        if(!closing&&open&&generation==ticket&&Opacity<.02)Fail("메뉴 화면을 표시하지 못했습니다.");
+    }
+
+    private static async Task PresentationFramesAsync()
+    {
+        var painted=new TaskCompletionSource();int frames=0;
+        EventHandler render=(_,_)=>{if(++frames==2)painted.TrySetResult();};
+        CompositionTarget.Rendering+=render;
+        try {await Task.WhenAny(painted.Task,Task.Delay(250));}
+        finally {CompositionTarget.Rendering-=render;}
     }
 
     public void Dismiss(bool animate=true)
@@ -149,7 +162,7 @@ public sealed class GlassMenuWindow : Window
         if(wasOpen)Unavailable?.Invoke();
     }
 
-    private static bool Trusted(string uri)=>Uri.TryCreate(uri,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.Host=="menu.local"&&u.IsDefaultPort;
+    private static bool Trusted(string uri) => LocalWebSurface.IsTrusted(uri, "menu.local");
 
     private async void Receive(string json)
     {
@@ -166,6 +179,14 @@ public sealed class GlassMenuWindow : Window
                 if(root.TryGetProperty("generation",out var t)&&t.TryGetInt32(out int ticket))HideNow(ticket);
                 return;
             }
+            if(type=="presented"){
+                if(open&&root.TryGetProperty("generation",out var shown)&&shown.TryGetInt32(out int ticket)&&ticket==generation){
+                    // Let the composition control consume the new transparent first frame.
+                    await PresentationFramesAsync();
+                    if(open&&!closing&&ticket==generation){Opacity=1;Post(new{type="reveal",generation=ticket});}
+                }
+                return;
+            }
             // A sleeping/preparing web surface cannot dispatch app commands.
             if(!open||!IsPrepared)return;
             string? id=root.TryGetProperty("id",out var value)?value.GetString():null;
@@ -174,11 +195,11 @@ public sealed class GlassMenuWindow : Window
             if((type=="feature"||type=="settings")&&root.TryGetProperty("origin",out var source)&&source.ValueKind==JsonValueKind.Object&&source.TryGetProperty("x",out var xx)&&source.TryGetProperty("y",out var yy)&&xx.TryGetDouble(out var x)&&yy.TryGetDouble(out var y)&&double.IsFinite(x)&&double.IsFinite(y)&&x>=0&&y>=0&&x<=ActualWidth&&y<=ActualHeight)origin=new Point(x,y);
             Action? action=type switch{
                 "close"=>()=>Dismiss(),"settings"=>settings,"exit"=>exit,
-                "quiet"=>character.ToggleDoNotDisturb,"hide"=>character.Hide,
+                "manual"=>character.ToggleManualControl,"dance"=>character.StartDance,"hide"=>character.Hide,
                 "watch"=>()=>character.ToggleMode(CompanionMode.WatchTogether),
                 "focus"=>()=>character.ToggleMode(CompanionMode.Focus),
                 "restore"=>()=>{character.Show();character.ReturnToPrimaryScreen();},
-                "feature"=>FeatureCatalog.Groups.SelectMany(g=>g.Entries).FirstOrDefault(f=>f.Id==id&&f.CanOpen)?.Open,
+                "feature"=>FeatureCatalog.MenuGroups.SelectMany(g=>g.Entries).FirstOrDefault(f=>f.Id==id&&f.CanOpen)?.Open,
                 _=>null};
             if(action==null){Error("실행할 수 없는 항목입니다.");return;}
             if(type=="close"){action();return;}
@@ -213,11 +234,12 @@ public sealed class GlassMenuWindow : Window
         var controls=new[]{
             new{id="watch",type="watch",label="같이 보기",enabled=true,status=character.Mode==CompanionMode.WatchTogether?"켜짐":""},
             new{id="focus",type="focus",label="집중",enabled=true,status=character.Mode==CompanionMode.Focus?"켜짐":""},
-            new{id="quiet",type="quiet",label="방해 금지",enabled=true,status=character.DoNotDisturb?"켜짐":""},
+            new{id="manual",type="manual",label="직접 조작",enabled=true,status="방향키 이동 · Esc 종료"},
+            new{id="dance",type="dance",label="Dance",enabled=true,status=character.Mode==CompanionMode.Dance?"재생 중 · 누르면 중지":"10초 춤추기"},
             new{id="hide",type="hide",label="숨기기",enabled=true,status=""},
             new{id="restore",type="restore",label="주 화면으로 가져오기",enabled=true,status=""},
             new{id="exit",type="exit",label="앱 종료",enabled=true,status=""}};
-        Post(new{type,generation,origin,layout,initialGroup,controls,groups=FeatureCatalog.Groups.Select(g=>new{id=g.Id,label=g.Label,directFeatureId=g.DirectEntry?.Id,
+        Post(new{type,generation,origin,layout,initialGroup,controls,groups=FeatureCatalog.MenuGroups.Select(g=>new{id=g.Id,label=g.Label,directFeatureId=g.DirectEntry?.Id,
             entries=g.Entries.Select(f=>new{id=f.Id,label=f.Label,enabled=f.CanOpen,status=f.CanOpen?"":f.Status})})});
     }
 

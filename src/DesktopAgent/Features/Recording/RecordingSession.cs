@@ -50,8 +50,10 @@ public sealed class RecordingSession(RecordingStore store)
     private IRecordingInput? input;
     private WaveFileWriter? writer;
     private TaskCompletionSource? stopped;
+    private Task inputDisposal = Task.CompletedTask;
     private string? id;
     private Exception? writeError;
+    private bool discardRequested;
     public bool Active { get { lock (gate) return input != null; } }
     public string Status { get; private set; } = "대기";
     public string DeviceName { get; private set; } = "";
@@ -68,7 +70,7 @@ public sealed class RecordingSession(RecordingStore store)
                 writer = new WaveFileWriter(store.AudioPath(id), source.Format);
                 source.Data += OnData; source.Stopped += OnStopped;
                 stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                input = source; DeviceName = device; writeError = null; Seconds = 0; Status = "녹음 중";
+                input = source; DeviceName = device; writeError = null; discardRequested = false; Seconds = 0; Status = "녹음 중";
                 source.Start();
             }
             catch
@@ -101,28 +103,38 @@ public sealed class RecordingSession(RecordingStore store)
     {
         WaveFileWriter? completedWriter;
         string completedId;
-        bool interrupted;
+        bool interrupted, discard;
         lock (gate)
         {
             if (input == null || writer == null) return;
             completedWriter = writer; writer = null; completedId = id!;
             interrupted = error != null || writeError != null;
-            Status = "녹음 종료 · 원본 저장 중";
+            discard = discardRequested;
+            Status = discard ? "녹음 중단 · 임시 파일 정리 중" : "녹음 종료 · 원본 저장 중";
         }
         // Hashing a long WAV must not hold the lock read by the UI status timer.
         try
         {
             completedWriter.Dispose();
-            var info = store.Finish(completedId, interrupted ? "Interrupted" : "Saved");
-            Status = info.State == "Saved" ? "로컬 저장 완료" : "녹음 중단 · 저장 구간 보존";
+            if (discard)
+            {
+                store.DiscardCapture(completedId);
+                lock (gate) { id = null; Seconds = 0; }
+                Status = "녹음을 저장하지 않고 중단했습니다.";
+            }
+            else
+            {
+                var info = store.Finish(completedId, interrupted ? "Interrupted" : "Saved");
+                Status = info.State == "Saved" ? "로컬 저장 완료" : "녹음 중단 · 저장 구간 보존";
+            }
         }
-        catch { Status = "저장 오류 · 원본 복구 확인 필요"; }
+        catch { Status = discard ? "녹음은 중단됐지만 임시 파일 정리가 끝나지 않았습니다. 다음 실행에서 다시 정리합니다." : "저장 오류 · 원본 복구 확인 필요"; }
         finally
         {
             lock (gate)
             {
                 var ended = input; input = null;
-                if (ended != null) { ended.Data -= OnData; ended.Stopped -= OnStopped; _ = Task.Run(ended.Dispose); }
+                if (ended != null) { ended.Data -= OnData; ended.Stopped -= OnStopped; inputDisposal = Task.Run(ended.Dispose); }
                 stopped?.TrySetResult();
             }
         }
@@ -131,8 +143,24 @@ public sealed class RecordingSession(RecordingStore store)
     {
         IRecordingInput? current; Task? completion;
         lock (gate) { current = input; completion = stopped?.Task; }
-        if (current == null) return;
-        await Task.Run(current.Stop).ConfigureAwait(false);
+        if (current != null) await Task.Run(current.Stop).ConfigureAwait(false);
         if (completion != null) await completion.ConfigureAwait(false);
+        Task disposal;
+        lock (gate) disposal = inputDisposal;
+        await disposal.ConfigureAwait(false);
+    }
+
+    public async Task DiscardAsync()
+    {
+        await Task.Run(() => {
+            lock (gate)
+            {
+                if (input is null || writer is null || id is null)
+                    throw new InvalidOperationException("현재 녹음이 이미 종료되었거나 저장 중입니다.");
+                store.MarkCaptureForDiscard(id);
+                discardRequested = true;
+            }
+        }).ConfigureAwait(false);
+        await StopAsync().ConfigureAwait(false);
     }
 }

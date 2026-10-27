@@ -24,13 +24,14 @@ internal sealed class GlassBackdrop : IDisposable
     private IntPtr previousBackdropOwner;
     private (int X,int Y,int Width,int Height,bool Visible,bool Topmost)? backdropPosition;
     private (int Width,int Height,int Inset,int Diameter)? appliedRegion;
+    private readonly CoalescedRenderUpdate updates;
 
     private readonly Window window;
     private readonly Action failed;
     public bool Available => backdropSource is not null;
     internal GlassBackdrop(Window window, Action failed)
-    { this.window=window;this.failed=failed;ConfigureBackdrop(); }
-    public void Dispose()=>DisposeBackdrop();
+    { this.window=window;this.failed=failed;updates=new(window.Dispatcher,()=>UpdateBackdrop());ConfigureBackdrop(); }
+    public void Dispose(){updates.Dispose();DisposeBackdrop();}
     private void ConfigureBackdrop()
     {
         void Transition(Window owner) {if(ReferenceEquals(owner,window))UpdateBackdrop(true);}
@@ -90,37 +91,40 @@ internal sealed class GlassBackdrop : IDisposable
         EventHandler updateTopmost=(_,_)=>UpdateBackdrop();
         topmostChange.AddValueChanged(window,updateTopmost);
         window.Closed += (_,_) => topmostChange.RemoveValueChanged(window,updateTopmost);
-        window.Closed += (_,_) => DisposeBackdrop();
+        window.Closed += (_,_) => Dispose();
     }
     private void OnEffectsChanged()=>UpdateBackdrop(true);
     private void DisposeBackdrop()
     {
+        updates.Cancel();
         var helper=new WindowInteropHelper(window);
         if(backdropSource is not null&&helper.Handle!=IntPtr.Zero&&helper.Owner==backdropSource.Handle)helper.Owner=previousBackdropOwner;
         backdropTarget?.Dispose();backdropTarget=null;backdropVisual?.Dispose();backdropVisual=null;
         backdropGeometry?.Dispose();backdropGeometry=null;backdropCompositor?.Dispose();backdropCompositor=null;
         backdropSource?.Dispose();backdropSource=null;backdropPosition=null;
     }
-    private void QueueBackdropUpdate() => window.Dispatcher.InvokeAsync(()=>UpdateBackdrop(),DispatcherPriority.Render);
+    private void QueueBackdropUpdate() {UiPerformanceDiagnostics.Record("glass-queue");updates.Request();}
     private void UpdateBackdrop(bool force=false)
     {
+        updates.Cancel();
+        UiPerformanceDiagnostics.Record("glass-update");
         var handle=new WindowInteropHelper(window).Handle;if(handle==IntPtr.Zero||!BackdropGetWindowRect(handle,out var rect))return;
         float scale=(float)VisualTreeHelper.GetDpi(window).DpiScaleX;
         // Exclude the transparent margin from native hit testing, including windows in other processes.
-        int inset=(int)Math.Round(6*scale),diameter=(int)Math.Round(48*scale);
+        int inset=(int)Math.Round(WindowShape.Inset*scale),diameter=(int)Math.Round(WindowShape.Radius*2*scale);
         var requestedRegion=(rect.Right-rect.Left,rect.Bottom-rect.Top,inset,diameter);
         if(appliedRegion!=requestedRegion) {
             IntPtr region=BackdropCreateRoundRectRgn(inset,inset,requestedRegion.Item1-inset+1,requestedRegion.Item2-inset+1,diameter,diameter);
             if(region!=IntPtr.Zero){if(BackdropSetWindowRgn(handle,region,true)==0)BackdropDeleteObject(region);else appliedRegion=requestedRegion;}
         }
         if(backdropSource is null||backdropVisual is null||backdropGeometry is null)return;
-        bool visible=window.IsVisible&&window.WindowState!=WindowState.Minimized&&AppTheme.GlassAvailable&&!GenieMotion.IsActive(window);
+        bool visible=window.IsVisible&&window.WindowState!=WindowState.Minimized&&AppTheme.GlassAvailable&&!GenieMotion.IsPresenting(window);
         var position=(rect.Left,rect.Top,rect.Right-rect.Left,rect.Bottom-rect.Top,visible,window.Topmost);
         if(!force&&backdropPosition==position)return;backdropPosition=position;
 
-        backdropVisual.Offset=new Vector3(6*scale,6*scale,0);
-        backdropVisual.Size=new Vector2(Math.Max(0,position.Item3-12*scale),Math.Max(0,position.Item4-12*scale));
-        backdropGeometry.Size=backdropVisual.Size;backdropGeometry.CornerRadius=new Vector2(24*scale);
+        backdropVisual.Offset=new Vector3((float)WindowShape.Inset*scale,(float)WindowShape.Inset*scale,0);
+        backdropVisual.Size=new Vector2(Math.Max(0,position.Item3-(float)WindowShape.Inset*2*scale),Math.Max(0,position.Item4-(float)WindowShape.Inset*2*scale));
+        backdropGeometry.Size=backdropVisual.Size;backdropGeometry.CornerRadius=new Vector2((float)WindowShape.Radius*scale);
         BackdropSetWindowPos(backdropSource.Handle,new IntPtr(window.Topmost?-1:-2),position.Item1,position.Item2,position.Item3,position.Item4,0x10|(visible?0x40u:0x80u));
 
     }

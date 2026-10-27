@@ -22,7 +22,8 @@ public sealed partial class StorageWindow : Window
     private readonly ComboBox assignment = new() { Width = 120, DisplayMemberPath = "Name", Margin = new Thickness(0, 0, 8, 4) };
     private readonly TextBox categoryName = new() { Width = 120, Margin = new Thickness(0, 0, 8, 4), ToolTip = "새 분류 이름 또는 변경할 이름" };
     private readonly List<Control> mutationControls = new();
-    private bool saving;
+    private readonly StorageOperationState operations = new();
+
     private string? pendingCategory;
     private readonly Action<System.Diagnostics.ProcessStartInfo>? launch;
     private string[] pendingRoots = Array.Empty<string>();
@@ -38,10 +39,10 @@ public sealed partial class StorageWindow : Window
     private IReadOnlyList<StorageItem> visibleItems = Array.Empty<StorageItem>();
     private int page;
     private const int PageSize = 48;
-    private CancellationTokenSource? cancellation;
+
     private ScanResult? pending;
     private string? currentFolder;
-    public bool IsBusy => cancellation is not null || saving;
+    public bool IsBusy => operations.IsBusy;
     public ScanResult? Pending => pending;
     public string StatusText => status.Text;
     public IReadOnlyList<StorageItem> VisibleItems => visibleItems;
@@ -49,14 +50,28 @@ public sealed partial class StorageWindow : Window
     public int CurrentPage => page;
     public bool AllowClose { get; set; }
     public Task Initialization { get; set; } = Task.CompletedTask;
+    internal void SetSuspended(bool value) => operations.IsSuspended = value;
+    internal async Task ShutdownAsync()
+    {
+        operations.IsSuspended = true;
+        IsEnabled = false;
+        operations.Cancel();
+        await Initialization;
+        await OpenRefresh;
+        await operations.Completion;
+        AllowClose = true;
+        Close();
+    }
 
     public async Task ImportAsync(IEnumerable<string> paths)
     {
         await Initialization; await OpenRefresh;
+        if (operations.IsSuspended) return;
         if (session.LoadError is not null) { Report(StoragePhase.Failed, session.LoadError); return; }
         if (IsBusy || HasPreview) { status.Text = "현재 조회/결과를 먼저 완료하거나 닫아주세요."; return; }
         var inputs = paths.ToArray(); if (inputs.Length == 0) return;
         await PreviewAsync(inputs);
+        if (operations.IsSuspended) return;
         if (pending is not { Cancelled: false, Limited: false } result || !result.Items.Any(i => i.Accessible)) { popupKind="operation";PublishStorage();return; }
         string select = result.Items.First(i => i.Accessible).Path;
         await AcceptPendingAsync();
@@ -76,18 +91,19 @@ public sealed partial class StorageWindow : Window
     {
         await Initialization;
         await OpenRefresh;
+        if (operations.IsSuspended) return;
         if (session.LoadError is not null) { Report(StoragePhase.Failed, session.LoadError); return; }
         if (IsBusy || HasPreview) { status.Text = "현재 조회/결과를 먼저 등록하거나 닫아주세요."; return; }
         var inputs = paths.ToArray(); pendingRoots = inputs; pendingCategory = Category;
         if (inputs.Length == 0) return;
-        cancellation = new CancellationTokenSource();
+        using var operation = operations.Begin(cancellable: true);
         scope.Text = "접수 범위: " + string.Join(" / ", inputs.Take(4)) + (inputs.Length > 4 ? $" 외 {inputs.Length - 4}개" : "");
         Report(StoragePhase.Received, $"자료 {inputs.Length}개 경로를 접수했습니다. 아직 등록되지 않았습니다.");
         Report(StoragePhase.Scanning, "접수했습니다. 하위 항목을 확인 중입니다. 아직 등록되지 않았습니다.");
         Refresh();
         try
         {
-            pending = await scanner.ScanAsync(inputs, cancellation.Token);
+            pending = await scanner.ScanAsync(inputs, operation.Token);
             int excluded = pending.Items.Count(x => !x.Accessible);
             string message = pending.Cancelled ? "조회 취소됨 · 아래는 확인한 일부입니다. 등록하지 않았습니다." :
                 pending.Limited ? "조회 한도 10,000개에 도달했습니다. 미조회 범위가 있으므로 더 작은 폴더를 선택하세요. 등록하지 않았습니다." :
@@ -96,15 +112,19 @@ public sealed partial class StorageWindow : Window
                 message, pending.Items.Count - excluded, excluded);
         }
         catch (Exception ex) { Report(StoragePhase.Failed, "조회 실패 · 등록하지 않았습니다. " + ex.Message); }
-        finally { cancellation.Dispose(); cancellation = null; currentFolder = null; page = 0; Refresh(); }
+        finally { operation.Dispose(); currentFolder = null; page = 0; Refresh(); }
     }
     public async Task InitializeAsync()
     {
-        saving = true; Refresh();
-        await session.LoadAsync();
-        saving = false; ReloadCategories();
-        Report(session.LoadError is null ? StoragePhase.Loaded : StoragePhase.Failed, session.LoadError ?? "로컬 저장 정보를 불러왔습니다.");
-        Refresh();
+        using var operation = operations.Begin(initialization: true);
+        try
+        {
+            Refresh();
+            await session.LoadAsync();
+            ReloadCategories();
+            Report(session.LoadError is null ? StoragePhase.Loaded : StoragePhase.Failed, session.LoadError ?? "로컬 저장 정보를 불러왔습니다.");
+        }
+        finally { operation.Dispose(); Refresh(); }
     }
     private string RequireCategory() => !string.IsNullOrEmpty(Category) ? Category : throw new InvalidOperationException("전체·미분류 대신 사용자 분류를 선택하세요.");
     private void ReloadCategories()
@@ -122,16 +142,16 @@ public sealed partial class StorageWindow : Window
     }
     private async Task ChangeAsync(Func<Task> change)
     {
-        if (IsBusy || HasPreview) return;
-        saving = true; Report(StoragePhase.Saving, "로컬 저장 중…"); Refresh();
+        if (operations.IsSuspended || IsBusy || HasPreview) return;
+        using var operation = operations.Begin(); Report(StoragePhase.Saving, "로컬 저장 중…"); Refresh();
         try { await change(); Report(StoragePhase.Updated, "로컬 저장 완료 · 등록 정보 변경됨 · 원본은 그대로입니다."); ReloadCategories(); }
         catch (Exception ex) { Report(StoragePhase.Failed, "저장 실패 · 기존 등록 정보를 유지했습니다. " + ex.Message); }
-        finally { saving = false; Refresh(); }
+        finally { operation.Dispose(); Refresh(); }
     }
     public async Task AcceptPendingAsync()
     {
-        if (pending is null || pending.Cancelled || pending.Limited || IsBusy) return;
-        saving = true; Report(StoragePhase.Saving, "로컬 저장 중… 아직 등록 완료가 아닙니다."); Refresh();
+        if (operations.IsSuspended || pending is null || pending.Cancelled || pending.Limited || IsBusy) return;
+        using var operation = operations.Begin(); Report(StoragePhase.Saving, "로컬 저장 중… 아직 등록 완료가 아닙니다."); Refresh();
         try
         {
             int before = session.Items.Count;
@@ -143,7 +163,7 @@ public sealed partial class StorageWindow : Window
             pending = null; scope.Text = "";
         }
         catch (Exception ex) { Report(StoragePhase.Failed, "저장 실패 · 기존 등록과 확인 결과를 유지했습니다. " + ex.Message); }
-        finally { saving = false; Refresh(); }
+        finally { operation.Dispose(); Refresh(); }
     }
     public void Browse(string? path) { currentFolder = path; page = 0; Refresh(); }
     public void SelectItem(string path)
@@ -151,21 +171,22 @@ public sealed partial class StorageWindow : Window
         int index = visibleItems.ToList().FindIndex(x => x.Path == path);
         if (index < 0) return;
         page = index / PageSize; RefreshSlots();
+        selectedPaths.Clear(); selectedPaths.Add(path);
         list.SelectedItem = list.Items.OfType<InventorySlot>().First(x => x.Item?.Path == path);
     }
     private void Refresh()
     {
         var source = pending?.Items ?? session.Query(Category, Format);
-        visibleItems = currentFolder is null ? source : source.Where(x =>
+        visibleItems = currentFolder is null ? (Format is "구조" or "폴더" ? TopLevelItems(source) : source) : source.Where(x =>
             string.Equals(ParentPath(x.Path), currentFolder, StringComparison.OrdinalIgnoreCase)).ToArray();
         visibleItems = SortItems(visibleItems);
-        location.Text = currentFolder is null ? (Format == "구조" ? "전체 목록 · 폴더를 두 번 누르면 내부를 탐색합니다." : "하위 파일 모아보기 · " + Format) : "현재 폴더: " + currentFolder;
+        location.Text = currentFolder is null ? (Format is "구조" or "폴더" ? "전체 목록 · 폴더를 두 번 누르면 내부를 탐색합니다." : "하위 파일 모아보기 · " + Format) : "현재 폴더: " + currentFolder;
         files.IsEnabled = folders.IsEnabled = refreshSources.IsEnabled = !IsBusy && !HasPreview && session.LoadError is null;
         foreach (var control in mutationControls) control.IsEnabled = !IsBusy && !HasPreview && session.LoadError is null;
         categoryFilter.IsEnabled = formatFilter.IsEnabled = !IsBusy && !HasPreview;
         applyRelink.Visibility = cancelRelink.Visibility = relinkPreview is null ? Visibility.Collapsed : Visibility.Visible;
         applyRelink.IsEnabled = cancelRelink.IsEnabled = !IsBusy && relinkPreview is not null;
-        cancel.IsEnabled = cancellation is not null;
+        cancel.IsEnabled = operations.CanCancel;
         accept.IsEnabled = session.LoadError is null && !IsBusy && pending is { Cancelled: false, Limited: false } && pending.Items.Any(x => x.Accessible);
         discard.IsEnabled = !IsBusy && pending is not null;
         all.IsEnabled = up.IsEnabled = !IsBusy;
@@ -193,6 +214,7 @@ public sealed partial class StorageWindow : Window
     {
         int pages = Math.Max(1, (visibleItems.Count + PageSize - 1) / PageSize);
         page = Math.Clamp(page, 0, pages - 1);
+        SyncSelection();
         list.ItemsSource = Enumerable.Range(0, PageSize).Select(i => new InventorySlot(visibleItems.ElementAtOrDefault(page * PageSize + i))).ToArray();
         previous.IsEnabled = !IsBusy && page > 0;
         next.IsEnabled = !IsBusy && page + 1 < pages;
@@ -241,4 +263,6 @@ public sealed class StorageController
         window.Activate(); return window;
     }
     public void Shutdown() { if (window is not null) { window.AllowClose = true; window.Close(); } }
+    internal void SetSuspended(bool value) => window?.SetSuspended(value);
+    internal Task ShutdownAsync() => window?.ShutdownAsync() ?? Task.CompletedTask;
 }

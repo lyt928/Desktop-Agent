@@ -5,6 +5,19 @@ let model,selected='all',limit=6,scrollBeforeSettings=0,editing=false;
 function text(tag,value,className){const e=document.createElement(tag);e.textContent=value;if(className)e.className=className;return e;}
 function category(code){return model.categories.find(c=>c.code===code)?.label||code;}
 function date(value){return new Intl.DateTimeFormat('ko-KR',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value));}
+function rememberReadingFocus(){
+ const active=document.activeElement;
+ for(const [container,key] of [['tabs','category'],['cards','id']]){
+  if($(container).contains(active))return {container,key,id:active.dataset[key],index:[...$(container).children].indexOf(active)};
+ }
+ return null;
+}
+function restoreReadingFocus(mark){
+ if(!mark||editing)return;
+ const items=[...$(mark.container).children].filter(e=>!e.disabled&&!e.hidden);
+ const target=items.find(e=>e.dataset[mark.key]===mark.id)||items[Math.min(mark.index,items.length-1)]||$('tabs').querySelector('[aria-pressed=true]')||$('settings');
+ target?.focus({preventScroll:true});
+}
 function renderCards(){
   const available=model.articles.filter(a=>selected==='all'||a.categories.includes(selected));
   $('cards').replaceChildren();
@@ -26,16 +39,17 @@ function renderCards(){
   $('more').hidden=available.length<=limit||limit>=10;
 }
 function render(){
+  const focused=rememberReadingFocus();
   $('refresh').disabled=model.busy;$('refresh').textContent=model.busy?'불러오는 중…':'새로고침';
   $('updated').textContent=model.updated?`마지막 수집 ${date(model.updated)}${model.stale?' · 이전 수집 결과':''}`:'아직 수집된 뉴스가 없습니다.';
   $('status').textContent=model.message==='재시도 대기 중입니다. 이전 수집 결과를 표시합니다.'?'':model.message;$('status').dataset.stale=String(model.stale);
   if(selected!=='all'&&!model.preferences.categories.includes(selected)){selected='all';limit=6;}
   $('tabs').replaceChildren();
   for(const item of [{code:'all',label:'전체'},...model.categories.filter(c=>model.preferences.categories.includes(c.code))]){
-    const b=text('button',item.label);b.type='button';b.setAttribute('aria-pressed',String(selected===item.code));
+    const b=text('button',item.label);b.type='button';b.dataset.category=item.code;b.setAttribute('aria-pressed',String(selected===item.code));
     b.onclick=()=>{selected=item.code;limit=6;render();$('tabs').querySelectorAll('button').forEach(x=>{if(x.textContent===item.label)x.focus();});};$('tabs').append(b);
   }
-  renderCards();document.body.dataset.ready='true';
+  renderCards();document.body.dataset.ready='true';restoreReadingFocus(focused);
 }
 function showSettings(){
   if(!model)return;editing=true;scrollBeforeSettings=window.scrollY;

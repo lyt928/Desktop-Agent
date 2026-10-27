@@ -97,6 +97,16 @@ public sealed class PomodoroSession : IDisposable
     }
     public void Dispose()
     {
+        StopForDisposal();
+        store?.FlushAsync().GetAwaiter().GetResult();
+    }
+    internal async Task DisposeAsync()
+    {
+        StopForDisposal();
+        if (store is not null) await store.FlushAsync();
+    }
+    private void StopForDisposal()
+    {
         if (IsDisposed) return;
         IsDisposed = true;
         ticker.Stop(); ticker.Tick -= Tick;
@@ -105,7 +115,6 @@ public sealed class PomodoroSession : IDisposable
         Engine.Updated -= NotifyPomodoro;
         Countdown.Updated -= NotifyCountdown;
         window?.Close(); window = null;
-        store?.FlushAsync().GetAwaiter().GetResult();
         Engine.Stop();
         Countdown.Stop();
     }

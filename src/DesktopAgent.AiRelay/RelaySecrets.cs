@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using DesktopAgent.Common.Services;
 
 namespace DesktopAgent.AiRelay;
 
@@ -13,13 +14,12 @@ public sealed class RelaySecrets
 
     public string ReadKey() => Read("openai-key.dpapi");
     public string ReadClientToken() => Read("client-token.dpapi");
-    public string EnsureClientToken()
+    public string EnsureClientToken() => LocalAiRelayToken.Ensure(directory);
+
+    public void SaveKey(string value)
     {
-        string path = Path.Combine(directory, "client-token.dpapi");
-        if (File.Exists(path)) return ReadClientToken();
-        string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        Write("client-token.dpapi", token);
-        return token;
+        EnsureClientToken();
+        Write("openai-key.dpapi", value);
     }
 
     public void Write(string name, string value)

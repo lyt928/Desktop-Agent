@@ -21,9 +21,9 @@ internal static class TodoSchedule
             if (!TimeOnly.TryParseExact(time.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var clock))
                 throw new ArgumentException("시간은 09:30처럼 시:분으로 입력하세요.");
             var local = DateTime.SpecifyKind(date.Value.Date.Add(clock.ToTimeSpan()), DateTimeKind.Unspecified);
-            if (zone.IsInvalidTime(local) || zone.IsAmbiguousTime(local))
+            if (DesktopAgent.Common.Events.LocalTimeResolver.Resolve(local, zone, out var resolved) != DesktopAgent.Common.Events.LocalTimeResolution.Success)
                 throw new ArgumentException("시간대 전환으로 없거나 두 번 존재하는 시각입니다. 다른 시각을 선택하세요.");
-            instant = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zone));
+            instant = resolved.ToUniversalTime();
         }
         if (remind && instant is null) throw new ArgumentException("알림을 켜려면 기한 시간을 지정하세요.");
         if (minutesBefore is not (0 or 10)) throw new ArgumentOutOfRangeException(nameof(minutesBefore));

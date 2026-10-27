@@ -97,3 +97,16 @@ html,body{margin:0;height:100%;background:transparent}*{box-sizing:border-box}bo
 #storage-directions [aria-selected=true],#storage-directions [aria-pressed=true]{background:var(--ui-selected);border-color:var(--ui-accent)}
 #storage-directions .pg-inventory,#storage-directions .pg-selection,#storage-directions .pg-panel{background:var(--ui-hover);border-color:var(--ui-edge);box-shadow:none;backdrop-filter:none}#storage-directions .pg-slot,#storage-directions .pg-slot.pg-blank{background:var(--ui-hover);border-color:var(--ui-rule);box-shadow:none}#storage-directions .pg-drop,#storage-directions .pg-tooltip{background:var(--ui-solid);border-color:var(--ui-edge);box-shadow:0 12px 30px #0004}#storage-directions .pg-popup::backdrop{background:var(--ui-field)}
 #storage-directions .pg-window{box-shadow:none}
+#storage-directions .pg-footer [data-status]{flex:1;min-width:0;overflow-wrap:anywhere}
+#storage-directions .pg-footer [data-action=operation]{flex-shrink:0;min-height:30px;padding:4px 8px;font-size:12px}
+#storage-directions .pg-marquee{position:absolute;z-index:5;border:1px solid var(--ui-accent-text);background:var(--ui-selected);pointer-events:none;border-radius:3px}
+#storage-directions .pg-slot[data-id][aria-pressed=true]{border-color:var(--ui-accent-text);background:var(--ui-selected);box-shadow:inset 0 0 0 1px var(--ui-accent-text)}
+#storage-directions .pg-inventory{user-select:none;touch-action:none}
+#storage-directions .pg-selection>[data-action=unregister-selected]{flex-shrink:0;font-size:12px;padding:7px 10px;min-height:34px}
+#storage-directions .pg-removal-list{padding-left:20px;max-height:180px;overflow:auto;font-size:12px;line-height:1.8;overflow-wrap:anywhere}
+#storage-directions .pg-current{min-width:0;max-width:100%}
+#storage-directions .pg-current strong{display:flex;gap:8px;align-items:center;min-width:0}
+#storage-directions .pg-current strong button{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#storage-directions .pg-window{border-radius:28px;background:var(--ui-surface)}
+#storage-directions .pg-header{background:linear-gradient(140deg,var(--ui-surface-start),transparent)}
+html[data-contrast=high] #storage-directions .pg-window{background:var(--ui-solid)}

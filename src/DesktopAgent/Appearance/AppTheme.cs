@@ -56,7 +56,7 @@ public static class AppTheme
     private static Color RoleColor(string role)
     {
         if(SystemParameters.HighContrast) return role switch {
-            "surface" or "solid" or "field" or "switch-off" or "hover" or "hover-strong" or "solid-hover" or "field-focus" or "accent-soft" or "sheen" or "shade" or "shade-light" or "preview-field"=>SystemColors.WindowColor,
+            "surface" or "surface-start" or "surface-end" or "solid" or "field" or "switch-off" or "hover" or "hover-strong" or "solid-hover" or "field-focus" or "accent-soft" or "sheen" or "shade" or "shade-light" or "preview-field"=>SystemColors.WindowColor,
             "accent" or "selected" or "accent-hover"=>SystemColors.HighlightColor,
             "accent-ink"=>SystemColors.HighlightTextColor,
             _=>SystemColors.WindowTextColor };
