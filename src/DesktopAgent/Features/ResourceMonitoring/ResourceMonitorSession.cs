@@ -34,6 +34,8 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
     private readonly ResourceMonitorSettingsStore settings;
     private readonly WindowsMemoryCollector collector = new();
     private readonly MemoryForecastEngine forecastEngine = new();
+    private readonly MemoryAiModelStore aiModelStore;
+    private readonly AiMemoryForecastEngine aiForecastEngine;
     private readonly Func<string, bool> tryNotify;
     private readonly SemaphoreSlim lifecycleGate = new(1, 1);
     private CancellationTokenSource? stopSource;
@@ -44,11 +46,14 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
     private int consecutiveRecoverySamples;
     private string? pendingNotification;
     private int notificationPresenting;
+    private MemoryForecastMethod? lastForecastMethod;
+    private bool disposed;
     private ResourceMonitorSnapshot snapshot = DisabledSnapshot();
 
     public ResourceMonitorSnapshot Snapshot => Volatile.Read(ref snapshot);
     public event Action<ResourceMonitorSnapshot>? SnapshotChanged;
     public bool IsEnabled => enabled;
+    public MemoryAiStatus AiStatus => aiForecastEngine.Status;
 
     public ResourceMonitorPreviewResult PreviewSyntheticWarning()
     {
@@ -93,11 +98,14 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
     public ResourceMonitorSession(
         ResourceSampleStore store,
         ResourceMonitorSettingsStore settings,
-        Func<string, bool> tryNotify)
+        Func<string, bool> tryNotify,
+        MemoryAiModelStore? aiModelStore = null)
     {
         this.store = store ?? throw new ArgumentNullException(nameof(store));
         this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
         this.tryNotify = tryNotify ?? throw new ArgumentNullException(nameof(tryNotify));
+        this.aiModelStore = aiModelStore ?? new MemoryAiModelStore();
+        aiForecastEngine = new AiMemoryForecastEngine(this.aiModelStore);
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -105,6 +113,8 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         await lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            await aiForecastEngine.ReloadAsync(cancellationToken).ConfigureAwait(false);
             ResourceMonitorPreferences preferences = await settings.LoadAsync(cancellationToken).ConfigureAwait(false);
             if (preferences.Enabled && !enabled)
             {
@@ -122,6 +132,10 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
                         "모니터링을 자동으로 시작하지 못했습니다. 창에서 다시 켜 주세요."));
                 }
             }
+            else if (!enabled)
+            {
+                Publish(DisabledSnapshot());
+            }
         }
         finally
         {
@@ -134,6 +148,7 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         await lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(disposed, this);
             if (enabled == value) return;
             if (value)
             {
@@ -160,10 +175,38 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         }
     }
 
+    public Task SetAiEnabledAsync(bool value, CancellationToken cancellationToken = default) =>
+        ChangeAiAsync(() => aiModelStore.SetEnabledAsync(value, cancellationToken), cancellationToken);
+
+    public Task ImportAiModelAsync(string path, CancellationToken cancellationToken = default) =>
+        ChangeAiAsync(async () => { await aiModelStore.ImportAsync(path, cancellationToken).ConfigureAwait(false); }, cancellationToken);
+
+    private async Task ChangeAiAsync(Func<Task> change, CancellationToken cancellationToken)
+    {
+        await lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            // Validate/install first. A rejected file does not stop the running monitor.
+            await change().ConfigureAwait(false);
+            bool restart = enabled;
+            if (restart) await StopCoreAsync().ConfigureAwait(false);
+            ResetRiskState();
+            if (restart) await StartCoreAsync(cancellationToken).ConfigureAwait(false);
+            else
+            {
+                await aiForecastEngine.ReloadAsync(cancellationToken).ConfigureAwait(false);
+                Publish(DisabledSnapshot());
+            }
+        }
+        finally { lifecycleGate.Release(); }
+    }
+
     private async Task StartCoreAsync(CancellationToken cancellationToken)
     {
         if (enabled) return;
         await store.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        await aiForecastEngine.ReloadAsync(cancellationToken).ConfigureAwait(false);
         stopSource = new CancellationTokenSource();
         enabled = true;
         Publish(new ResourceMonitorSnapshot(
@@ -187,10 +230,7 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         stopSource?.Dispose();
         stopSource = null;
         loopTask = null;
-        Volatile.Write(ref pendingNotification, null);
-        riskLatched = false;
-        consecutiveRiskSamples = 0;
-        consecutiveRecoverySamples = 0;
+        ResetRiskState();
         Publish(DisabledSnapshot());
     }
 
@@ -214,7 +254,12 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
             await store.AddAsync(sample, cancellationToken).ConfigureAwait(false);
             IReadOnlyList<ResourceSample> samples = await store.ReadRecentAsync(
                 sample.CapturedAtUtc - HistoryWindow, cancellationToken).ConfigureAwait(false);
-            MemoryForecast forecast = forecastEngine.Evaluate(samples, sample.CapturedAtUtc);
+            MemoryForecast forecast = aiForecastEngine.Evaluate(samples, sample.CapturedAtUtc);
+            if (lastForecastMethod != forecast.Method)
+            {
+                ResetRiskState();
+                lastForecastMethod = forecast.Method;
+            }
             UpdateRiskState(forecast, sample, processes);
             Publish(new ResourceMonitorSnapshot(true, sample, processes, forecast, null));
             TryPresentPendingNotification();
@@ -224,12 +269,22 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
         {
+            ResetRiskState();
             MemoryForecast unavailable = new(
                 MemoryForecastStatus.Unavailable, DateTimeOffset.UtcNow, null, null, null, null, 0,
                 "메모리 측정에 실패했습니다.");
             Publish(new ResourceMonitorSnapshot(true, Snapshot.LatestSample,
                 Snapshot.TopProcesses, unavailable, "메모리 값을 읽거나 저장하지 못했습니다."));
         }
+    }
+
+    private void ResetRiskState()
+    {
+        Volatile.Write(ref pendingNotification, null);
+        riskLatched = false;
+        consecutiveRiskSamples = 0;
+        consecutiveRecoverySamples = 0;
+        lastForecastMethod = null;
     }
 
     private void UpdateRiskState(
@@ -289,7 +344,13 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
             ? string.Join(", ", processes.Take(3).Select(process =>
                 $"{process.Name} {FormatBytes(process.WorkingSetBytes)}"))
             : "프로세스별 사용량을 확인할 수 없습니다";
-        return $"{lead} 현재 {current}, 5분 뒤 예상 {predicted}. 상위 사용 앱: {top}. 작업을 저장하고 직접 확인해 주세요.";
+        string method = forecast.Method switch
+        {
+            MemoryForecastMethod.AiExperimental => "[AI 예측(실험)] ",
+            MemoryForecastMethod.TrendFallback => "[추세 예측(대체)] ",
+            _ => ""
+        };
+        return $"{method}{lead} 현재 {current}, 5분 뒤 예상 {predicted}. 상위 사용 앱: {top}. 작업을 저장하고 직접 확인해 주세요.";
     }
 
     public void TryPresentPendingNotification()
@@ -329,7 +390,12 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await lifecycleGate.WaitAsync().ConfigureAwait(false);
-        try { await StopCoreAsync().ConfigureAwait(false); }
+        try
+        {
+            disposed = true;
+            await StopCoreAsync().ConfigureAwait(false);
+            aiForecastEngine.Dispose();
+        }
         finally { lifecycleGate.Release(); }
     }
 }

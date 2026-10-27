@@ -15,6 +15,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--calendar-ai-only") return CalendarAiTests.RunStandalone();
         if (args.Length == 1 && args[0] == "--resource-monitor-only")
         {
             try { ResourceMonitorTests.Run(); return 0; }

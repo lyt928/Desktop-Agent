@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+    <PackageReference Include="Microsoft.ML" Version="5.0.0" />
+    <PackageReference Include="Microsoft.ML.FastTree" Version="5.0.0" />
+    <!-- Compile the actual application's baseline; do not reimplement its formula. -->
+    <Compile Include="../../src/DesktopAgent/Features/ResourceMonitoring/ResourceMonitorModels.cs" Link="Baseline/ResourceMonitorModels.cs" />
+    <Compile Include="../../src/DesktopAgent/Features/ResourceMonitoring/MemoryForecastEngine.cs" Link="Baseline/MemoryForecastEngine.cs" />
+    <Compile Include="../../src/DesktopAgent/Features/ResourceMonitoring/MemoryFeatures.cs" Link="Runtime/MemoryFeatures.cs" />
+    <Compile Include="../../src/DesktopAgent/Features/ResourceMonitoring/MemoryAiModelStore.cs" Link="Runtime/MemoryAiModelStore.cs" />
+    <Compile Include="../../src/DesktopAgent/Features/ResourceMonitoring/AiMemoryForecastEngine.cs" Link="Runtime/AiMemoryForecastEngine.cs" />
+    <InternalsVisibleTo Include="DesktopAgent.ResourceAnalysisTests" />
+  </ItemGroup>
+</Project>

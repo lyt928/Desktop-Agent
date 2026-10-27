@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -20,6 +21,10 @@ internal sealed class ResourceMonitorWindow : Window
     private readonly StackPanel processes = new() { Margin = new Thickness(0, 8, 0, 0) };
     private readonly Button toggle = new() { MinWidth = 150, Padding = new Thickness(14, 8, 14, 8) };
     private readonly Button preview = new() { MinWidth = 150, Padding = new Thickness(14, 8, 14, 8) };
+    private readonly Button aiToggle = new() { Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button aiImport = new() { Content = "AI 모델 불러오기", Padding = new Thickness(12, 7, 12, 7) };
+    private readonly TextBlock aiMode = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock aiActionStatus = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private bool busy;
 
     public ResourceMonitorWindow(ResourceMonitorSession session, CharacterWindow character)
@@ -80,6 +85,26 @@ internal sealed class ResourceMonitorWindow : Window
         controls.Children.Add(state);
         content.Children.Add(controls);
 
+        var aiCard = MakeCard();
+        var aiContent = new StackPanel();
+        aiContent.Children.Add(aiMode);
+        aiContent.Children.Add(new TextBlock
+        {
+            Text = "AI는 이 PC에서 실행되는 실험용 예측입니다. 실제 부족 경고 성능은 검증 중이며, AI 오류 시 추세 예측으로 전환합니다.",
+            FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10)
+        });
+        var aiControls = new WrapPanel();
+        aiToggle.Click += async (_, _) => await ChangeAiAsync(
+            () => session.SetAiEnabledAsync(!session.AiStatus.Enabled), "예측 방식 설정을 저장했습니다.");
+        aiImport.ToolTip = "학습 결과 폴더의 change-model.zip을 선택합니다. 같은 폴더의 학습 보고서도 필요합니다.";
+        aiImport.Click += async (_, _) => await ImportAiAsync();
+        aiControls.Children.Add(aiToggle);
+        aiControls.Children.Add(aiImport);
+        aiContent.Children.Add(aiControls);
+        aiContent.Children.Add(aiActionStatus);
+        aiCard.Child = aiContent;
+        content.Children.Add(aiCard);
+
         var metrics = new Grid { Margin = new Thickness(0, 0, 0, 14) };
         metrics.ColumnDefinitions.Add(new ColumnDefinition());
         metrics.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
@@ -124,7 +149,7 @@ internal sealed class ResourceMonitorWindow : Window
     {
         if (busy) return;
         busy = true;
-        toggle.IsEnabled = false;
+        SetControlsEnabled(false);
         try
         {
             await session.SetEnabledAsync(!session.IsEnabled);
@@ -136,10 +161,55 @@ internal sealed class ResourceMonitorWindow : Window
         finally
         {
             busy = false;
-            toggle.IsEnabled = true;
+            SetControlsEnabled(true);
             toggle.Content = session.IsEnabled ? "모니터링 끄기" : "모니터링 켜기";
             Render(session.Snapshot);
         }
+    }
+
+    private async Task ImportAiAsync()
+    {
+        if (busy) return;
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "변화량 AI 학습 모델 선택", Filter = "변화량 모델 (change-model.zip)|change-model.zip",
+            CheckFileExists = true, Multiselect = false
+        };
+        if (dialog.ShowDialog(this) == true)
+            await ChangeAiAsync(() => session.ImportAiModelAsync(dialog.FileName), "모델을 저장하고 AI 예측(실험)을 켰습니다.");
+    }
+
+    private async Task ChangeAiAsync(Func<Task> change, string success)
+    {
+        if (busy) return;
+        busy = true;
+        SetControlsEnabled(false);
+        aiActionStatus.Text = "AI 모델 설정을 적용하고 있습니다…";
+        try
+        {
+            await change();
+            aiActionStatus.Text = session.AiStatus.Enabled && !session.AiStatus.IsLoaded
+                ? session.AiStatus.Message : success;
+        }
+        catch (Exception exception)
+        {
+            aiActionStatus.Text = exception is System.IO.InvalidDataException
+                ? exception.Message : "AI 모델을 적용하지 못했습니다. 모델과 학습 보고서가 같은 폴더에 있는지 확인해 주세요.";
+        }
+        finally
+        {
+            busy = false;
+            SetControlsEnabled(true);
+            Render(session.Snapshot);
+        }
+    }
+
+    private void SetControlsEnabled(bool value)
+    {
+        toggle.IsEnabled = value;
+        preview.IsEnabled = value;
+        aiToggle.IsEnabled = value;
+        aiImport.IsEnabled = value;
     }
 
     private void ShowSyntheticWarningPreview()
@@ -164,12 +234,26 @@ internal sealed class ResourceMonitorWindow : Window
         if (busy) return;
         toggle.Content = snapshot.IsEnabled ? "모니터링 끄기" : "모니터링 켜기";
         toggle.IsEnabled = true;
+        MemoryAiStatus ai = session.AiStatus;
+        aiToggle.Content = ai.Enabled ? "추세 예측 사용" : "AI 예측 켜기";
+        aiToggle.IsEnabled = ai.Enabled || ai.HasModel;
+        string method = snapshot.Forecast.PredictedAvailableBytes is not null
+            ? snapshot.Forecast.Method switch
+            {
+                MemoryForecastMethod.AiExperimental => "AI 예측(실험)",
+                MemoryForecastMethod.TrendFallback => "추세 예측(대체)",
+                _ => "추세 예측"
+            }
+            : ai.Enabled ? ai.IsLoaded ? "AI 예측(실험)" : "추세 예측(대체)" : "추세 예측";
+        aiMode.Text = "예측 방식: " + method +
+            (!snapshot.IsEnabled ? " · 모니터링 꺼짐" : snapshot.Forecast.PredictedAvailableBytes is null ? " · 준비 중" : "");
+        if (ai.Enabled && !ai.IsLoaded) aiMode.Text += "\n" + ai.Message;
         if (!snapshot.IsEnabled)
         {
             state.Text = snapshot.Error ?? "모니터링이 꺼져 있습니다.";
             current.Text = "—";
             forecast.Text = "—";
-            detail.Text = "켜면 10초마다 메모리를 읽고 5분 추세를 계산합니다. 창을 닫아도 앱을 종료할 때까지 계속 수집합니다.";
+            detail.Text = "켜면 10초마다 메모리를 읽고 선택한 방식으로 5분 뒤 여유 메모리를 예측합니다. 창을 닫아도 앱을 종료할 때까지 계속 수집합니다.";
             detail.Foreground = MakeBrush("#52606D");
             RenderProcesses(Array.Empty<ResourceProcessUsage>());
             return;

@@ -17,6 +17,13 @@ public enum MemoryForecastStatus
     Unavailable
 }
 
+public enum MemoryForecastMethod
+{
+    Trend,
+    AiExperimental,
+    TrendFallback
+}
+
 public sealed record MemoryForecast(
     MemoryForecastStatus Status,
     DateTimeOffset EvaluatedAtUtc,
@@ -25,4 +32,8 @@ public sealed record MemoryForecast(
     long? WarningThresholdBytes,
     double? TrendBytesPerSecond,
     int SampleCount,
-    string Message);
+    string Message)
+{
+    public MemoryForecastMethod Method { get; init; } = MemoryForecastMethod.Trend;
+    public string? MethodDetail { get; init; }
+}

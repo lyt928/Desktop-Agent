@@ -193,6 +193,15 @@ internal static class ChatAiTests
     private static void Click(Window window,string label)=>Find<Button>(window).Last(x=>Equals(x.Content,label)&&x.IsEnabled).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static async Task WaitAsync(Func<bool> ready){for(int i=0;i<100&&!ready();i++)await Task.Delay(30);Check(ready(),"WPF operation finishes");}
     private static void SavePreview(Window window,string file)
-    {window.UpdateLayout();var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth),(int)Math.Ceiling(window.ActualHeight),96,96,PixelFormats.Pbgra32);bitmap.Render(window);var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));using var output=File.Create(Path.Combine(AppContext.BaseDirectory,"..","..","..","..","..",".tools",file));png.Save(output);}
+    {
+        window.UpdateLayout();
+        var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth),(int)Math.Ceiling(window.ActualHeight),96,96,PixelFormats.Pbgra32);bitmap.Render(window);
+        var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        var directory=new DirectoryInfo(AppContext.BaseDirectory);
+        while(directory is not null&&!File.Exists(Path.Combine(directory.FullName,"DesktopAgent.slnx")))directory=directory.Parent;
+        if(directory is null)throw new IOException("Repository artifact directory was not found.");
+        string artifacts=Path.Combine(directory.FullName,".tools");Directory.CreateDirectory(artifacts);
+        using var output=File.Create(Path.Combine(artifacts,file));png.Save(output);
+    }
     private static void Check(bool value,string message){if(!value)throw new Exception("FAIL T14 AI: "+message);Console.WriteLine("PASS T14 AI: "+message);}
 }

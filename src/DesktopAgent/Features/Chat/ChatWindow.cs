@@ -65,9 +65,11 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
     internal CalendarEventDraft? CurrentDraft => extraction?.Draft;
     internal EventExtractionResult? CurrentExtraction => extraction;
 
-    public ChatWindow(Func<Task<ChatSession>> create, IEventExtractor? extractor = null, IWorkItemProvider? workItems = null, LocalTaskService? taskTools = null)
+    public ChatWindow(Func<Task<ChatSession>> create, IEventExtractor? extractor = null, IWorkItemProvider? workItems = null, LocalTaskService? taskTools = null, CalendarAiClient? calendarAi = null)
     {
         this.taskTools = taskTools;
+        this.calendarAi = calendarAi;
+        if (workItems is not null) calendarCommands = new CalendarAiCommandService(workItems);
         eventExtractor = extractor ?? new LocalRuleExtractor();
         if (workItems is not null) deletionService = new LocalEventDeletionService(workItems, eventExtractor);
         Title = "작업 도우미";
@@ -108,7 +110,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
             }
         };
 
-        Closed += (_, _) => { closed = true; CancelAi(); importStop?.Cancel(); session?.Dispose(); ForgetDrafts?.Invoke(); };
+        Closed += (_, _) => { closed = true; CancelAi(); importStop?.Cancel(); session?.Dispose(); calendarAi?.Dispose(); ForgetDrafts?.Invoke(); };
         Closing += (_, e) => { if (localTaskBusy || CanForgetDrafts?.Invoke() == false) e.Cancel = true; };
         Update();
         Ready = InitializeAsync(create);
@@ -229,6 +231,9 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         if (string.IsNullOrWhiteSpace(input)) return;
         if (input.Length > 8000) { status.Text = "요청은 8,000자 이내로 입력하세요. 내용을 유지했습니다."; return; }
 
+        if (calendarAi is not null && !LocalTaskExtractor.Parse(input, taskTools?.Storage.Categories ?? Array.Empty<DesktopAgent.Features.FileOrganization.StorageCategory>()).Handled)
+        { await SendCalendarAiMessageAsync(input); return; }
+
         InvalidateCurrentDraft();
         Input.Clear();
         AddUserMessage(input);
@@ -347,6 +352,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
 
     private void InvalidateCurrentDraft()
     {
+        calendarAction = null;
         localDraft = null;
         foreach (Panel panel in pendingActionPanels)
         {
@@ -722,6 +728,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
     {
         if (session is null || extracting || CanForgetDrafts?.Invoke() == false) return;
         CancelAi();
+        calendarAction = null;
         ForgetDrafts?.Invoke();
         localDraft = null;
         extraction = null;
@@ -729,6 +736,8 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         try
         {
             await session.ClearAsync();
+            calendarContext.Clear();
+            calendarCommands?.ResetContext();
             Input.Clear();
             AddWelcomeMessage();
             status.Text = "대화를 지웠어요. 확정한 항목과 저장한 규칙·설정은 그대로 유지됩니다.";

@@ -263,7 +263,8 @@ public partial class App : Application
             };
             chat=new Features.Chat.ChatWindow(
                 ()=>Features.Chat.ChatSession.CreateAsync(ChatRoot),
-                new Features.ScheduleAutomation.LocalRuleExtractor(), WorkItems, chatTools);
+                new Features.ScheduleAutomation.LocalRuleExtractor(), WorkItems, chatTools,
+                new Features.ScheduleAutomation.CalendarAiClient());
             chat.AiSend = (request, stop) => (chatAi ??= new Features.Chat.ChatAiConnection()).SendAsync(request, stop);
             chat.CanForgetDrafts=()=>scheduleRegistration?.Busy!=true;
             chat.ForgetDrafts=()=> { scheduleReview?.Close(); scheduleRegistration=null; };

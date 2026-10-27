@@ -18,14 +18,7 @@ internal sealed class MemoryForecastEngine
     {
         ArgumentNullException.ThrowIfNull(samples);
         DateTimeOffset now = nowUtc.ToUniversalTime();
-        ResourceSample[] recent = samples
-            .Where(sample => sample.TotalPhysicalBytes > 0 &&
-                             sample.AvailablePhysicalBytes >= 0 &&
-                             sample.AvailablePhysicalBytes <= sample.TotalPhysicalBytes &&
-                             sample.CapturedAtUtc <= now &&
-                             sample.CapturedAtUtc >= now - HistoryWindow)
-            .OrderBy(sample => sample.CapturedAtUtc)
-            .ToArray();
+        ResourceSample[] recent = GetRecent(samples, now);
 
         if (recent.Length == 0 || now - recent[^1].CapturedAtUtc > MaximumSampleAge)
         {
@@ -38,7 +31,10 @@ internal sealed class MemoryForecastEngine
         long threshold = Math.Max(OneGibibyte, (long)(latest.TotalPhysicalBytes * WarningFraction));
         for (int index = 1; index < recent.Length; index++)
         {
-            if (recent[index].CapturedAtUtc - recent[index - 1].CapturedAtUtc > MaximumSampleAge)
+            if (recent[index].CapturedAtUtc - recent[index - 1].CapturedAtUtc > MaximumSampleAge ||
+                recent[index].CapturedAtUtc <= recent[index - 1].CapturedAtUtc ||
+                recent[index].TotalPhysicalBytes != latest.TotalPhysicalBytes ||
+                recent[index - 1].TotalPhysicalBytes != latest.TotalPhysicalBytes)
             {
                 return new MemoryForecast(
                     MemoryForecastStatus.WarmingUp, now, latest.AvailablePhysicalBytes, null, threshold, null, recent.Length,
@@ -97,4 +93,12 @@ internal sealed class MemoryForecastEngine
         return new MemoryForecast(
             forecastStatus, now, latest.AvailablePhysicalBytes, predictedBytes, threshold, slope, recent.Length, message);
     }
+
+    internal static ResourceSample[] GetRecent(IReadOnlyList<ResourceSample> samples, DateTimeOffset now) =>
+        samples.Where(sample => sample.TotalPhysicalBytes > 0 &&
+                                sample.AvailablePhysicalBytes >= 0 &&
+                                sample.AvailablePhysicalBytes <= sample.TotalPhysicalBytes &&
+                                sample.CapturedAtUtc <= now &&
+                                sample.CapturedAtUtc >= now - HistoryWindow)
+            .OrderBy(sample => sample.CapturedAtUtc).ToArray();
 }
