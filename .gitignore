@@ -14,3 +14,5 @@ openai-key.dpapi
 client-token.dpapi
 # Local Rumi rigging workspace
 /rumi_rig/
+# All archived documents, evidence, and history backups stay local.
+/archive/

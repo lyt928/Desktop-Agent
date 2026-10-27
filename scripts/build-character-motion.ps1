@@ -2,14 +2,14 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $data = Join-Path $root '.tools/t21-motion-frames.json'
-& node (Join-Path $root 'docs/design/t21-motion/export-frames.cjs') $data
+& node (Join-Path $root 'scripts/character-motion/export-frames.cjs') $data
 if ($LASTEXITCODE -ne 0) { throw 'Motion export failed' }
 Add-Type -AssemblyName PresentationCore, WindowsBase
 $frames = Get-Content -LiteralPath $data -Raw | ConvertFrom-Json
 $assets = Join-Path $root 'src/DesktopAgent/Assets/Character'
 $manifestPath = Join-Path $assets 'character.json'
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-$manifest.source = '사용자 확정 흰 오리 XAML 원본 및 T21 승인 부위/공통 동작을 WPF로 렌더한 투명 PNG. 제작 원본: docs/design/t21-motion.'
+$manifest.source = '사용자 확정 흰 오리 XAML 원본 및 T21 승인 부위/공통 동작을 WPF로 렌더한 투명 PNG. 제작 원본: scripts/character-motion.'
 foreach ($clip in @('walk', 'drag', 'land')) {
     $entries = @()
     foreach ($frame in $frames | Where-Object clip -eq $clip) {

@@ -5,8 +5,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("DesktopAgent.SmokeTests")]
-
 namespace DesktopAgent.Features.Recording;
 
 public sealed record RecordingChange(string Id, string Kind, string RecordingId, string SourceHash,
