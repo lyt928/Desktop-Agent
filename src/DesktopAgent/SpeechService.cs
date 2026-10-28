@@ -6,177 +6,267 @@ using System.Threading.Tasks;
 using NAudio.Wave;
 using Whisper.net;
 
-namespace DesktopAgent.Services
+namespace DesktopAgent.Services;
+
+public enum SpeechState { Idle, ModelMissing, Starting, Listening, Stopping, Failed }
+public sealed record SpeechStatus(long RunId, SpeechState State, string Message);
+public sealed record SpeechText(long RunId, string OriginalText, string TranslatedText);
+internal interface ISpeechSession : IDisposable
 {
-    public class SpeechService
+    Task RunAsync(string path, string targetLanguage, Action listening, Action<string, string> text, CancellationToken stop);
+}
+
+public sealed class SpeechService : IAsyncDisposable
+{
+    public static string DefaultModelPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent", "Models", "ggml-base.bin");
+    private readonly object gate = new();
+    private readonly Func<string, bool> ready;
+    private readonly Func<ISpeechSession> create;
+    private CancellationTokenSource? cancellation;
+    private Task worker = Task.CompletedTask;
+    private string modelPath;
+    private bool running, disposed;
+    private long runId;
+    private string targetLanguage = "None";
+
+    public event EventHandler<SpeechStatus>? StatusChanged;
+    public event EventHandler<SpeechText>? TextRecognized;
+    public event EventHandler<string>? OnSpeechRecognized;
+    public SpeechStatus Status { get; private set; } = new(0, SpeechState.Idle, "시작 전입니다. 아직 마이크를 사용하지 않습니다.");
+    public bool IsBusy { get { lock (gate) return running; } }
+    public long RunId { get { lock (gate) return runId; } }
+    public Task Completion { get { lock (gate) return worker; } }
+    public string ModelPath
     {
-        public event EventHandler<string>? OnSpeechRecognized;
-        private WhisperProcessor? _processor;
-        private WaveInEvent? _waveIn;
-        private MemoryStream? _audioBuffer;
-        private bool _isListening = false;
-
-        public void StartListening()
+        get { lock (gate) return modelPath; }
+        set { lock (gate) { if (running || disposed) throw new InvalidOperationException("중지한 뒤 모델 파일을 선택해 주세요."); modelPath = Path.GetFullPath(value); } }
+    }
+    public SpeechService() : this(ModelReady, () => new WhisperSpeechSession(), DefaultModelPath) { }
+    internal SpeechService(Func<string, bool> ready, Func<ISpeechSession> create, string? path = null)
+    { this.ready = ready; this.create = create; modelPath = path ?? DefaultModelPath; }
+    private static bool ModelReady(string path)
+    {
+        try { return new FileInfo(path) is { Exists: true, Length: > 0 }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+    public async Task<bool> CheckReadyAsync()
+    {
+        string path; long version;
+        lock (gate) { path = modelPath; version = runId; }
+        bool found;
+        try { found = await Task.Run(() => ready(path)); }
+        catch (Exception) { found = false; }
+        lock (gate)
         {
-            if (_isListening) return;
-            _isListening = true;
+            if (!disposed && !running && version == runId && path == modelPath)
+                SetStatus(found ? SpeechState.Idle : SpeechState.ModelMissing, found
+                    ? "모델 파일을 찾았습니다. 시작을 눌러야 마이크를 사용합니다. 호환성은 시작할 때 확인합니다."
+                    : "음성 인식 모델이 아직 없습니다. 파일을 받은 뒤 선택해 주세요. 마이크는 사용하지 않습니다.");
+        }
+        return found;
+    }
 
-            Task.Run(async () =>
+    public void StartListening(string lang = "None")
+    {
+        lock (gate) { targetLanguage = lang; }
+        _ = StartAsync();
+    }
+
+    public Task StartAsync()
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (running || !worker.IsCompleted) return worker;
+            running = true; runId++;
+            var source = cancellation = new CancellationTokenSource();
+            string path = modelPath; long version = runId;
+            string lang = targetLanguage;
+            SetStatus(SpeechState.Starting, "모델을 확인하고 음성 인식을 준비하고 있습니다.");
+            return worker = Task.Run(() => RunAsync(path, lang, version, source));
+        }
+    }
+    private async Task RunAsync(string path, string lang, long version, CancellationTokenSource source)
+    {
+        ISpeechSession? session = null;
+        try
+        {
+            source.Token.ThrowIfCancellationRequested();
+            if (!ready(path))
+            { lock (gate) SetStatus(SpeechState.ModelMissing, "음성 인식 모델이 아직 없습니다. 파일을 받은 뒤 선택해 주세요. 마이크는 사용하지 않습니다."); return; }
+            source.Token.ThrowIfCancellationRequested();
+            session = create();
+
+            await session.RunAsync(path, lang, () =>
             {
-                try
+                lock (gate) if (!source.IsCancellationRequested && version == runId)
+                    SetStatus(SpeechState.Listening, "듣는 중 · 이중 자막을 표시합니다.");
+            }, (original, translated) =>
+            {
+                lock (gate)
                 {
-                    string modelPath = @"C:\Users\Twlz\Desktop\Desktop-Agent-main\src\DesktopAgent\bin\Release\net10.0-windows10.0.19041.0\ggml-base.bin";
+                    if (!running || source.IsCancellationRequested || version != runId || Status.State != SpeechState.Listening) return;
+                    if (string.IsNullOrWhiteSpace(original) && string.IsNullOrWhiteSpace(translated)) return;
 
-                    if (!File.Exists(modelPath))
+                    Raise(TextRecognized, new SpeechText(version, original, translated));
+                    Raise(OnSpeechRecognized, original);
+                }
+            }, source.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested) { }
+        catch (Exception)
+        { lock (gate) if (!source.IsCancellationRequested) SetStatus(SpeechState.Failed, "음성 인식을 시작하거나 계속하지 못했습니다. 모델 호환성·마이크 연결을 확인한 뒤 다시 시도하세요."); }
+        finally
+        {
+            bool cleanupFailed = false;
+            try { session?.Dispose(); }
+            catch (Exception) { cleanupFailed = true; lock (gate) SetStatus(SpeechState.Failed, "음성 장치 정리 상태를 확인하지 못했습니다. 앱을 종료한 뒤 다시 시도하세요."); }
+            lock (gate)
+            {
+                running = false;
+                if (!cleanupFailed && (source.IsCancellationRequested || Status.State is SpeechState.Starting or SpeechState.Listening))
+                    SetStatus(SpeechState.Idle, "중지했습니다. 마이크를 사용하지 않습니다.");
+                else Raise(StatusChanged, Status);
+                cancellation = null; source.Dispose();
+            }
+        }
+    }
+    public void StopListening()
+    {
+        lock (gate)
+        {
+            if (!running || cancellation is null) return;
+            SetStatus(SpeechState.Stopping, "중지하고 장치를 정리하고 있습니다.");
+            cancellation.Cancel();
+        }
+    }
+    public async Task StopAsync() { StopListening(); Task pending; lock (gate) pending = worker; await pending.ConfigureAwait(false); }
+    public async ValueTask DisposeAsync()
+    { lock (gate) disposed = true; await StopAsync().ConfigureAwait(false); }
+    private void SetStatus(SpeechState state, string message)
+    { Status = new(runId, state, message); Raise(StatusChanged, Status); }
+    private void Raise<T>(EventHandler<T>? handlers, T value)
+    {
+        if (handlers is null) return;
+        foreach (EventHandler<T> handler in handlers.GetInvocationList())
+            try { handler(this, value); } catch (Exception) { /* Observers cannot strand the capture lifetime. */ }
+    }
+}
+
+internal sealed class WhisperSpeechSession : ISpeechSession
+{
+    public async Task RunAsync(string path, string targetLanguage, Action listening, Action<string, string> text, CancellationToken stop)
+    {
+        using var factory = WhisperFactory.FromPath(path);
+
+        var builder = factory.CreateBuilder().WithLanguage("ko");
+
+        if (targetLanguage == "EN")
+        {
+            builder.WithTranslate();
+        }
+        else if (targetLanguage == "JA")
+        {
+            builder.WithTranslate();
+        }
+
+        using var processor = builder.Build();
+        stop.ThrowIfCancellationRequested();
+
+        using var capture = new WaveInEvent { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 500 };
+        using var buffer = new MemoryStream();
+        object audioGate = new(), captureGate = new();
+        Exception? captureError = null;
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool accepting = true, overflow = false, started = false;
+
+        EventHandler<WaveInEventArgs> data = (_, e) =>
+        {
+            lock (audioGate)
+            {
+                if (!accepting || stop.IsCancellationRequested) return;
+                if (buffer.Length + e.BytesRecorded > 960000) { overflow = true; return; }
+                buffer.Write(e.Buffer, 0, e.BytesRecorded);
+            }
+        };
+        EventHandler<StoppedEventArgs> ended = (_, e) => { captureError = e.Exception; stopped.TrySetResult(); };
+        capture.DataAvailable += data; capture.RecordingStopped += ended;
+        void StopCapture()
+        {
+            lock (captureGate)
+            {
+                try { if (started) capture.StopRecording(); }
+                catch (Exception e) { captureError = e; stopped.TrySetResult(); }
+            }
+        }
+        using var registration = stop.Register(StopCapture);
+        try
+        {
+            lock (captureGate) { stop.ThrowIfCancellationRequested(); capture.StartRecording(); started = true; }
+            listening();
+            while (!stop.IsCancellationRequested)
+            {
+                await Task.WhenAny(Task.Delay(3000, stop), stopped.Task).ConfigureAwait(false);
+                stop.ThrowIfCancellationRequested();
+                if (stopped.Task.IsCompleted) throw captureError ?? new IOException("Capture stopped.");
+                byte[] pcm;
+                lock (audioGate)
+                {
+                    if (overflow) throw new IOException("Capture buffer exceeded.");
+                    pcm = buffer.ToArray(); buffer.SetLength(0);
+                }
+                if (pcm.Length <= 8192 || IsTooQuiet(pcm)) continue;
+                using var wave = new MemoryStream();
+                using (var writer = new WaveFileWriter(new NAudio.Utils.IgnoreDisposeStream(wave), new WaveFormat(16000, 16, 1))) writer.Write(pcm, 0, pcm.Length);
+                wave.Position = 0;
+
+                await foreach (var part in processor.ProcessAsync(wave).WithCancellation(stop))
+                {
+                    stop.ThrowIfCancellationRequested(); string recognized = part.Text.Trim();
+                    if (string.IsNullOrWhiteSpace(recognized) || IsHallucination(recognized)) continue;
+
+                    string originalText = recognized;
+                    string translatedText = string.Empty;
+
+                    if (targetLanguage == "EN")
                     {
-                        OnSpeechRecognized?.Invoke(this, "오류: 지정된 경로에서 모델 파일을 찾을 수 없습니다.");
-                        return;
+                        originalText = "[음성 원문/번역]";
+                        translatedText = recognized;
+                    }
+                    else if (targetLanguage == "JA")
+                    {
+                        originalText = "[음성 원문/번역]";
+                        translatedText = recognized;
                     }
 
-                    using var whisperFactory = WhisperFactory.FromPath(modelPath);
-                    var builder = whisperFactory.CreateBuilder().WithLanguage("ko");
-                    _processor = builder.Build();
-
-                    OnSpeechRecognized?.Invoke(this, "마이크 음성 인식 중...");
-
-                    _waveIn = new WaveInEvent
-                    {
-                        WaveFormat = new WaveFormat(16000, 16, 1),
-                        BufferMilliseconds = 500
-                    };
-
-                    _audioBuffer = new MemoryStream();
-
-                    _waveIn.DataAvailable += (s, e) =>
-                    {
-                        try
-                        {
-                            lock (_audioBuffer)
-                            {
-                                _audioBuffer.Write(e.Buffer, 0, e.BytesRecorded);
-                            }
-                        }
-                        catch { }
-                    };
-
-                    _waveIn.StartRecording();
-
-                    while (_isListening)
-                    {
-                        // 문장이 잘리는 현상을 완화하기 위해 처리 주기를 3초로 여유 있게 조정
-                        await Task.Delay(3000);
-
-                        byte[]? rawPcmData = null;
-                        lock (_audioBuffer)
-                        {
-                            // 최소 버퍼 누적 크기를 높여 짧은 잡음이 팝송 가사 등의 환각으로 튀는 것 방지
-                            if (_audioBuffer.Length > 8192)
-                            {
-                                rawPcmData = _audioBuffer.ToArray();
-                                _audioBuffer.SetLength(0);
-                            }
-                        }
-
-                        if (rawPcmData != null && rawPcmData.Length > 0 && _processor != null)
-                        {
-                            if (IsTooQuiet(rawPcmData)) continue;
-
-                            using var memoryStream = new MemoryStream();
-                            using (var writer = new BinaryWriter(memoryStream, System.Text.Encoding.UTF8, true))
-                            {
-                                writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));
-                                writer.Write(36 + rawPcmData.Length);
-                                writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVE"));
-                                writer.Write(System.Text.Encoding.ASCII.GetBytes("fmt "));
-                                writer.Write(16);
-                                writer.Write((short)1);
-                                writer.Write((short)1);
-                                writer.Write(16000);
-                                writer.Write(32000);
-                                writer.Write((short)2);
-                                writer.Write((short)16);
-                                writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));
-                                writer.Write(rawPcmData.Length);
-                                writer.Write(rawPcmData);
-                            }
-
-                            memoryStream.Position = 0;
-
-                            await foreach (var data in _processor.ProcessAsync(memoryStream))
-                            {
-                                string text = data.Text.Trim();
-
-                                if (string.IsNullOrWhiteSpace(text)) continue;
-                                if (IsHallucination(text)) continue;
-
-                                OnSpeechRecognized?.Invoke(this, text);
-                            }
-                        }
-                    }
-
-                    _waveIn.StopRecording();
+                    text(originalText, translatedText);
                 }
-                catch (Exception ex)
-                {
-                    OnSpeechRecognized?.Invoke(this, $"음성 인식 오류: {ex.Message}");
-                }
-            });
-        }
-
-        private bool IsTooQuiet(byte[] pcmData)
-        {
-            long sum = 0;
-            int sampleCount = pcmData.Length / 2;
-
-            for (int i = 0; i < pcmData.Length; i += 2)
-            {
-                short sample = BitConverter.ToInt16(pcmData, i);
-                sum += sample * sample;
             }
-
-            double rms = Math.Sqrt((double)sum / sampleCount);
-            return rms < 400.0;
         }
-
-        private bool IsHallucination(string text)
+        finally
         {
-            // 1. 깨진 유니코드 문자가 들어있는 경우 차단
-            if (text.Contains('\ufffd')) return true;
-
-            // 2. 키릴 문자, 그리스어, 히브리어, 한자 등 제3의 외국어 문자가 섞인 경우 무조건 차단
-            if (Regex.IsMatch(text, @"[\p{IsCyrillic}\p{IsGreek}\p{IsHebrew}\p{IsCJKUnifiedIdeographs}]")) return true;
-
-            // 3. 한글과 영어가 한 문장 안에 같이 존재하는 경우 차단
-            if (Regex.IsMatch(text, "[가-힣]") && Regex.IsMatch(text, "[a-zA-Z]")) return true;
-
-            // 4. 대괄호[]나 소괄호()로 감싸진 전형적인 시스템/메타데이터 텍스트 차단
-            if (Regex.IsMatch(text, @"^[\(\[\{].*[\)\]\}]$")) return true;
-
-            // 5. 한글이 없으면서 1~2단어로만 된 의미 없는 단발성 영단어 차단 (단, 물음표가 포함된 영어 문장 등은 허용)
-            if (!Regex.IsMatch(text, "[가-힣]") && text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 2 && !text.Contains("?")) return true;
-
-            // 6. 알려진 환각 단어 및 특수 기호 차단
-            string lowerText = text.ToLower();
-            if (lowerText.Contains("hinter") || lowerText.Contains("started") || lowerText.Contains("matterife") || lowerText.Contains("bort") || lowerText.Contains("piranha") || lowerText.Contains("istiyorum")) return true;
-            if (text == "." || text == "..." || text == "-" || text == "♪" || text == "---" || text == "(" || text == ")") return true;
-
-            return false;
+            lock (audioGate) accepting = false;
+            StopCapture();
+            if (started) { try { await stopped.Task.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false); } catch (TimeoutException) { } }
+            capture.DataAvailable -= data; capture.RecordingStopped -= ended;
         }
-
-        public void StopListening()
-        {
-            _isListening = false;
-            try
-            {
-                _waveIn?.StopRecording();
-                _waveIn?.Dispose();
-                _waveIn = null;
-                _audioBuffer?.Dispose();
-                _audioBuffer = null;
-                _processor?.Dispose();
-                _processor = null;
-            }
-            catch { }
-        }
+    }
+    public void Dispose() { }
+    private static bool IsTooQuiet(byte[] pcm)
+    {
+        if (pcm.Length < 2) return true;
+        long sum = 0; int count = pcm.Length / 2;
+        for (int i = 0; i + 1 < pcm.Length; i += 2) { short sample = BitConverter.ToInt16(pcm, i); sum += (long)sample * sample; }
+        return Math.Sqrt((double)sum / count) < 400;
+    }
+    private static bool IsHallucination(string text)
+    {
+        if (text.Contains('\ufffd') || Regex.IsMatch(text, @"[\p{IsCyrillic}\p{IsGreek}\p{IsHebrew}\p{IsCJKUnifiedIdeographs}]")) return true;
+        if (Regex.IsMatch(text, "[가-힣]") && Regex.IsMatch(text, "[a-zA-Z]")) return true;
+        if (Regex.IsMatch(text, @"^[\(\[\{].*[\)\]\}]$")) return true;
+        if (!Regex.IsMatch(text, "[가-힣]") && text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 2 && !text.Contains('?')) return true;
+        string lower = text.ToLowerInvariant();
+        if (lower.Contains("hinter") || lower.Contains("started") || lower.Contains("matterife") || lower.Contains("bort") || lower.Contains("piranha") || lower.Contains("istiyorum")) return true;
+        return text is "." or "..." or "-" or "♪" or "---" or "(" or ")";
     }
 }
