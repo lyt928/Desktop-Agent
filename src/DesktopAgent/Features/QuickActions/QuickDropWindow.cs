@@ -19,6 +19,7 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private bool busy;
     private readonly CancellationTokenSource inspectionStop = new();
+    private readonly IContentRecommender recommender = new ModelContentRecommender();
     private bool closed;
 
     private QuickDropWindow(CharacterWindow duck, string? text, string[]? paths)
@@ -82,6 +83,7 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         {
             var stop = inspectionStop.Token;
             IntakeBatch batch = await FileIntake.InspectAsync(paths, stop);
+            bool recommended = false, suggested = false;
             if (closed) return;
             files.Children.Clear();
             storage.IsEnabled = batch.CanOfferStorage;
@@ -118,11 +120,31 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
                             : "본문을 읽지 못했어요. 파일 접근 상태를 확인해 주세요"
                     };
                     item.Text = $"{asset.Name}\n문서 · {result}";
+                    if (content.Status is ExtractionStatus.Ready or ExtractionStatus.Partial)
+                    {
+                        item.Text = $"{asset.Name}\n문서 · {result}\n등록할 일정·할 일을 찾는 중…";
+                        var recommendation = await recommender.RecommendAsync(content, stop);
+                        if (closed) return;
+                        recommended = true;
+                        item.Text = $"{asset.Name}\n문서 · {result}\n{RecommendationText(recommendation, content.Status)}";
+                        var workItem = recommendation.Actions.FirstOrDefault(x => x.Action == RecommendedAction.CreateWorkItem);
+                        if (workItem is { Evidence.Count: > 0 })
+                        {
+                            suggested = true;
+                            string evidence = string.Join("\n\n", workItem.Evidence.Select(x => x.Text));
+                            // Opens the announcement cards for review; saving still needs the user's confirmation there.
+                            AddAction(files, batch.Assets.Count == 1 ? "일정·할 일로 등록" : $"{asset.Name} · 일정·할 일로 등록", () => {
+                                AnnouncementWindow.OpenText(evidence);
+                                return Task.CompletedTask;
+                            });
+                        }
+                    }
                 }
             }
             storage.IsEnabled = batch.CanOfferStorage;
-            status.Text = batch.NeedsExtractor
-                ? "추천 기능은 아직 준비 중이에요. 창고 등록은 사용할 수 있어요."
+            status.Text = suggested ? "‘일정·할 일로 등록’을 누르면 공지 화면에서 항목을 확인한 뒤 저장해요."
+                : recommended && batch.CanOfferStorage ? "창고에 등록할 수도 있어요."
+                : batch.NeedsExtractor ? "이 형식의 내용 추천은 아직 준비 중이에요. 창고 등록은 사용할 수 있어요."
                 : batch.CanOfferStorage ? "내용 분석 없이 창고에 등록할 수 있어요." : "등록할 수 있는 파일이 없어요.";
         }
         catch (OperationCanceledException) { }
@@ -131,6 +153,17 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
             if (!closed) status.Text = "파일을 확인하지 못했어요. 다시 넣어 주세요.";
         }
     }
+
+    private static string RecommendationText(RecommendationResult result, ExtractionStatus read) => result.Status switch
+    {
+        RecommendationStatus.Suggested => "등록할 일정·할 일이 있어 보여요" +
+            (result.Actions[0].Evidence[0].Page is int page ? $" · {page}쪽부터" : ""),
+        RecommendationStatus.None when read == ExtractionStatus.Partial => "읽은 부분에서는 등록할 일정·할 일을 찾지 못했어요",
+        RecommendationStatus.None => "등록할 일정·할 일을 찾지 못했어요",
+        RecommendationStatus.ModelNotConnected => "추천 모델이 설치되지 않아 내용 추천은 건너뛰었어요",
+        RecommendationStatus.Failed => "추천 모델을 실행하지 못했어요",
+        _ => "내용 추천을 보류했어요"
+    };
 
     internal static bool CanAccept(IDataObject data) =>
         data.GetDataPresent(DataFormats.FileDrop) ||

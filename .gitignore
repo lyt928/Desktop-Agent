@@ -16,3 +16,6 @@ client-token.dpapi
 /rumi_rig/
 # All archived documents, evidence, and history backups stay local.
 /archive/
+# Claude Code personal settings (shared settings in .claude/settings.json stay versioned)
+.claude/settings.local.json
+CLAUDE.local.md
