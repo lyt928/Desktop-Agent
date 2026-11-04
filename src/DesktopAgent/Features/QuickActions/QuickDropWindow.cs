@@ -10,6 +10,7 @@ using DesktopAgent.Features.Campus;
 using DesktopAgent.Features.ClipboardShelf;
 using DesktopAgent.Features.StickyNotes;
 using DesktopAgent.Features.Intake;
+using DesktopAgent.Features.Recording;
 
 namespace DesktopAgent.Features.QuickActions;
 
@@ -20,7 +21,7 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
     private bool busy;
     private readonly CancellationTokenSource inspectionStop = new();
     private readonly IContentRecommender recommender = new ModelContentRecommender();
-    private bool recommended, suggested, needsExtractor;
+    private bool recommended, suggested, needsExtractor, audioOffered;
     private bool? canStore;
     private bool closed;
 
@@ -97,9 +98,15 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
                 files.Children.Add(block);
                 IContentExtractor? extractor = PdfTextExtractor.Supports(asset) ? new PdfTextExtractor()
                     : PlainTextExtractor.Supports(asset) ? new PlainTextExtractor()
+                    : OfficeTextExtractor.Supports(asset) ? new OfficeTextExtractor()
                     : ImageTextExtractor.Supports(asset) ? new ImageTextExtractor() : null;
                 if (asset.Readiness != IntakeReadiness.Unavailable && extractor is not null)
                     await ReadAssetAsync(asset, extractor, block, item, batch.Assets.Count == 1, stop);
+                else if (asset.Readiness != IntakeReadiness.Unavailable && asset.Kind == AssetKind.Audio)
+                    await OfferAudioAsync(asset, block, item, batch.Assets.Count == 1, stop);
+                else if (asset.Readiness != IntakeReadiness.Unavailable && OfficeTextExtractor.IsUnsupportedDocument(asset))
+                    item.Text = $"{asset.Name}\n문서 · 이 형식(.doc·.ppt·.hwp·.hwpx·.rtf)은 본문을 읽지 않아요. 펫 창고에는 등록할 수 있어요." +
+                        "\nWord·PowerPoint 파일은 .docx·.pptx로 저장하면 내용을 읽을 수 있어요.";
                 if (closed) return;
             }
             storage.IsEnabled = batch.CanOfferStorage;
@@ -123,7 +130,9 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         item.Text = $"{asset.Name}\n{kind} · {(isImage ? "글자 읽는 중…" : "본문 읽는 중…")}";
         var content = await extractor.ExtractAsync(asset, stop);
         if (closed) return;
-        string result = isImage ? ImageResult(content) : DocumentResult(content, isPdf);
+        bool slides = extractor is OfficeTextExtractor && asset.Path.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase);
+        string result = isImage ? ImageResult(content)
+            : extractor is OfficeTextExtractor ? OfficeResult(content, slides) : DocumentResult(content, isPdf);
         item.Text = $"{asset.Name}\n{kind} · {result}";
         string Prefix(string label) => single ? label : $"{asset.Name} · {label}";
         if (isImage && content.Status is ExtractionStatus.Failed or ExtractionStatus.InvalidContent)
@@ -152,7 +161,7 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         var recommendation = await recommender.RecommendAsync(content, stop);
         if (closed) return;
         recommended = true;
-        item.Text = $"{asset.Name}\n{kind} · {result}\n{RecommendationText(recommendation, content.Status)}";
+        item.Text = $"{asset.Name}\n{kind} · {result}\n{RecommendationText(recommendation, content.Status, slides)}";
         var workItem = recommendation.Actions.FirstOrDefault(x => x.Action == RecommendedAction.CreateWorkItem);
         if (workItem is { Evidence.Count: > 0 })
         {
@@ -167,10 +176,39 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         UpdateStatus();
     }
 
+    // Audio: code-provided choices '요약' (import into the recording feature) and storage; no model, no sending.
+    private async Task OfferAudioAsync(IntakeAsset asset, StackPanel block, TextBlock item, bool single, CancellationToken stop)
+    {
+        item.Text = $"{asset.Name}\n음성 · 길이 확인 중…";
+        var probe = await Task.Run(() => RecordingStore.Probe(asset.Path), stop);
+        if (closed) return;
+        string length = $"{(int)probe.Seconds / 60}분 {(int)probe.Seconds % 60}초";
+        item.Text = $"{asset.Name}\n음성 · " + probe.Status switch
+        {
+            AudioImportStatus.Ready => $"{length}\n‘요약’을 누르면 녹음 기능으로 가져와요(원본은 그대로). 전사·요약은 녹음 창에서 보낼 내용과 비용을 확인한 뒤에만 진행돼요.",
+            AudioImportStatus.TooLong => $"{length} · 녹음 기능은 5분 이내 음성만 전사·요약할 수 있어요. 펫 창고에는 등록할 수 있어요.",
+            AudioImportStatus.Empty => "재생 길이가 없는 음성이에요. 펫 창고에는 등록할 수 있어요.",
+            _ => "이 음성은 열 수 없어요. mp3·m4a·aac·wav·wma·flac 파일인지, 손상되지 않았는지 확인해 주세요. 펫 창고에는 등록할 수 있어요."
+        };
+        if (probe.Status != AudioImportStatus.Ready) return;
+        audioOffered = true;
+        AddAction(block, single ? "요약" : $"{asset.Name} · 요약", async () =>
+        {
+            var app = (App)Application.Current;
+            status.Text = "녹음 기능으로 가져오는 중…";
+            var result = await Task.Run(() => new RecordingStore(app.RecordingStoreRoot).Import(asset.Path, inspectionStop.Token));
+            if (result.Status != AudioImportStatus.Ready || result.Recording is null)
+                throw new InvalidOperationException(result.Status == AudioImportStatus.Failed
+                    ? "음성을 가져오지 못했어요. 저장 공간과 파일 상태를 확인해 주세요." : "이 음성은 가져올 수 없어요.");
+            await app.OpenRecordingAsync(result.Recording.Id);
+        });
+    }
+
     private void UpdateStatus()
     {
         if (closed || canStore is null) return;
         status.Text = suggested ? "‘일정·할 일로 등록’을 누르면 공지 화면에서 항목을 확인한 뒤 저장해요."
+            : audioOffered ? "음성은 ‘요약’으로 녹음 기능에 가져오거나 펫 창고에 등록할 수 있어요."
             : recommended && canStore == true ? "창고에 등록할 수도 있어요."
             : needsExtractor ? "이 형식의 내용 추천은 아직 준비 중이에요. 창고 등록은 사용할 수 있어요."
             : canStore == true ? "내용 분석 없이 창고에 등록할 수 있어요." : "등록할 수 있는 파일이 없어요.";
@@ -184,6 +222,18 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         ExtractionStatus.LimitExceeded => "이미지가 50MB를 넘어 글자를 읽지 않았어요.",
         ExtractionStatus.InvalidContent => "이미지를 열지 못했어요. 지원하는 형식인지, 파일이 손상되지 않았는지 확인해 주세요.",
         _ => "글자를 읽지 못했어요. 다시 읽거나 펫 창고에 보관할 수 있어요."
+    };
+
+    private static string OfficeResult(ExtractedContent content, bool slides) => content.Status switch
+    {
+        ExtractionStatus.Ready => $"본문 읽기 완료 · {content.Segments.Sum(x => x.Text.Length):N0}자" +
+            (slides ? $" · 슬라이드 {content.TotalPages}장" : ""),
+        ExtractionStatus.Partial => $"일부 본문 읽음 · {content.Segments.Sum(x => x.Text.Length):N0}자\n슬라이드 {content.TotalPages}장 중 {content.TextlessPages}장은 글자가 없어요(그림만 있는 슬라이드).",
+        ExtractionStatus.NoText => "읽을 글자가 없어요. 펫 창고에 등록할 수 있어요.",
+        ExtractionStatus.LimitExceeded => slides ? "읽기 제한을 넘었어요 (10 MiB · 슬라이드 200장 · 50만 자)." : "읽기 제한을 넘었어요 (10 MiB · 50만 자).",
+        ExtractionStatus.PasswordRequired => "암호로 보호된 파일이에요. 암호를 해제한 사본을 넣어 주세요.",
+        ExtractionStatus.InvalidContent => "파일이 손상됐거나 확장자와 내용이 달라요. 펫 창고에는 등록할 수 있어요.",
+        _ => "본문을 읽지 못했어요. 파일 접근 상태를 확인해 주세요."
     };
 
     private static string DocumentResult(ExtractedContent content, bool isPdf) => content.Status switch
@@ -203,10 +253,10 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
             : "본문을 읽지 못했어요. 파일 접근 상태를 확인해 주세요"
     };
 
-    private static string RecommendationText(RecommendationResult result, ExtractionStatus read) => result.Status switch
+    private static string RecommendationText(RecommendationResult result, ExtractionStatus read, bool slides = false) => result.Status switch
     {
         RecommendationStatus.Suggested => "등록할 일정·할 일이 있어 보여요" +
-            (result.Actions[0].Evidence[0].Page is int page ? $" · {page}쪽부터" : ""),
+            (result.Actions[0].Evidence[0].Page is int page ? (slides ? $" · {page}번 슬라이드부터" : $" · {page}쪽부터") : ""),
         RecommendationStatus.None when read == ExtractionStatus.Partial => "읽은 부분에서는 등록할 일정·할 일을 찾지 못했어요",
         RecommendationStatus.None => "등록할 일정·할 일을 찾지 못했어요",
         RecommendationStatus.ModelNotConnected => "추천 모델이 설치되지 않아 내용 추천은 건너뛰었어요",

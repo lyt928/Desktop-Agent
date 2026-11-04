@@ -87,16 +87,7 @@ public partial class App : Application
         chatCleanup.Tick += async (_,_)=>await StartMaintenanceAsync();
         chatCleanup.Start();
         _ = StartMaintenanceAsync();
-        FeatureCatalog.ConfigureRecording(async () => {
-            if (IsStopping) return;
-            if (recording == null) {
-                var recordingStore = new Features.Recording.RecordingStore(RecordingRoot ?? Features.Recording.RecordingStore.DefaultRoot);
-                recording = new Features.Recording.RecordingWindow(recordingStore,processor:new Features.Recording.RecordingProcessor(recordingStore,
-                    (request,stop)=>(chatAi??=new Features.Chat.ChatAiConnection()).SendRecordingAsync(request,stop)));
-                recording.ScheduleRequested = async input => { OpenChat(); var target = chat!; await target.ImportScheduleAsync(input); };
-                recording.Show(); await recording.InitializeAsync();
-            } else { recording.Show(); recording.Activate(); }
-        });
+        FeatureCatalog.ConfigureRecording(() => _ = OpenRecordingAsync());
         news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
             notify: text => mainCharacter.ShowNotification(text));
         Common.Navigation.FeatureCatalog.ConfigureNews(() => {
@@ -175,6 +166,22 @@ public partial class App : Application
         if (character is { IsNotificationSuppressed: false })
             notifications?.RequestImmediateCheck();
         if(weather is not null)_=weather.TickAsync();
+    }
+
+    internal string RecordingStoreRoot => RecordingRoot ?? Features.Recording.RecordingStore.DefaultRoot;
+
+    // Opens the recording window; with an ID (an imported audio file) it also selects that recording.
+    internal async System.Threading.Tasks.Task OpenRecordingAsync(string? selectId = null)
+    {
+        if (IsStopping) return;
+        if (recording == null) {
+            var recordingStore = new Features.Recording.RecordingStore(RecordingStoreRoot);
+            recording = new Features.Recording.RecordingWindow(recordingStore,processor:new Features.Recording.RecordingProcessor(recordingStore,
+                (request,stop)=>(chatAi??=new Features.Chat.ChatAiConnection()).SendRecordingAsync(request,stop)));
+            recording.ScheduleRequested = async input => { OpenChat(); var target = chat!; await target.ImportScheduleAsync(input); };
+            recording.Show(); await recording.InitializeAsync();
+        } else { recording.Show(); recording.Activate(); }
+        if (selectId is not null) await recording.ShowRecordingAsync(selectId);
     }
 
     private void OpenChat()

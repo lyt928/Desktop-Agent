@@ -59,7 +59,8 @@ public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWin
     private Task aiTask = Task.CompletedTask;
     private sealed record Row(RecordingInfo Info)
     {
-        public string Label => $"{Info.Created.ToLocalTime():MM월 dd일  HH:mm}\n{Clock(Info.DurationSeconds)} · {(Info.Synthetic ? "합성 시험" : StateLabel)}";
+        public string Label => $"{Info.Created.ToLocalTime():MM월 dd일  HH:mm}\n{Clock(Info.DurationSeconds)} · {(Info.Synthetic ? "합성 시험" : StateLabel)}" +
+            (Info.Device.StartsWith(RecordingStore.ImportedPrefix, StringComparison.Ordinal) ? "\n" + Info.Device : "");
         private string StateLabel => Info.DeletedAt != null ? "휴지통 · 복원 가능" : Info.State switch { "Saved" => "저장됨", "Interrupted" => "중단 · 원본 보존", "Recording" => "녹음 중", _ => "복구 확인 필요" };
     }
     public RecordingWindow(RecordingStore store, Func<RecordingDevice, IRecordingInput>? createInput = null, Func<RecordingDevice[]>? enumerateDevices = null,
@@ -93,6 +94,27 @@ public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWin
         catch { status.Text = "녹음 저장소 확인 실패 · 기존 원본은 보존됩니다."; }
         finally { busy = false; UpdateState(); }
     }
+    // Shows a recording imported from a dropped file. Selecting it sends nothing; the user still presses
+    // 전사/요약 and confirms the transfer preview.
+    public async Task ShowRecordingAsync(string id)
+    {
+        Show(); Activate();
+        if (busy || Session.Active || aiCancellation is not null)
+        {
+            status.Text = "가져온 음성을 목록에 추가했어요. 지금 작업이 끝나면 목록에서 선택해 주세요.";
+            return;
+        }
+        busy = true; UpdateState();
+        try
+        {
+            trashView.IsChecked = false;
+            await LoadRowsAsync(id);
+            status.Text = "가져온 음성을 선택했어요. ‘전사 만들기’를 누르면 보낼 내용과 예상 비용을 먼저 보여 드려요. 아직 아무것도 보내지 않았어요.";
+        }
+        catch { status.Text = "녹음 목록을 읽지 못했습니다. 다시 새로고침해 주세요."; }
+        finally { busy = false; UpdateState(); }
+    }
+
     private Button Add(Panel panel, string title, Func<Task> action, string? successNotice = null)
     {
         var button = new Button { Content = title, Margin = new Thickness(0, 3, 0, 3), Padding = new Thickness(6) };
