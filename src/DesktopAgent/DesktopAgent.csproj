@@ -23,6 +23,10 @@
     <PackageReference Include="Whisper.net.Runtime" Version="1.5.0" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="DesktopAgent.Tests" />
+    <InternalsVisibleTo Include="ParserEval" />
+  </ItemGroup>
+  <ItemGroup>
     <Resource Include="Assets\Fonts\*.ttf" />
     <Content Include="Assets\Fonts\LICENSE-Pretendard.txt;Assets\Themes.json;WebUI\*.woff2" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\weather-api.local.json" Link="weather-api.local.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Condition="Exists('..\..\weather-api.local.json')" />

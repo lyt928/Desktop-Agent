@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace DesktopAgent.Features.Intake;
 
 // Future adapters must preserve source identity and extraction coverage.
-internal enum ExtractionStatus { Ready, Partial, NoText, Unavailable, Failed, LimitExceeded, UnsupportedEncoding, InvalidContent, PasswordRequired }
+internal enum ExtractionStatus { Ready, Partial, NoText, Unavailable, Failed, LimitExceeded, UnsupportedEncoding, InvalidContent, PasswordRequired, RecognizerMissing }
 internal sealed record ContentSegment(string Text, int? Page = null, double? StartSeconds = null);
 internal sealed record ExtractedContent(Guid AssetId, string SourceVersion,
     ExtractionStatus Status, IReadOnlyList<ContentSegment> Segments, int? TotalPages = null, int TextlessPages = 0);

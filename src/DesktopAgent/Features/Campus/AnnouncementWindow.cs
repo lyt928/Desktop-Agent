@@ -120,9 +120,9 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
                 var editor = new DraftEditor(draft);
                 editors.Add(editor); cards.Children.Add(editor.Card);
             }
-            status.Text = drafts.Any(draft => draft.DueDate is null)
+            status.Text = drafts.Any(draft => draft.Kind != AnnouncementKind.Todo && draft.DueDate is null && draft.StartDate is null)
                 ? $"{drafts.Length}개 항목을 찾았어요. 날짜가 비어 있는 카드는 원문을 확인해 주세요."
-                : $"{drafts.Length}개 항목을 찾았어요. 각 카드의 날짜와 내용을 확인해 주세요.";
+                : $"{drafts.Length}개 항목을 찾았어요. 각 카드의 종류·날짜·내용을 확인해 주세요.";
         }
         catch (Exception ex) { status.Text = ex.Message; }
     }
@@ -139,9 +139,16 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
             var drafts = selected.Select(editor => editor.ToDraft(notice.Text)).ToArray();
             foreach (var draft in drafts)
             {
-                if (draft.DueDate is null || string.IsNullOrWhiteSpace(draft.Title))
-                    throw new ArgumentException($"'{draft.Title}'의 이름과 마감일을 확인해 주세요.");
-                if (draft.StartDate > draft.DueDate) throw new ArgumentException($"'{draft.Title}'의 시작일이 마감일보다 늦어요.");
+                if (string.IsNullOrWhiteSpace(draft.Title)) throw new ArgumentException("이름이 빈 카드가 있어요.");
+                if (draft.Kind == AnnouncementKind.DeadlineTodo && draft.DueDate is null)
+                    throw new ArgumentException($"'{draft.Title}'의 마감일을 확인해 주세요. 날짜가 없으면 종류를 '할 일'로 바꿔 주세요.");
+                if (draft.Kind == AnnouncementKind.Event && draft.StartDate is null)
+                    throw new ArgumentException($"'{draft.Title}'의 날짜를 선택해 주세요.");
+                if (draft.Kind == AnnouncementKind.Todo && draft.DueDate is null && (draft.StartDate is not null || draft.DueTime is not null))
+                    throw new ArgumentException($"'{draft.Title}'의 시작일이나 시각을 쓰려면 기한 날짜도 선택해 주세요.");
+                if (draft.StartDate > draft.DueDate) throw new ArgumentException($"'{draft.Title}'의 시작일이 마감·종료일보다 늦어요.");
+                if (draft.Kind == AnnouncementKind.Event && draft.StartTime is null && draft.DueTime is not null)
+                    throw new ArgumentException($"'{draft.Title}'의 종료 시각을 쓰려면 시작 시각도 적어 주세요.");
                 if (draft.StartDate?.Date == draft.DueDate?.Date && draft.StartTime is string start &&
                     draft.DueTime is string end && string.CompareOrdinal(start, end) > 0)
                     throw new ArgumentException($"'{draft.Title}'의 시작 시각이 마감 시각보다 늦어요.");
@@ -151,13 +158,15 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
                     if (time is not null && !System.Text.RegularExpressions.Regex.IsMatch(time, @"^(?:[01]\d|2[0-3]):[0-5]\d$"))
                         throw new ArgumentException($"'{draft.Title}'의 시각은 24시간제 HH:mm으로 적어 주세요.");
             }
-            int saved = 0;
+            int todos = 0, events = 0;
             foreach (var editor in selected)
             {
-                await AnnouncementImport.SaveAsync(provider, editor.ToDraft(notice.Text));
-                editors.Remove(editor); cards.Children.Remove(editor.Card); saved++;
+                var draft = editor.ToDraft(notice.Text);
+                await AnnouncementImport.SaveAnyAsync(provider, draft);
+                if (draft.Kind == AnnouncementKind.Event) events++; else todos++;
+                editors.Remove(editor); cards.Children.Remove(editor.Card);
             }
-            status.Text = $"{saved}개 항목을 Todo·캘린더에 등록했어요.";
+            status.Text = $"{todos + events}개 항목을 등록했어요. (Todo {todos}개 · 캘린더 일정 {events}개)";
             await RefreshHistoryAsync();
         }
         catch (Exception ex) { status.Text = "남은 항목을 등록하지 못했어요: " + ex.Message; }
@@ -204,14 +213,22 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
     {
         public readonly Border Card;
         public readonly CheckBox Selected = new() { IsChecked = true, FontSize = 16, FontWeight = FontWeights.SemiBold };
+        // Order matches AnnouncementKind.
+        private readonly ComboBox kind = new() { Width = 190, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 5),
+            ItemsSource = new[] { "할 일 (날짜 없음)", "기한이 있는 할 일", "일정 (특정 시점)" } };
         private readonly TextBox subject = Entry(120);
         private readonly TextBox title = Entry();
         private readonly DatePicker startDate = new() { Width = 170, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBox startTime = Entry(5);
         private readonly DatePicker dueDate = new() { Width = 170, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBox dueTime = Entry(5);
+        private readonly TextBox location = Entry(200);
         private readonly TextBox format = Entry(120);
         private readonly TextBox requirements = TextArea(105);
+        private readonly TextBlock titleLabel = Label(), startLabel = Label(), startTimeLabel = Label(),
+            dueLabel = Label(), dueTimeLabel = Label(), locationLabel = Label("장소 (선택)");
+
+        public AnnouncementKind Kind => (AnnouncementKind)Math.Max(0, kind.SelectedIndex);
 
         public DraftEditor(AnnouncementDraft draft)
         {
@@ -220,25 +237,53 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
                 BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 0, 12) };
             Selected.Content = draft.Title;
             panel.Children.Add(Selected);
+            Add(panel, Label("종류"), kind); kind.SelectedIndex = (int)draft.Kind;
             AddLabel(panel, "과목명", subject); subject.Text = draft.Subject;
-            AddLabel(panel, "할 일 이름", title); title.Text = draft.Title;
+            Add(panel, titleLabel, title); title.Text = draft.Title;
             var dates = new Grid(); dates.ColumnDefinitions.Add(new ColumnDefinition()); dates.ColumnDefinitions.Add(new ColumnDefinition());
             var start = new StackPanel(); Grid.SetColumn(start, 0); dates.Children.Add(start);
             var end = new StackPanel(); Grid.SetColumn(end, 1); dates.Children.Add(end);
-            AddLabel(start, "시작일 (선택)", startDate); startDate.SelectedDate = draft.StartDate;
-            AddLabel(start, "시작 시각 (선택, HH:mm)", startTime); startTime.Text = draft.StartTime ?? "";
-            AddLabel(end, "마감일", dueDate); dueDate.SelectedDate = draft.DueDate;
-            AddLabel(end, "마감 시각 (선택, HH:mm)", dueTime); dueTime.Text = draft.DueTime ?? "";
+            Add(start, startLabel, startDate); startDate.SelectedDate = draft.StartDate;
+            Add(start, startTimeLabel, startTime); startTime.Text = draft.StartTime ?? "";
+            Add(end, dueLabel, dueDate); dueDate.SelectedDate = draft.DueDate;
+            Add(end, dueTimeLabel, dueTime); dueTime.Text = draft.DueTime ?? "";
             panel.Children.Add(dates);
+            if (draft.DateInferred)
+            {
+                var hint = new TextBlock { Text = "연도·월·요일이 적혀 있지 않아 문맥으로 정한 날짜예요. 날짜를 확인해 주세요.",
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) };
+                hint.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted");
+                panel.Children.Add(hint);
+            }
+            Add(panel, locationLabel, location); location.Text = draft.Location;
             AddLabel(panel, "제출 형식", format); format.Text = draft.Format;
             AddLabel(panel, "세부 내용", requirements); requirements.Text = draft.Requirements;
+            kind.SelectionChanged += (_, _) => ApplyKind();
+            ApplyKind();
+        }
+
+        private static TextBlock Label(string text = "") => new() { Text = text, Margin = new Thickness(0, 10, 0, 3) };
+        private static void Add(Panel panel, TextBlock label, UIElement field) { panel.Children.Add(label); panel.Children.Add(field); }
+
+        // Same fields, worded for the selected kind. An event's second date/time is its end.
+        private void ApplyKind()
+        {
+            bool isEvent = Kind == AnnouncementKind.Event;
+            titleLabel.Text = isEvent ? "일정 이름" : "할 일 이름";
+            startLabel.Text = isEvent ? "날짜 (시작일)" : "시작일 (선택)";
+            startTimeLabel.Text = isEvent ? "시작 시각 (비우면 종일, HH:mm)" : "시작 시각 (선택, HH:mm)";
+            dueLabel.Text = isEvent ? "종료일 (선택)" : Kind == AnnouncementKind.Todo ? "기한 (선택)" : "마감일";
+            dueTimeLabel.Text = isEvent ? "종료 시각 (선택, HH:mm)" : Kind == AnnouncementKind.Todo ? "기한 시각 (선택, HH:mm)" : "마감 시각 (선택, HH:mm)";
+            locationLabel.Visibility = location.Visibility = isEvent ? Visibility.Visible : Visibility.Collapsed;
         }
 
         public AnnouncementDraft ToDraft(string originalText) => new(subject.Text, title.Text, dueDate.SelectedDate,
             string.IsNullOrWhiteSpace(dueTime.Text) ? null : dueTime.Text.Trim(), format.Text, requirements.Text, originalText)
         {
             StartDate = startDate.SelectedDate,
-            StartTime = string.IsNullOrWhiteSpace(startTime.Text) ? null : startTime.Text.Trim()
+            StartTime = string.IsNullOrWhiteSpace(startTime.Text) ? null : startTime.Text.Trim(),
+            Kind = Kind,
+            Location = Kind == AnnouncementKind.Event ? location.Text.Trim() : ""
         };
     }
 }
