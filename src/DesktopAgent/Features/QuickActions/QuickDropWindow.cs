@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -8,6 +9,7 @@ using System.Windows.Media;
 using DesktopAgent.Features.Campus;
 using DesktopAgent.Features.ClipboardShelf;
 using DesktopAgent.Features.StickyNotes;
+using DesktopAgent.Features.Intake;
 
 namespace DesktopAgent.Features.QuickActions;
 
@@ -16,6 +18,8 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
 {
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private bool busy;
+    private readonly CancellationTokenSource inspectionStop = new();
+    private bool closed;
 
     private QuickDropWindow(CharacterWindow duck, string? text, string[]? paths)
     {
@@ -33,15 +37,23 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         Top = Math.Max(work.Top, Math.Min(duck.Top, work.Bottom - Height));
 
         var panel = new StackPanel { Margin = new Thickness(18, 8, 18, 15) };
-        Content = panel;
+        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         panel.Children.Add(new TextBlock {
             Text = paths is null ? "텍스트" :
                 paths.Length == 1 ? Path.GetFileName(paths[0]) : $"파일·폴더 {paths.Length}개",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12)
         });
         if (paths is not null)
-            AddAction(panel, "펫 창고에 등록", async () =>
+        {
+            // Existing storage flow owns scanning, confirmation and persistence.
+            var files = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            panel.Children.Add(files);
+            var storage = AddAction(panel, "펫 창고에 등록", async () =>
                 await ((App)Application.Current).Storage.Show().ImportAsync(paths));
+            storage.IsEnabled = false;
+            status.Text = "파일 확인 중";
+            Loaded += async (_, _) => await InspectFilesAsync(paths, files, storage);
+        }
         else if (text is not null)
         {
             AddAction(panel, "클립보드 서랍에 보관", async () => {
@@ -60,6 +72,64 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         status.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted");
         status.Margin = new Thickness(0, 8, 0, 0);
         panel.Children.Add(status);
+        Closed += (_, _) => { closed = true; inspectionStop.Cancel(); inspectionStop.Dispose(); };
+    }
+
+    private async Task InspectFilesAsync(string[] paths, Panel files, Button storage)
+    {
+        if (closed) return;
+        try
+        {
+            var stop = inspectionStop.Token;
+            IntakeBatch batch = await FileIntake.InspectAsync(paths, stop);
+            if (closed) return;
+            files.Children.Clear();
+            storage.IsEnabled = batch.CanOfferStorage;
+            status.Text = "파일 내용을 확인하고 있어요. 창고에 바로 등록할 수도 있어요.";
+            foreach (var asset in batch.Assets)
+            {
+                var item = new TextBlock {
+                    Text = $"{asset.Name}\n{FileIntake.KindLabel(asset.Kind)} · {asset.Status}",
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
+                };
+                files.Children.Add(item);
+                bool isPdf = PdfTextExtractor.Supports(asset);
+                IContentExtractor? extractor = isPdf ? new PdfTextExtractor()
+                    : PlainTextExtractor.Supports(asset) ? new PlainTextExtractor() : null;
+                if (asset.Readiness != IntakeReadiness.Unavailable && extractor is not null)
+                {
+                    item.Text = $"{asset.Name}\n문서 · 본문 읽는 중…";
+                    var content = await extractor.ExtractAsync(asset, stop);
+                    if (closed) return;
+                    string result = content.Status switch
+                    {
+                        ExtractionStatus.Ready => $"본문 읽기 완료 · {content.Segments.Sum(x => x.Text.Length):N0}자" +
+                            (content.TotalPages is int pages ? $" · {pages}쪽" : ""),
+                        ExtractionStatus.Partial => $"일부 본문 읽음 · {content.Segments.Sum(x => x.Text.Length):N0}자\n전체 {content.TotalPages}쪽 중 {content.TextlessPages}쪽은 텍스트가 없어요. 스캔된 쪽은 OCR이 필요해요.",
+                        ExtractionStatus.NoText when isPdf => "추출할 텍스트가 없어요. 스캔본이라면 OCR이 필요해요.",
+                        ExtractionStatus.NoText => "읽을 내용이 없어요",
+                        ExtractionStatus.LimitExceeded when isPdf => "PDF 읽기 제한을 넘었어요 (10 MiB · 100쪽 · 50만 자).",
+                        ExtractionStatus.LimitExceeded => "1 MiB를 넘어 본문을 읽지 않았어요",
+                        ExtractionStatus.PasswordRequired => "암호로 보호된 PDF예요. 암호를 해제한 사본을 넣어 주세요.",
+                        ExtractionStatus.InvalidContent when isPdf => "PDF 형식을 확인할 수 없어요.",
+                        ExtractionStatus.UnsupportedEncoding => "문자 인식을 위해 UTF-8로 저장해 주세요",
+                        ExtractionStatus.InvalidContent => "일반 텍스트로 읽을 수 없는 내용이에요",
+                        _ => isPdf ? "PDF를 읽지 못했어요. 파일 손상 또는 접근 상태를 확인해 주세요."
+                            : "본문을 읽지 못했어요. 파일 접근 상태를 확인해 주세요"
+                    };
+                    item.Text = $"{asset.Name}\n문서 · {result}";
+                }
+            }
+            storage.IsEnabled = batch.CanOfferStorage;
+            status.Text = batch.NeedsExtractor
+                ? "추천 기능은 아직 준비 중이에요. 창고 등록은 사용할 수 있어요."
+                : batch.CanOfferStorage ? "내용 분석 없이 창고에 등록할 수 있어요." : "등록할 수 있는 파일이 없어요.";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception)
+        {
+            if (!closed) status.Text = "파일을 확인하지 못했어요. 다시 넣어 주세요.";
+        }
     }
 
     internal static bool CanAccept(IDataObject data) =>
@@ -81,7 +151,7 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         window.Activate();
     }
 
-    private void AddAction(Panel panel, string label, Func<Task> action, bool closeOnSuccess = true)
+    private Button AddAction(Panel panel, string label, Func<Task> action, bool closeOnSuccess = true)
     {
         var button = new Button { Content = label, Padding = new Thickness(10, 7, 10, 7),
             HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6) };
@@ -95,5 +165,6 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
             finally { busy = false; button.IsEnabled = true; }
         };
         panel.Children.Add(button);
+        return button;
     }
 }
