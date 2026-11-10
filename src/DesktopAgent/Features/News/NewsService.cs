@@ -42,6 +42,8 @@ public sealed class NewsService : IAsyncDisposable
         state = await store.LoadAsync(); Message = store.Error ?? "저장된 뉴스를 확인했습니다.";
     }
     private bool Fresh(NewsBatch batch) => clock() >= batch.CollectedAt && clock() - batch.CollectedAt < Preferences.Lifetime;
+    /// <summary>Whether a key is registered; reads the key source only, never contacts GNews.</summary>
+    public async Task<bool> HasKeyAsync() => !string.IsNullOrWhiteSpace(await readKey());
     public async Task TickAsync()
     {
         await initialization;

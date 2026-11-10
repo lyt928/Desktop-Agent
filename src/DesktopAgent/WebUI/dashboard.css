@@ -45,7 +45,6 @@ h2{font-size:14px;font-weight:600;margin:0;color:var(--ui-muted)}
 .form-actions{display:flex;justify-content:flex-end;gap:8px}
 .error{font-size:12px;margin:0;color:var(--ui-danger,var(--ui-ink))}.error:empty{display:none}
 
-.board-foot{margin-top:12px;min-height:20px}
 .undo{position:sticky;bottom:0;margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-radius:12px;background:var(--ui-solid,var(--ui-surface));border:1px solid var(--ui-edge);font-size:12px}
 .tile-menu{position:absolute;z-index:5;padding:4px;border-radius:12px;background:var(--ui-solid,var(--ui-surface));border:1px solid var(--ui-edge)}
 .tile-menu button{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:8px;background:none;font-size:14px}
@@ -89,3 +88,21 @@ html[data-motion=reduced] .duck .duck-body,html[data-motion=reduced] .duck .duck
 .pending-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .pending{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-radius:12px;background:var(--ui-surface);border:1px solid var(--ui-edge)}
 .pending-head{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+/* Step 9: news and timer */
+.tile-open{display:flex;flex-direction:column;gap:4px;padding:8px;margin:-8px;width:calc(100% + 16px);border-radius:12px;background:none;text-align:left;color:inherit;font:inherit}
+.tile-open:hover{background:var(--ui-selected)}
+.news-body{display:flex;flex-direction:column;gap:4px;min-width:0}
+.news-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-width:0}
+.news-body .lead,.news-body .muted{display:block}
+/* Step 8: edit screen */
+.head-actions{display:flex;gap:8px;flex-shrink:0}
+.edit-view{display:flex;flex-direction:column;gap:12px}
+.edit-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.edit-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:12px;background:var(--ui-hover);border:1px solid var(--ui-edge)}
+.edit-list label{display:flex;align-items:center;gap:12px;min-width:0;cursor:pointer}
+.edit-list input{width:16px;height:16px;flex-shrink:0;accent-color:var(--ui-accent);margin:0}
+.edit-text{display:flex;flex-direction:column;min-width:0}
+.edit-moves{display:flex;gap:4px;flex-shrink:0}
+.edit-moves .move{width:28px;height:28px;border-radius:50%;background:none;font-size:14px;color:var(--ui-ink)}
+.edit-moves .move:hover:not(:disabled){background:var(--ui-selected)}
+.edit-moves .move:disabled{color:var(--ui-muted);opacity:.4}

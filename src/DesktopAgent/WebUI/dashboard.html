@@ -10,7 +10,7 @@
 <main class="board-shell">
   <header class="board-head">
     <div><h1 id="today">오늘</h1><p class="muted" id="updated">불러오는 중…</p></div>
-    <button id="refresh" type="button" class="quiet">새로고침</button>
+    <div class="head-actions"><button id="edit" type="button" class="quiet">편집</button><button id="refresh" type="button" class="quiet">새로고침</button></div>
   </header>
   <p id="notice" class="notice" role="alert" hidden></p>
   <section id="board" class="board" aria-label="대시보드 타일">
@@ -48,9 +48,18 @@
       <div id="event-main"></div>
       <ul id="event-rest" class="rows compact"></ul>
     </article>
+    <article class="tile" data-tile="timer" aria-labelledby="timer-title">
+      <div class="tile-head"><h2 id="timer-title">타이머</h2></div>
+      <button id="timer-open" type="button" class="tile-open" title="타이머 창 열기"><span id="timer-left" class="big"></span><span id="timer-detail" class="muted"></span></button>
+    </article>
     <article class="tile" data-tile="holiday" aria-labelledby="holiday-title">
       <div class="tile-head"><h2 id="holiday-title">다음 공휴일</h2></div>
       <div id="holiday-body"></div>
+    </article>
+    <article class="tile wide" data-tile="news" aria-labelledby="news-title">
+      <div class="tile-head"><h2 id="news-title">뉴스</h2></div>
+      <button id="news-open" type="button" class="tile-open" aria-describedby="news-note"><span id="news-body" class="news-body"></span></button>
+      <p id="news-note" class="muted"></p>
     </article>
     <article class="tile wide" data-tile="shortcuts" aria-labelledby="shortcut-title">
       <div class="tile-head"><h2 id="shortcut-title">바로가기</h2></div>
@@ -96,8 +105,16 @@
     <p class="muted">앱 메모리는 작업 관리자의 메모리 열과 같은 기준(개인 작업 집합)이에요. 여러 프로세스는 앱 이름으로 묶었어요.</p>
     <p class="muted">CPU·메모리·배터리 1초, 디스크 1분, 앱 목록 5초마다 갱신 · 대시보드를 닫으면 측정을 멈춥니다.</p>
   </section>
-  <p id="all-hidden" class="muted" hidden>모든 타일을 숨겼습니다.</p>
-  <footer class="board-foot"><button id="restore" type="button" class="link" hidden></button></footer>
+  <section id="edit-view" class="edit-view" hidden aria-labelledby="edit-title">
+    <div class="pc-head">
+      <button id="edit-back" type="button" class="quiet" aria-label="한눈에 보기로 돌아가기">← 한눈에 보기</button>
+      <h1 id="edit-title">타일 편집</h1>
+      <button id="edit-reset" type="button" class="quiet">기본값으로</button>
+    </div>
+    <p class="muted">켜고 끌 타일을 고르고 화살표로 순서를 바꾸세요. 바꾸면 바로 저장돼요. 타일 크기는 바뀌지 않아요.</p>
+    <ul id="edit-list" class="edit-list"></ul>
+  </section>
+  <p id="all-hidden" class="muted" hidden>모든 타일을 껐습니다. 편집에서 다시 켤 수 있어요.</p>
   <div id="undo" class="undo" role="status" aria-live="polite" hidden><span id="undo-text"></span><button id="undo-button" type="button" class="link">되돌리기</button></div>
   <div id="tile-menu" class="tile-menu" role="menu" hidden><button type="button" role="menuitem" id="hide-tile">이 타일 숨기기</button></div>
 </main><script src="dashboard.js"></script>

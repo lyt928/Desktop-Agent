@@ -2,9 +2,9 @@
 // All stored strings (titles, names, addresses) go through textContent only.
 const $=id=>document.getElementById(id);
 const send=(type,extra={})=>window.chrome.webview.postMessage({type,...extra});
-const TILE_NAMES={'todos':'지금 가장 중요한 것','weather':'날씨','pc':'PC 상태','pending':'확인 대기','next-event':'다음 일정','holiday':'다음 공휴일','shortcuts':'바로가기'};
+const TILE_NAMES={'todos':'지금 가장 중요한 것','weather':'날씨','pc':'PC 상태','pending':'확인 대기','next-event':'다음 일정','timer':'타이머','holiday':'다음 공휴일','news':'뉴스','shortcuts':'바로가기'};
 const WEEK=['일','월','화','수','목','금','토'];
-let pc=null,pcHistory=[],pcOpen=false,model=null,menuTile=null,undoAction=null,undoTimer=0,renderedDay='';
+let timer=null,pc=null,pcHistory=[],pcOpen=false,editOpen=false,renderedOrder='',model=null,menuTile=null,undoAction=null,undoTimer=0,renderedDay='';
 
 function el(tag,value,className){const e=document.createElement(tag);if(value!=null)e.textContent=value;if(className)e.className=className;return e;}
 function dateOnly(text){const [y,m,d]=text.split('-').map(Number);return new Date(y,m-1,d);}
@@ -149,9 +149,9 @@ function renderPcView(){
   $('pc-duck').classList.toggle('busy',pc.high);
   $('pc-mood').textContent=pc.high?`${highText(pc)}.${suspects(pc).length?` 원인으로 보이는 앱: ${culprits(pc)}.`:''} 자세한 내용은 작업 관리자에서 확인하세요.`:'PC가 여유로워요.';
 }
+function showBoard(visible){$('board').hidden=!visible;document.querySelector('.board-head').hidden=!visible;if(model)render();}
 function setPcOpen(open){
-  pcOpen=open;$('pc-view').hidden=!open;$('board').hidden=open;document.querySelector('.board-head').hidden=open;
-  $('restore').hidden=open||!(model?.hidden.length);send('pc-detail',{open});
+  pcOpen=open;$('pc-view').hidden=!open;showBoard(!open);send('pc-detail',{open});
   if(open){renderPcView();$('pc-back').focus();}else $('pc-open').focus();
 }
 const KIND={todo:'할 일',deadline:'마감',event:'일정'};
@@ -176,6 +176,39 @@ function renderPending(now){
     actions.append(ignore,confirm);li.append(head,rows,actions);list.append(li);
   }
 }
+function ago(d,now){
+  const min=Math.max(0,Math.round((now-d)/60000));
+  if(min<1)return '방금';if(min<60)return `${min}분 전`;if(min<1440)return `${Math.floor(min/60)}시간 전`;return `${Math.floor(min/1440)}일 전`;
+}
+// Only what NewsService already saved; opening the newspaper window is what fetches.
+function renderNews(now){
+  const n=model.news,body=$('news-body'),note=$('news-note');body.replaceChildren();note.textContent='';
+  if(!n)return;
+  if(n.state==='articles'){
+    for(const a of n.articles){const row=el('span',null,'news-row');
+      row.append(el('span',a.title,'title'),el('span',[a.source,ago(new Date(a.publishedAt),now)].filter(Boolean).join(' · '),'when'));
+      row.title=a.title;body.append(row);}
+    const at=n.collectedAt?new Date(n.collectedAt):null;
+    note.textContent=[at?`${ago(at,now)} 수집`:null,n.stale?'신문을 열면 새 기사를 불러와요':null].filter(Boolean).join(' · ');
+  }else if(n.state==='no-key'){
+    body.append(el('span','뉴스 키 필요','lead'),el('span','데일리 신문 창의 설정에서 GNews 키 등록 방법을 확인하세요.','muted'));
+  }else if(n.state==='empty'){
+    body.append(el('span','저장된 기사가 없습니다','lead'),el('span',n.message||'신문을 열면 기사를 불러와요.','muted'));
+  }else body.append(el('span','뉴스를 불러올 수 없습니다','lead'));
+}
+function clock(sec){const h=Math.floor(sec/3600),m=Math.floor(sec/60)%60,x=sec%60,p=n=>String(n).padStart(2,'0');return h?`${h}:${p(m)}:${p(x)}`:`${p(m)}:${p(x)}`;}
+const PHASE={focus:'집중',break:'휴식',longbreak:'긴 휴식'};
+// The app sends the remaining seconds whenever they change; the tile exists only while a timer runs.
+function renderTimer(){
+  const tile=document.querySelector('.tile[data-tile="timer"]');
+  tile.hidden=!timer||!model||model.hidden.includes('timer');updateAllHidden();if(!timer)return;
+  $('timer-left').textContent=clock(timer.seconds);
+  const parts=timer.kind==='pomodoro'?[`포모도로 ${timer.round}/${timer.rounds}회차`,PHASE[timer.phase]||'']:['타이머'];
+  if(timer.paused)parts.push('일시정지');
+  $('timer-detail').textContent=parts.filter(Boolean).join(' · ');
+}
+// Counts what is actually on screen, so tiles that wait for content (timer, waiting list) are included correctly.
+function updateAllHidden(){$('all-hidden').hidden=pcOpen||editOpen||[...document.querySelectorAll('.tile')].some(t=>!t.hidden);}
 function renderShortcuts(){
   const list=$('shortcut-list');list.replaceChildren();
   for(const sc of model.shortcuts){
@@ -195,14 +228,49 @@ function render(){
   $('updated').textContent=`${hm(new Date(model.updated))} 갱신`;
   const notes=[model.settingsError,s.error].filter(Boolean);$('notice').hidden=!notes.length;$('notice').textContent=notes.join(' ');
   const hidden=new Set(model.hidden);
+  applyOrder();
   // The waiting list only appears while something is waiting.
   for(const tile of document.querySelectorAll('.tile'))tile.hidden=hidden.has(tile.dataset.tile)||(tile.dataset.tile==='pending'&&!(model.pending||[]).length);
-  $('all-hidden').hidden=pcOpen||hidden.size<Object.keys(TILE_NAMES).length;
-  // Temporary way back until the edit screen (step 8) owns tile visibility.
-  $('restore').hidden=hidden.size===0||pcOpen;$('restore').textContent=`숨긴 타일 ${hidden.size}개 다시 보기`;
-  renderTodos(s,now);renderWeather(now);renderEvents(s,now);renderHoliday(s,now);renderPending(now);renderShortcuts();
+  if(editOpen)renderEdit();
+  renderTodos(s,now);renderWeather(now);renderEvents(s,now);renderHoliday(s,now);renderPending(now);renderNews(now);renderShortcuts();renderTimer();
 }
 
+// DOM order is the visual and keyboard order; nodes move only when the saved order changes.
+function applyOrder(){
+  const key=model.order.join(',');if(key===renderedOrder)return;renderedOrder=key;
+  const board=$('board');
+  for(const id of model.order){const tile=board.querySelector(`.tile[data-tile="${id}"]`);if(tile)board.append(tile);}
+}
+const EDIT_NOTE={'timer':'포모도로·타이머가 돌고 있을 때만 보여요','pending':'확인할 항목이 있을 때만 보여요','news':'저장된 기사만 보여요'};
+function saveLayout(order,hidden){model.order=order;model.hidden=hidden;render();send('layout',{order,hidden});}
+function renderEdit(){
+  const list=$('edit-list'),active=list.contains(document.activeElement)?document.activeElement:null;
+  const focusId=active?.dataset.id,focusKind=active?.dataset.dir??'box';list.replaceChildren();
+  const hidden=new Set(model.hidden),order=model.order;
+  order.forEach((id,i)=>{
+    const li=el('li'),label=el('label'),box=document.createElement('input'),text=el('span',null,'edit-text');
+    box.type='checkbox';box.checked=!hidden.has(id);box.dataset.id=id;
+    box.onchange=()=>{const next=new Set(model.hidden);box.checked?next.delete(id):next.add(id);saveLayout(model.order,[...next]);};
+    text.append(el('span',TILE_NAMES[id]||id,'title'));if(EDIT_NOTE[id])text.append(el('span',EDIT_NOTE[id],'muted'));
+    label.append(box,text);
+    const moves=el('div',null,'edit-moves');
+    for(const [dir,mark,word] of [[-1,'↑','위로'],[1,'↓','아래로']]){
+      const b=el('button',mark,'move');b.type='button';b.dataset.id=id;b.dataset.dir=dir;
+      b.setAttribute('aria-label',`${TILE_NAMES[id]||id} ${word}`);b.disabled=i+dir<0||i+dir>=order.length;
+      b.onclick=()=>{const next=[...model.order],j=i+dir;[next[i],next[j]]=[next[j],next[i]];saveLayout(next,model.hidden);};
+      moves.append(b);
+    }
+    li.append(label,moves);list.append(li);
+  });
+  // Rebuilding must not drop the keyboard: refocus the same control of the same tile; an arrow that just
+  // became disabled (top or bottom reached) hands focus to the other arrow.
+  if(focusId){const same=[...list.querySelectorAll(`[data-id="${focusId}"]`)];
+    (same.find(c=>(c.dataset.dir??'box')===focusKind&&!c.disabled)||same.find(c=>c.dataset.dir&&!c.disabled))?.focus();}
+}
+function setEditOpen(open){
+  editOpen=open;closeMenu();$('edit-view').hidden=!open;showBoard(!open);
+  if(open){renderEdit();$('edit-back').focus();}else $('edit').focus();
+}
 function addMenuButtons(){
   for(const tile of document.querySelectorAll('.tile')){
     const b=el('button','⋯','more');b.type='button';b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');
@@ -236,9 +304,13 @@ $('refresh').onclick=()=>send('refresh');
 $('pc-open').onclick=()=>setPcOpen(true);
 $('pc-back').onclick=()=>setPcOpen(false);
 $('taskmgr').onclick=()=>send('open-taskmgr');
+$('news-open').onclick=()=>send('open-news');
+$('timer-open').onclick=()=>send('open-timer');
 $('hide-tile').onclick=hideTile;
 $('undo-button').onclick=()=>{undoAction?.();clearTimeout(undoTimer);$('undo').hidden=true;undoAction=null;};
-$('restore').onclick=()=>{for(const tile of model?.hidden||[])send('show',{tile});};
+$('edit').onclick=()=>{if(model)setEditOpen(true);};
+$('edit-back').onclick=()=>setEditOpen(false);
+$('edit-reset').onclick=()=>{send('reset-layout');$('edit-reset').focus();};
 $('shortcut-add').onclick=()=>{$('shortcut-form').hidden=false;$('shortcut-add').hidden=true;$('shortcut-url').focus();};
 $('shortcut-cancel').onclick=closeForm;
 $('shortcut-form').onsubmit=e=>{e.preventDefault();$('shortcut-save').disabled=true;$('shortcut-error').textContent='';
@@ -246,7 +318,7 @@ $('shortcut-form').onsubmit=e=>{e.preventDefault();$('shortcut-save').disabled=t
 document.addEventListener('click',e=>{if(menuTile&&!$('tile-menu').contains(e.target))closeMenu();});
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;e.preventDefault();
-  if(menuTile)closeMenu(true);else if(pcOpen)setPcOpen(false);else if(!$('shortcut-form').hidden)closeForm();else send('close');
+  if(menuTile)closeMenu(true);else if(editOpen)setEditOpen(false);else if(pcOpen)setPcOpen(false);else if(!$('shortcut-form').hidden)closeForm();else send('close');
 });
 let prepared=false;
 window.addEventListener('error',e=>send('page-error',{message:`${e.message} @${e.lineno}`}));
@@ -255,6 +327,7 @@ window.chrome.webview.addEventListener('message',e=>{
   // 'prepared' after the first full render lets the host snapshot and reveal the page (same handshake as storage.js).
   if(data.type==='model'){model=data;render();if(!prepared){prepared=true;send('prepared');}}
   if(data.type==='shortcut-result'){$('shortcut-save').disabled=false;if(data.ok)closeForm();else $('shortcut-error').textContent=data.message||'저장하지 못했습니다.';}
+  if(data.type==='timer'){timer=data.timer;renderTimer();}
   if(data.type==='pc'){pc=data.sample;if(pc.cpu!=null){pcHistory.push(pc.cpu);if(pcHistory.length>60)pcHistory.shift();}renderPcTile();renderPcView();}
   if(data.type==='todo-done'){const t=model?.snapshot.todos.find(x=>x.id===data.id);
     offerUndo(`'${t?t.title:'할 일'}' 완료했습니다.`,()=>send('reopen-todo',{id:data.id}),false);}

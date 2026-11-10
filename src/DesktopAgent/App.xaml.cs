@@ -93,15 +93,7 @@ public partial class App : Application
         FeatureCatalog.ConfigureRecording(() => _ = OpenRecordingAsync());
         news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
             notify: text => mainCharacter.ShowNotification(text));
-        Common.Navigation.FeatureCatalog.ConfigureNews(() => {
-            if (IsStopping) return;
-            if (newsWindow is null) {
-                newsWindow = new Features.News.NewsWindow(news);
-                newsWindow.Closed += (_, _) => newsWindow = null;
-            }
-            newsWindow.Show(); newsWindow.Activate();
-            _ = news.RefreshAsync();
-        });
+        Common.Navigation.FeatureCatalog.ConfigureNews(OpenNews);
         weather=new Features.Weather.WeatherService(new Features.Weather.WeatherStore(WeatherDataPath),new Features.Weather.KmaWeatherClient(),WeatherKeyReader,
             notify:text=>mainCharacter.ShowNotification(text),suppressed:()=>mainCharacter.IsNotificationSuppressed||!mainCharacter.IsVisible);
         FeatureCatalog.ConfigureWeather(OpenWeather);
@@ -283,6 +275,17 @@ public partial class App : Application
         calendar.Open();
     }
 
+    private void OpenNews()
+    {
+        if (IsStopping || news is null) return;
+        if (newsWindow is null) {
+            newsWindow = new Features.News.NewsWindow(news);
+            newsWindow.Closed += (_, _) => newsWindow = null;
+        }
+        newsWindow.Show(); newsWindow.Activate();
+        _ = news.RefreshAsync();
+    }
+
     private void OpenWeather()
     {
         if (IsStopping || weather is null) return;
@@ -302,7 +305,8 @@ public partial class App : Application
             dashboardSettings = loaded;
         }
         if (dashboard is not null) { dashboard.Open(); return; }
-        dashboard = new Features.Dashboard.DashboardWindow(workItems!, dashboardSettings, character, weather, OpenWeather);
+        dashboard = new Features.Dashboard.DashboardWindow(workItems!, dashboardSettings, character, weather, OpenWeather,
+            news: news, openNews: OpenNews, timer: timerSession, openTimer: () => { if (!IsStopping) timerSession?.ShowWindow(); });
         dashboard.Closed += (_, _) => dashboard = null;
         dashboard.Open();
     }

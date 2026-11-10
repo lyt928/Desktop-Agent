@@ -35,12 +35,19 @@ public sealed class DashboardWindow : Appearance.ProductWindow
 
     private readonly Weather.WeatherService? weather;
     private readonly Action? openWeather;
+    private readonly News.NewsService? news;
+    private readonly Action? openNews;
+    private readonly Timer.PomodoroSession? timer;
+    private readonly Action? openTimer;
+    private string? lastTimer = "";
 
     public DashboardWindow(IWorkItemProvider workItems, DashboardSettings settings, Window? anchor = null,
-        Weather.WeatherService? weather = null, Action? openWeather = null, string? profile = null)
+        Weather.WeatherService? weather = null, Action? openWeather = null, string? profile = null,
+        News.NewsService? news = null, Action? openNews = null, Timer.PomodoroSession? timer = null, Action? openTimer = null)
     {
         this.workItems = workItems; this.settings = settings; this.anchor = anchor;
-        this.weather = weather; this.openWeather = openWeather;
+        this.weather = weather; this.openWeather = openWeather; this.news = news; this.openNews = openNews;
+        this.timer = timer; this.openTimer = openTimer;
         this.profile = profile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent", "MenuWebView");
         Title = "한눈에 보기";
         Width = Math.Min(720, SystemParameters.WorkArea.Width); Height = Math.Min(600, SystemParameters.WorkArea.Height - 52);
@@ -54,12 +61,17 @@ public sealed class DashboardWindow : Appearance.ProductWindow
         Activated += async (_, _) => await PublishAsync();
         refreshTimer.Tick += async (_, _) => await PublishAsync();
         if (weather is not null) weather.Changed += OnWeatherChanged;
+        if (news is not null) news.Changed += OnNewsChanged;
+        if (timer is not null) { timer.Engine.Updated += PostTimer; timer.Countdown.Updated += PostTimer; }
         pc.Sampled += sample => Post(new { type = "pc", sample });
         PendingCandidates.Changed += OnCandidatesChanged;
-        Closed += (_, _) => { closed = true; refreshTimer.Stop(); watchdog.Stop(); pc.Stop(); PendingCandidates.Changed -= OnCandidatesChanged; if (weather is not null) weather.Changed -= OnWeatherChanged; web.Dispose(); };
+        Closed += (_, _) => { closed = true; refreshTimer.Stop(); watchdog.Stop(); pc.Stop(); PendingCandidates.Changed -= OnCandidatesChanged; if (weather is not null) weather.Changed -= OnWeatherChanged; if (news is not null) news.Changed -= OnNewsChanged;
+            if (timer is not null) { timer.Engine.Updated -= PostTimer; timer.Countdown.Updated -= PostTimer; }
+            web.Dispose(); };
     }
 
     private async void OnWeatherChanged() => await PublishAsync();
+    private void OnNewsChanged() => _ = Dispatcher.InvokeAsync(async () => await PublishAsync());
     private void OnCandidatesChanged() => _ = Dispatcher.InvokeAsync(async () => await PublishAsync());
 
     /// <summary>The service's own path: reuses the cached issue when current, otherwise fetches within its daily quota.</summary>
@@ -136,11 +148,13 @@ public sealed class DashboardWindow : Appearance.ProductWindow
             string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             switch (type.GetString())
             {
-                case "ready": stage = "준비 신호 받음, 첫 화면 그리기 전"; pageReady = true; refreshTimer.Start(); await PublishAsync(); RefreshWeather(); break;
+                case "ready": stage = "준비 신호 받음, 첫 화면 그리기 전"; pageReady = true; refreshTimer.Start(); await PublishAsync(); lastTimer = ""; PostTimer(); RefreshWeather(); break;
                 case "prepared": stage = "표시 완료"; watchdog.Stop(); break;
                 case "page-error": stage = $"화면 스크립트 오류: {Text("message")}"; break;
                 case "refresh": await PublishAsync(); RefreshWeather(); break;
                 case "open-weather": openWeather?.Invoke(); break;
+                case "open-news": openNews?.Invoke(); break;
+                case "open-timer": openTimer?.Invoke(); break;
                 case "pc-detail":
                     pc.DetailOpen = root.TryGetProperty("open", out var open) && open.ValueKind == JsonValueKind.True;
                     UpdatePcMonitor();
@@ -176,6 +190,17 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                 case "show":
                     if (Text("tile") is string tile && !await settings.SetTileVisibleAsync(tile, type.GetString() == "show"))
                         Post(new { type = "notice", message = "설정을 저장하지 못했습니다." });
+                    await PublishAsync();
+                    break;
+                case "layout":
+                    string[] Ids(string name) => root.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
+                        ? list.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!).ToArray() : Array.Empty<string>();
+                    if (!await settings.SaveLayoutAsync(Ids("order"), Ids("hidden")))
+                        Post(new { type = "notice", message = "편집한 내용을 저장하지 못했습니다." });
+                    await PublishAsync();
+                    break;
+                case "reset-layout":
+                    if (!await settings.ResetLayoutAsync()) Post(new { type = "notice", message = "기본값으로 되돌리지 못했습니다." });
                     await PublishAsync();
                     break;
                 case "add-shortcut":
@@ -253,17 +278,57 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                     type = "model",
                     updated = DateTimeOffset.Now.ToString("o"),
                     hidden = settings.HiddenTiles.ToArray(),
+                    order = settings.Order,
                     shortcuts = settings.Shortcuts,
                     maxShortcuts = DashboardSettings.MaxShortcuts,
                     settingsError = settings.LoadError,
                     weather = weatherTile,
                     pending = await PendingCandidates.ListAsync(),
+                    news = await BuildNewsAsync(),
                     snapshot
                 });
             } while (publishAgain && !closed);
             UpdatePcMonitor();
         }
         finally { publishing = false; }
+    }
+
+    /// <summary>
+    /// The engines raise Updated about ten times a second while running; the page gets a message only when the shown
+    /// second, phase, round or pause state changes, and counts nothing itself. Null means no timer is running.
+    /// </summary>
+    private void PostTimer()
+    {
+        if (closed || !pageReady || timer is null) return;
+        object? state = null;
+        if (timer.Engine.IsActive)
+        {
+            var e = timer.Engine;
+            state = new { kind = "pomodoro", phase = e.Phase.ToString().ToLowerInvariant(), round = e.FocusNumber, rounds = e.TotalFocusCount,
+                seconds = (long)Math.Ceiling(e.RemainingMilliseconds / 1000d), paused = e.State == Timer.PomodoroState.Paused };
+        }
+        else if (timer.Countdown.IsActive)
+        {
+            var c = timer.Countdown;
+            state = new { kind = "countdown", seconds = (long)Math.Ceiling(c.RemainingMilliseconds / 1000d), paused = c.State == Timer.CountdownState.Paused };
+        }
+        string key = JsonSerializer.Serialize(state, Json);
+        if (key == lastTimer) return;
+        lastTimer = key;
+        Post(new { type = "timer", timer = state });
+    }
+
+    /// <summary>
+    /// Up to three of the articles NewsService already saved. Never refreshes: opening the newspaper window does that.
+    /// States: articles | no-key (nothing saved, no key) | empty (key present, nothing saved) | unavailable.
+    /// </summary>
+    private async Task<object?> BuildNewsAsync()
+    {
+        if (settings.HiddenTiles.Contains("news")) return null;
+        if (news is null) return new { state = "unavailable" };
+        var articles = news.Articles.Take(3).Select(a => new { title = a.Title, source = a.Source, publishedAt = a.PublishedAt }).ToArray();
+        if (articles.Length > 0) return new { state = "articles", articles, stale = news.Stale, collectedAt = news.LastUpdated };
+        return new { state = await news.HasKeyAsync() ? "empty" : "no-key", message = news.Message };
     }
 
     private void Post(object model)
