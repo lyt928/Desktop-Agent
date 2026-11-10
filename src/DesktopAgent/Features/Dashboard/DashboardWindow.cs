@@ -36,17 +36,18 @@ public sealed class DashboardWindow : Appearance.ProductWindow
     private readonly Weather.WeatherService? weather;
     private readonly Action? openWeather;
     private readonly News.NewsService? news;
-    private readonly Action? openNews;
+    private readonly Action? openNews, openNewsSettings;
     private readonly Timer.PomodoroSession? timer;
     private readonly Action? openTimer;
     private string? lastTimer = "";
 
     public DashboardWindow(IWorkItemProvider workItems, DashboardSettings settings, Window? anchor = null,
         Weather.WeatherService? weather = null, Action? openWeather = null, string? profile = null,
-        News.NewsService? news = null, Action? openNews = null, Timer.PomodoroSession? timer = null, Action? openTimer = null)
+        News.NewsService? news = null, Action? openNews = null, Timer.PomodoroSession? timer = null, Action? openTimer = null,
+        Action? openNewsSettings = null)
     {
         this.workItems = workItems; this.settings = settings; this.anchor = anchor;
-        this.weather = weather; this.openWeather = openWeather; this.news = news; this.openNews = openNews;
+        this.weather = weather; this.openWeather = openWeather; this.news = news; this.openNews = openNews; this.openNewsSettings = openNewsSettings;
         this.timer = timer; this.openTimer = openTimer;
         this.profile = profile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent", "MenuWebView");
         Title = "한눈에 보기";
@@ -154,6 +155,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                 case "refresh": await PublishAsync(); RefreshWeather(); break;
                 case "open-weather": openWeather?.Invoke(); break;
                 case "open-news": openNews?.Invoke(); break;
+                case "open-news-settings": openNewsSettings?.Invoke(); break;
                 case "open-timer": openTimer?.Invoke(); break;
                 case "pc-detail":
                     pc.DetailOpen = root.TryGetProperty("open", out var open) && open.ValueKind == JsonValueKind.True;

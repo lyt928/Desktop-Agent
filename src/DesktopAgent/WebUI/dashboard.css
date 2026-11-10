@@ -106,3 +106,8 @@ html[data-motion=reduced] .duck .duck-body,html[data-motion=reduced] .duck .duck
 .edit-moves .move{width:28px;height:28px;border-radius:50%;background:none;font-size:14px;color:var(--ui-ink)}
 .edit-moves .move:hover:not(:disabled){background:var(--ui-selected)}
 .edit-moves .move:disabled{color:var(--ui-muted);opacity:.4}
+/* Settings entry points */
+.weather-row{display:flex}.weather-side{display:flex;flex-direction:column;min-width:0}
+#weather-body .lead,#weather-body .muted,#weather-body .rain{display:block}
+#weather-body .setup{color:var(--ui-accent-text)}
+.edit-moves{align-items:center}

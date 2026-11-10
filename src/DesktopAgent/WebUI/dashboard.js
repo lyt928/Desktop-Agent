@@ -90,25 +90,25 @@ function issued(w){const d=new Date(w.issuedAt);return `기상청 ${d.getMonth()
 function renderWeather(now){
   const w=model.weather,body=$('weather-body');body.replaceChildren();
   const source=[w.region,w.busy?'불러오는 중…':null].filter(Boolean);
+  // The whole body is the tile's button (opens the weather window), so it holds spans only.
   if(w.state==='setup'){
-    const b=el('button','날씨 설정 필요','quiet');b.type='button';b.onclick=()=>send('open-weather');
-    body.append(b,el('p','지역과 API 키를 확인하면 이곳에 오늘 날씨가 보입니다.','muted'));
+    body.append(el('span','날씨 설정 필요','lead setup'),el('span','눌러서 지역과 API 키를 확인하면 이곳에 오늘 날씨가 보입니다.','muted'));
   }else if(w.state==='unavailable'){
-    body.append(el('p','날씨 자료 없음','lead'),el('p',w.message||'','muted'));
+    body.append(el('span','날씨 자료 없음','lead'),el('span',w.message||'','muted'));
   }else if(w.state==='stale'){
     // An old forecast is not shown as today's weather; only when it was issued.
-    body.append(el('p','예보가 오래되었습니다','lead'),el('p','새로고침하면 최신 예보를 가져옵니다.','muted'));
+    body.append(el('span','예보가 오래되었습니다','lead'),el('span','새로고침하면 최신 예보를 가져옵니다.','muted'));
     source.push(issued(w));
   }else{
-    const row=el('div',null,'weather-row');
-    row.append(el('p',deg(w.now),'big'));
-    const side=el('div');side.append(el('p',w.sky||'','lead'),el('p',`최저 ${deg(w.minimum)} · 최고 ${deg(w.maximum)}`,'muted'));
+    const row=el('span',null,'weather-row');
+    row.append(el('span',deg(w.now),'big'));
+    const side=el('span',null,'weather-side');side.append(el('span',w.sky||'','lead'),el('span',`최저 ${deg(w.minimum)} · 최고 ${deg(w.maximum)}`,'muted'));
     row.append(side);body.append(row);
     let rain;
-    if(!w.rainData)rain=el('p','오늘 남은 시간 강수 자료 없음','muted');
-    else if(!w.rainAt)rain=el('p','오늘 비 소식 없음','rain');
+    if(!w.rainData)rain=el('span','오늘 남은 시간 강수 자료 없음','muted');
+    else if(!w.rainAt)rain=el('span','오늘 비 소식 없음','rain');
     else{const at=new Date(w.rainAt),pop=w.rainPop==null?'':` · 강수확률 ${w.rainPop}%`;
-      rain=el('p',(w.rainNow?`지금 ${w.rainKind}`:`${hm(at)}부터 ${w.rainKind}`)+pop,'rain alert');}
+      rain=el('span',(w.rainNow?`지금 ${w.rainKind}`:`${hm(at)}부터 ${w.rainKind}`)+pop,'rain alert');}
     body.append(rain);source.push(issued(w));
   }
   $('weather-source').textContent=source.join(' · ');
@@ -260,12 +260,15 @@ function renderEdit(){
       b.onclick=()=>{const next=[...model.order],j=i+dir;[next[i],next[j]]=[next[j],next[i]];saveLayout(next,model.hidden);};
       moves.append(b);
     }
+    // Settings stay reachable while the tile is off.
+    if(TILE_SETTINGS[id]){const b=el('button','설정','quiet');b.type='button';b.dataset.id=id;b.dataset.dir='settings';
+      b.setAttribute('aria-label',TILE_SETTINGS[id][0]);b.onclick=()=>send(TILE_SETTINGS[id][1]);moves.prepend(b);}
     li.append(label,moves);list.append(li);
   });
   // Rebuilding must not drop the keyboard: refocus the same control of the same tile; an arrow that just
   // became disabled (top or bottom reached) hands focus to the other arrow.
   if(focusId){const same=[...list.querySelectorAll(`[data-id="${focusId}"]`)];
-    (same.find(c=>(c.dataset.dir??'box')===focusKind&&!c.disabled)||same.find(c=>c.dataset.dir&&!c.disabled))?.focus();}
+    (same.find(c=>(c.dataset.dir??'box')===focusKind&&!c.disabled)||same.find(c=>c.dataset.dir&&c.dataset.dir!=='settings'&&!c.disabled))?.focus();}
 }
 function setEditOpen(open){
   editOpen=open;closeMenu();$('edit-view').hidden=!open;showBoard(!open);
@@ -279,11 +282,14 @@ function addMenuButtons(){
     tile.querySelector('.tile-head').append(b);
   }
 }
+// Weather and news keep their settings in their own windows; the board only opens them.
+const TILE_SETTINGS={'weather':['날씨 설정','open-weather'],'news':['뉴스 설정','open-news-settings']};
 function openMenu(tile,button){
   closeMenu();menuTile=tile.dataset.tile;button.setAttribute('aria-expanded','true');
+  const extra=TILE_SETTINGS[menuTile],settings=$('tile-settings');settings.hidden=!extra;if(extra)settings.textContent=extra[0];
   const menu=$('tile-menu'),shell=document.querySelector('.board-shell').getBoundingClientRect(),r=button.getBoundingClientRect();
   menu.hidden=false;menu.style.top=`${r.bottom-shell.top+4}px`;menu.style.left=`${Math.max(8,r.right-shell.left-menu.offsetWidth)}px`;
-  $('hide-tile').focus();
+  (extra?settings:$('hide-tile')).focus();
 }
 function closeMenu(focusButton){
   if(!menuTile)return;const tile=document.querySelector(`.tile[data-tile="${menuTile}"] .more`);
@@ -307,6 +313,8 @@ $('taskmgr').onclick=()=>send('open-taskmgr');
 $('news-open').onclick=()=>send('open-news');
 $('timer-open').onclick=()=>send('open-timer');
 $('hide-tile').onclick=hideTile;
+$('tile-settings').onclick=()=>{const extra=TILE_SETTINGS[menuTile];closeMenu();if(extra)send(extra[1]);};
+$('weather-open').onclick=()=>send('open-weather');
 $('undo-button').onclick=()=>{undoAction?.();clearTimeout(undoTimer);$('undo').hidden=true;undoAction=null;};
 $('edit').onclick=()=>{if(model)setEditOpen(true);};
 $('edit-back').onclick=()=>setEditOpen(false);

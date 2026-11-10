@@ -43,8 +43,6 @@ public static class FeatureCatalog
     private static Action? calendarOpen;
     private static Action? recordingOpen;
     private static Action? chatOpen;
-    private static Action? newsOpen;
-    private static Action? weatherOpen;
     private static SubtitleWindow? translation;
     public static Task StopTranslationAsync() => translation?.ShutdownAsync() ?? Task.CompletedTask;
     private static void OpenTranslation()
@@ -60,8 +58,6 @@ public static class FeatureCatalog
         };
         window.Show();
     }
-    public static void ConfigureWeather(Action? open) { weatherOpen = open; Groups = BuildGroups(); }
-    public static void ConfigureNews(Action? open) { newsOpen = open; Groups = BuildGroups(); }
     public static void ConfigureChat(Action? open) { chatOpen = open; Groups = BuildGroups(); }
     public static void ConfigureRecording(Action? open) { recordingOpen = open; Groups = BuildGroups(); }
 
@@ -77,9 +73,8 @@ public static class FeatureCatalog
 
     private static IReadOnlyList<FeatureGroup> BuildGroups() => Array.AsReadOnly(new[]
     {
-        new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
+        new FeatureGroup("Recording", "녹음·자막", Array.AsReadOnly(new[] {
             new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),
-            new FeatureEntry("WatchTogether", "같이보기"),
             new FeatureEntry("Translation", "음성 자막", FeatureAvailability.Available, OpenTranslation)
         })),
 
@@ -99,16 +94,10 @@ public static class FeatureCatalog
 
         new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
 
-        new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
-            new FeatureEntry("News", "데일리 신문", newsOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, newsOpen),
-            new FeatureEntry("Weather", "날씨 안내", weatherOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, weatherOpen)
-        })),
-
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
             new FeatureEntry("UnifiedSearch", "통합 검색", FeatureAvailability.Available, UnifiedSearchWindow.Open),
             new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available, ClipboardShelfWindow.Open),
-            new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
-            new FeatureEntry("Resources", "리소스 모니터링") }))
+            new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()) }))
     });
 
 }

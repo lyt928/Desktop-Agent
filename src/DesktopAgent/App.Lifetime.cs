@@ -112,7 +112,6 @@ public partial class App
         Appearance.GenieMotion.StopAll();
         chatCleanup.Stop(); newsTimer.Stop(); weatherTimer.Stop();
         FeatureCatalog.ConfigureChat(null); FeatureCatalog.ConfigureRecording(null);
-        FeatureCatalog.ConfigureNews(null); FeatureCatalog.ConfigureWeather(null);
         FeatureCatalog.ConfigureCalendar(null); FeatureCatalog.OpenTimer = null;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.TimeChanged -= OnNotificationTimeChanged;

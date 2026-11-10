@@ -72,6 +72,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editing){e.preventD
 window.chrome.webview.addEventListener('message',e=>{
   const data=e.data;
   if(data.type==='model'){model=data;render();}
+  if(data.type==='show-settings'&&!editing)showSettings();
   if(data.type==='saved'){$('save').disabled=false;if(data.ok)back();else $('form-error').textContent=model?.message||'설정을 저장하지 못했습니다.';}
   if(data.type==='error'){$('save').disabled=false;(editing?$('form-error'):$('status')).textContent=data.message;}
 });

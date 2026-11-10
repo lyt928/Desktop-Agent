@@ -25,7 +25,7 @@
     </article>
     <article class="tile wide" data-tile="weather" aria-labelledby="weather-title">
       <div class="tile-head"><h2 id="weather-title">날씨</h2></div>
-      <div id="weather-body"></div>
+      <button id="weather-open" type="button" class="tile-open" title="날씨 창 열기"><span id="weather-body"></span></button>
       <p id="weather-source" class="muted"></p>
     </article>
     <article class="tile wide" data-tile="pc" aria-labelledby="pc-title">
@@ -116,6 +116,6 @@
   </section>
   <p id="all-hidden" class="muted" hidden>모든 타일을 껐습니다. 편집에서 다시 켤 수 있어요.</p>
   <div id="undo" class="undo" role="status" aria-live="polite" hidden><span id="undo-text"></span><button id="undo-button" type="button" class="link">되돌리기</button></div>
-  <div id="tile-menu" class="tile-menu" role="menu" hidden><button type="button" role="menuitem" id="hide-tile">이 타일 숨기기</button></div>
+  <div id="tile-menu" class="tile-menu" role="menu" hidden><button type="button" role="menuitem" id="tile-settings" hidden></button><button type="button" role="menuitem" id="hide-tile">이 타일 숨기기</button></div>
 </main><script src="dashboard.js"></script>
 </body></html>

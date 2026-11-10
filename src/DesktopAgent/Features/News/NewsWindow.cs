@@ -20,7 +20,7 @@ public sealed class NewsWindow : DesktopAgent.Appearance.ProductWindow
     private readonly string profile;
     private readonly Action<string> openArticle;
     private readonly TaskCompletionSource ready = new();
-    private bool closed, pageReady;
+    private bool closed, pageReady, settingsRequested;
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
     public Task Ready => ready.Task;
     public NewsWindow(NewsService service, string? profile = null, Action<string>? openArticle = null)
@@ -38,6 +38,8 @@ public sealed class NewsWindow : DesktopAgent.Appearance.ProductWindow
         service.Changed += Publish;
         Closed += (_, _) => { closed = true; service.Changed -= Publish; ready.TrySetCanceled(); web.Dispose(); };
     }
+    /// <summary>Opens on the preferences form (interest categories) instead of the articles; used by the dashboard.</summary>
+    public void ShowSettings() { settingsRequested = true; Publish(); }
     private static bool Trusted(string source) => LocalWebSurface.IsTrusted(source, "menu.local", "/news.html");
     private async Task InitializeAsync()
     {
@@ -94,6 +96,8 @@ public sealed class NewsWindow : DesktopAgent.Appearance.ProductWindow
         Post(new { type = "model", preferences = service.Preferences, articles = service.Articles,
             busy = service.Busy, message = service.Message, stale = service.Stale, updated = service.LastUpdated,
             categories = NewsOptions.Categories, countries = NewsOptions.Countries, languages = NewsOptions.Languages });
+        // After the model, so the page has the choices it needs to fill the form.
+        if (settingsRequested) { settingsRequested = false; Post(new { type = "show-settings" }); }
     }
     private void Post(object model)
     { if (!closed && web.CoreWebView2 is not null) web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(model, Json)); }
