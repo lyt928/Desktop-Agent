@@ -6,7 +6,7 @@ button,input,select,textarea{font-family:inherit}button{color:var(--ui-ink)}butt
 input,textarea,select{background:var(--ui-field);color:var(--ui-ink);border-color:var(--ui-control-edge);caret-color:var(--ui-accent);accent-color:var(--ui-accent)}input::placeholder,textarea::placeholder{color:var(--ui-muted)}
 ::selection{background:var(--ui-selected);color:var(--ui-ink)}*{scrollbar-width:thin;scrollbar-color:var(--ui-scrollbar) transparent}::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:var(--ui-scrollbar);border-radius:8px}::-webkit-scrollbar-track{background:transparent}
 button:active:not(:disabled){transform:scale(.94)}button{transition:background-color .18s,transform .32s cubic-bezier(.2,1.55,.35,1)}
-:root[data-contrast=high]{color-scheme:light dark}html[data-contrast=high] #ring,html[data-contrast=high] #detail,html[data-contrast=high] .pg-window{backdrop-filter:none}
+:root[data-contrast=high]{color-scheme:light dark}html[data-contrast=high] .pg-window{backdrop-filter:none}
 :root[data-motion=reduced] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 /* Keep the host canvas transparent; native form controls carry their own color scheme. */
