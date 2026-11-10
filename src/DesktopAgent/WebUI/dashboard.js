@@ -116,7 +116,9 @@ function renderWeather(now){
 function pct(n){return n==null?'–':`${Math.round(n)}%`;}
 function systemDisk(p){return p.disks.find(d=>d.name.toUpperCase()==='C:')||p.disks[0];}
 function bar(id,value){const b=$(id);b.style.width=`${Math.max(0,Math.min(100,value??0))}%`;}
-function culprits(p){return p.apps.slice(0,2).map(a=>a.name).join(', ');}
+// Windows services are listed but never named as the likely cause.
+function suspects(p){return p.apps.filter(a=>!a.system).slice(0,2);}
+function culprits(p){return suspects(p).map(a=>a.name).join(', ');}
 function highText(p){return p.highReason==='cpu'?'CPU 사용률이 10초 넘게 80% 이상입니다':'메모리를 90% 넘게 쓰고 있습니다';}
 function renderPcTile(){
   if(!pc)return;const disk=systemDisk(pc);
@@ -124,7 +126,7 @@ function renderPcTile(){
   $('pc-disk-k').textContent=disk?`디스크 ${disk.name}`:'디스크';$('pc-disk').textContent=disk?`${disk.freeGb}GB 남음`:'–';
   $('pc-bat-wrap').hidden=!pc.batteryPresent;$('pc-bat').textContent=pct(pc.battery)+(pc.charging?' 충전 중':'');
   const alert=$('pc-alert');alert.hidden=!pc.high;
-  if(pc.high)alert.textContent=`부하 높음 · ${highText(pc)}${pc.apps.length?` · ${culprits(pc)}`:''}`;
+  if(pc.high)alert.textContent=`부하 높음 · ${highText(pc)}${suspects(pc).length?` · ${culprits(pc)}`:''}`;
 }
 function renderPcView(){
   if(!pc||!pcOpen)return;
@@ -138,13 +140,14 @@ function renderPcView(){
   if(!pc.disks.length)disks.append(el('li','디스크 정보를 읽는 중…','muted'));
   const byCpu=pc.appsSort==='cpu';$('pcv-apps-title').textContent=byCpu?'CPU를 많이 쓰는 앱':'메모리를 많이 쓰는 앱';
   const apps=$('pcv-apps');apps.replaceChildren();
-  pc.apps.forEach((a,i)=>{const li=el('li',null,pc.high&&i<2?'culprit':'');
+  const named=new Set(pc.high?suspects(pc):[]);
+  pc.apps.forEach(a=>{const suspect=named.has(a);const li=el('li',null,suspect?'culprit':'');
     const value=[`${a.memoryMb>=1024?(a.memoryMb/1024).toFixed(1)+'GB':a.memoryMb+'MB'}`,a.cpuPercent==null?null:`CPU ${a.cpuPercent}%`].filter(Boolean).join(' · ');
-    li.append(el('span',(pc.high&&i<2?'원인 후보 · ':'')+a.name,'title'),el('span',value,'when'));apps.append(li);});
+    li.append(el('span',(suspect?'원인 후보 · ':'')+a.name,'title'),el('span',value,'when'));apps.append(li);});
   if(!pc.apps.length)apps.append(el('li','앱 목록을 읽는 중…','muted'));
   // The duck reacts only here, in the detail view; the words carry the meaning, the motion is extra.
   $('pc-duck').classList.toggle('busy',pc.high);
-  $('pc-mood').textContent=pc.high?`${highText(pc)}.${pc.apps.length?` 원인으로 보이는 앱: ${culprits(pc)}.`:''} 자세한 내용은 작업 관리자에서 확인하세요.`:'PC가 여유로워요.';
+  $('pc-mood').textContent=pc.high?`${highText(pc)}.${suspects(pc).length?` 원인으로 보이는 앱: ${culprits(pc)}.`:''} 자세한 내용은 작업 관리자에서 확인하세요.`:'PC가 여유로워요.';
 }
 function setPcOpen(open){
   pcOpen=open;$('pc-view').hidden=!open;$('board').hidden=open;document.querySelector('.board-head').hidden=open;

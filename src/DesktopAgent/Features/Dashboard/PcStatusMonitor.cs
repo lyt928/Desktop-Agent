@@ -10,8 +10,11 @@ using DesktopAgent.Platform;
 namespace DesktopAgent.Features.Dashboard;
 
 public sealed record PcDisk(string Name, int UsedPercent, double FreeGb, double TotalGb);
-/// <summary>CpuPercent is the app's share of all cores over the last app-list interval.</summary>
-public sealed record PcApp(string Name, int MemoryMb, double? CpuPercent);
+/// <summary>
+/// CpuPercent is the group's share of all cores over the last app-list interval.
+/// System rows (Windows services) are shown but never offered as the likely cause.
+/// </summary>
+public sealed record PcApp(string Name, int MemoryMb, double? CpuPercent, bool System);
 public sealed record PcSample(DateTimeOffset At, double? Cpu, int? Memory, double? MemoryUsedGb, double? MemoryTotalGb,
     bool BatteryPresent, int? Battery, bool Charging, bool OnAc, IReadOnlyList<PcDisk> Disks,
     bool High, string? HighReason, IReadOnlyList<PcApp> Apps, string? AppsSort);
@@ -119,36 +122,65 @@ public sealed class PcStatusMonitor
         finally { appsBusy = false; }
     }
 
-    /// <summary>Groups processes by name. Each Process object is disposed right after its values are read.</summary>
+    private static readonly HashSet<string> WindowsServices = new(StringComparer.OrdinalIgnoreCase)
+    { "svchost", "WmiPrvSE", "dllhost", "RuntimeBroker", "taskhostw", "sihost", "fontdrvhost", "conhost", "spoolsv", "audiodg", "WUDFHost", "dasHost", "SearchIndexer", "SearchProtocolHost", "SearchFilterHost" };
+
+    /// <summary>
+    /// Display group for a process. Key groups rows; System rows are listed but never named as a likely cause.
+    /// This app's WebView2 helpers are found by walking parent ids back to this process (they show apart from it in Task Manager).
+    /// </summary>
+    internal static (string Key, string Label, bool System) Group(string name, int pid, IReadOnlyDictionary<int, int> parents, int self)
+    {
+        if (name.StartsWith("DesktopAgent", StringComparison.OrdinalIgnoreCase)) return ("@self", "Desktop Agent (이 앱)", false);
+        if (name.Equals("msedgewebview2", StringComparison.OrdinalIgnoreCase))
+        {
+            for (int id = pid, hop = 0; hop < 4 && parents.TryGetValue(id, out int parent) && parent > 0 && parent != id; id = parent, hop++)
+                if (parent == self) return ("@self", "Desktop Agent (이 앱)", false);
+            return ("@webview", "WebView2 (다른 앱 화면)", false);
+        }
+        if (WindowsServices.Contains(name)) return ("@windows", "Windows 서비스", true);
+        if (name.StartsWith("vmmem", StringComparison.OrdinalIgnoreCase)) return ("@vmmem", "Vmmem (WSL·가상 머신)", false);
+        return (name.ToLowerInvariant(), name, false);
+    }
+
+    /// <summary>
+    /// Private working set, as in Task Manager's memory column (the plain working set counts shared pages in every
+    /// process and overstates multi-process apps; private bytes count reserved commit). Falls back to the working set
+    /// only when a process denies query access. Each Process object is disposed right after its values are read.
+    /// </summary>
     private static (IReadOnlyList<PcApp>, Dictionary<int, (string, TimeSpan)>) ReadApps(
         Dictionary<int, (string Name, TimeSpan Cpu)> previous, TimeSpan elapsed, string sort)
     {
-        var memory = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        var cpu = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        var groups = new Dictionary<string, (string Label, bool System, long Memory, double Cpu)>(StringComparer.Ordinal);
         var times = new Dictionary<int, (string, TimeSpan)>();
         double wall = elapsed.TotalMilliseconds * Environment.ProcessorCount;
+        var parents = SystemStatus.ReadParents();
+        int self = Environment.ProcessId;
         foreach (var process in Process.GetProcesses())
         {
             using (process)
             {
-                string name; long workingSet;
-                try { name = process.ProcessName; workingSet = process.WorkingSet64; }
+                string name; long memory; int pid;
+                try { name = process.ProcessName; pid = process.Id; memory = SystemStatus.ReadPrivateWorkingSet(pid) ?? process.WorkingSet64; }
                 catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { continue; }
                 if (NotApps.Contains(name)) continue;
-                memory[name] = memory.GetValueOrDefault(name) + workingSet;
+                var (key, label, system) = Group(name, pid, parents, self);
+                (string Label, bool System, long Memory, double Cpu) row = groups.GetValueOrDefault(key, (label, system, 0L, 0d));
+                row.Memory += memory;
                 try
                 {
                     var used = process.TotalProcessorTime;
-                    times[process.Id] = (name, used);
-                    if (wall > 0 && previous.TryGetValue(process.Id, out var before) && before.Name == name)
-                        cpu[name] = cpu.GetValueOrDefault(name) + (used - before.Cpu).TotalMilliseconds / wall * 100;
+                    times[pid] = (name, used);
+                    if (wall > 0 && previous.TryGetValue(pid, out var before) && before.Name == name)
+                        row.Cpu += (used - before.Cpu).TotalMilliseconds / wall * 100;
                 }
                 catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+                groups[key] = row;
             }
         }
         bool haveCpu = previous.Count > 0 && wall > 0;
-        var list = memory.Select(p => new PcApp(p.Key, (int)(p.Value / 1048576), haveCpu ? Math.Round(Math.Max(0, cpu.GetValueOrDefault(p.Key)), 1) : null));
+        var list = groups.Values.Select(g => new PcApp(g.Label, (int)(g.Memory / 1048576), haveCpu ? Math.Round(Math.Max(0, g.Cpu), 1) : null, g.System));
         list = sort == "cpu" && haveCpu ? list.OrderByDescending(a => a.CpuPercent) : list.OrderByDescending(a => a.MemoryMb);
-        return (list.Take(5).ToList(), times);
+        return (list.Take(6).ToList(), times);
     }
 }
