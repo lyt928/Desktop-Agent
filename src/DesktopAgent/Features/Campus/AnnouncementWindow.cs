@@ -63,6 +63,27 @@ internal sealed class AnnouncementWindow : DesktopAgent.Appearance.ProductWindow
         current.Activate();
     }
 
+    /// <summary>
+    /// Opens review cards rebuilt from the dashboard's waiting list. The original text was never kept,
+    /// so the notice box only names the source; saving still goes through the normal confirmation.
+    /// </summary>
+    internal static void OpenDrafts(IReadOnlyList<AnnouncementDraft> drafts, string sourceNote)
+    {
+        if (drafts.Count == 0) return;
+        Open();
+        if (current is null) return;
+        current.notice.Text = sourceNote;
+        current.analyzedText = sourceNote;
+        current.editors.Clear(); current.cards.Children.Clear();
+        foreach (var draft in drafts)
+        {
+            var editor = new DraftEditor(draft with { OriginalText = sourceNote });
+            current.editors.Add(editor); current.cards.Children.Add(editor.Card);
+        }
+        current.status.Text = $"확인 대기에서 {drafts.Count}개 항목을 가져왔어요. 각 카드의 종류·날짜·내용을 확인해 주세요.";
+        current.Activate();
+    }
+
     public static async Task OpenSourceForTodoAsync(Guid id)
     {
         Open();

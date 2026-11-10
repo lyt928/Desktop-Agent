@@ -2,9 +2,9 @@
 // All stored strings (titles, names, addresses) go through textContent only.
 const $=id=>document.getElementById(id);
 const send=(type,extra={})=>window.chrome.webview.postMessage({type,...extra});
-const TILE_NAMES={'todos':'할 일','weather':'날씨','next-event':'다음 일정','holiday':'다음 공휴일','shortcuts':'바로가기'};
+const TILE_NAMES={'todos':'지금 가장 중요한 것','weather':'날씨','pc':'PC 상태','pending':'확인 대기','next-event':'다음 일정','holiday':'다음 공휴일','shortcuts':'바로가기'};
 const WEEK=['일','월','화','수','목','금','토'];
-let model=null,menuTile=null,undoTile=null,undoTimer=0,renderedDay='';
+let pc=null,pcHistory=[],pcOpen=false,model=null,menuTile=null,undoAction=null,undoTimer=0,renderedDay='';
 
 function el(tag,value,className){const e=document.createElement(tag);if(value!=null)e.textContent=value;if(className)e.className=className;return e;}
 function dateOnly(text){const [y,m,d]=text.split('-').map(Number);return new Date(y,m-1,d);}
@@ -33,10 +33,37 @@ function todoWhen(t,now){
   return {text:'',urgent:false};
 }
 
+// Reason text always accompanies the item, so meaning never rests on colour alone.
+function focusReason(f,now){
+  const at=f.at?new Date(f.at):null;
+  switch(f.reason){
+    case 'overdue':return '기한 지남';
+    case 'due-today':return at?`오늘 ${hm(at)}까지`:'오늘 마감';
+    case 'due-tomorrow':return at?`내일 ${hm(at)}까지`:'내일 마감';
+    case 'event-soon':return at<=now?'곧 시작':`${inText(at-now)} 시작`;
+    case 'rain':return `${hm(at)}부터${f.pop==null?'':` · 강수확률 ${f.pop}%`}`;
+    case 'event-next':return f.date?`${dayLabel(dateOnly(f.date),now)} · 종일`:`${dayLabel(at,now)} ${hm(at)}`;
+    default:return todoWhen({dueAt:f.at,dueDate:f.date},now).text||'할 일';
+  }
+}
+function focusTitle(f){return f.reason==='rain'?`오늘 ${f.title} 소식`:f.title;}
+function renderFocus(s,now){
+  const main=$('focus-main'),next=$('focus-next');main.replaceChildren();next.replaceChildren();
+  const [first,...rest]=s.focus||[];
+  if(!first){main.append(el('p',s.error?'':'지금 챙길 일이 없습니다.','muted'));return;}
+  const urgent=['overdue','due-today','event-soon','rain'].includes(first.reason);
+  main.append(el('p',focusReason(first,now),'reason'+(urgent?' urgent':'')),el('p',focusTitle(first),'focus-title'));
+  main.querySelector('.focus-title').title=focusTitle(first);
+  for(const f of rest.slice(0,2)){const li=el('li');li.append(el('span',focusTitle(f),'title'),el('span',focusReason(f,now),'when'));li.title=focusTitle(f);next.append(li);}
+}
 function renderTodos(s,now){
+  renderFocus(s,now);
   const list=$('todo-list');list.replaceChildren();
   for(const t of s.todos){
-    const li=el('li'),w=todoWhen(t,now);li.append(el('span',t.title,'title'));
+    const li=el('li','', 'todo'),label=el('label'),box=document.createElement('input'),w=todoWhen(t,now);
+    box.type='checkbox';box.setAttribute('aria-label',`${t.title} 완료`);
+    box.onchange=()=>{box.disabled=true;send('complete-todo',{id:t.id});};
+    label.append(box,el('span',t.title,'title'));li.append(label);
     if(w.text)li.append(el('span',w.text,'when'+(w.urgent?' urgent':'')));
     li.title=t.title;list.append(li);
   }
@@ -86,6 +113,66 @@ function renderWeather(now){
   }
   $('weather-source').textContent=source.join(' · ');
 }
+function pct(n){return n==null?'–':`${Math.round(n)}%`;}
+function systemDisk(p){return p.disks.find(d=>d.name.toUpperCase()==='C:')||p.disks[0];}
+function bar(id,value){const b=$(id);b.style.width=`${Math.max(0,Math.min(100,value??0))}%`;}
+function culprits(p){return p.apps.slice(0,2).map(a=>a.name).join(', ');}
+function highText(p){return p.highReason==='cpu'?'CPU 사용률이 10초 넘게 80% 이상입니다':'메모리를 90% 넘게 쓰고 있습니다';}
+function renderPcTile(){
+  if(!pc)return;const disk=systemDisk(pc);
+  $('pc-cpu').textContent=pct(pc.cpu);$('pc-mem').textContent=pct(pc.memory);
+  $('pc-disk-k').textContent=disk?`디스크 ${disk.name}`:'디스크';$('pc-disk').textContent=disk?`${disk.freeGb}GB 남음`:'–';
+  $('pc-bat-wrap').hidden=!pc.batteryPresent;$('pc-bat').textContent=pct(pc.battery)+(pc.charging?' 충전 중':'');
+  const alert=$('pc-alert');alert.hidden=!pc.high;
+  if(pc.high)alert.textContent=`부하 높음 · ${highText(pc)}${pc.apps.length?` · ${culprits(pc)}`:''}`;
+}
+function renderPcView(){
+  if(!pc||!pcOpen)return;
+  $('pcv-cpu').textContent=pct(pc.cpu);bar('pcv-cpu-bar',pc.cpu);
+  $('pcv-mem').textContent=pct(pc.memory);bar('pcv-mem-bar',pc.memory);
+  $('pcv-mem-gb').textContent=pc.memoryTotalGb?`${pc.memoryUsedGb}GB / ${pc.memoryTotalGb}GB 사용`:'';
+  $('pcv-bat-wrap').hidden=!pc.batteryPresent;$('pcv-bat').textContent=pct(pc.battery)+(pc.charging?' · 충전 중':pc.onAc?' · 전원 연결':'');bar('pcv-bat-bar',pc.battery);
+  $('pcv-line').setAttribute('points',pcHistory.map((v,i)=>`${i+60-pcHistory.length},${20-v/5}`).join(' '));
+  const disks=$('pcv-disks');disks.replaceChildren();
+  for(const d of pc.disks){const li=el('li');li.append(el('span',`${d.name} · ${d.usedPercent}% 사용`,'title'),el('span',`${d.freeGb}GB 남음 / ${d.totalGb}GB`,'when'));disks.append(li);}
+  if(!pc.disks.length)disks.append(el('li','디스크 정보를 읽는 중…','muted'));
+  const byCpu=pc.appsSort==='cpu';$('pcv-apps-title').textContent=byCpu?'CPU를 많이 쓰는 앱':'메모리를 많이 쓰는 앱';
+  const apps=$('pcv-apps');apps.replaceChildren();
+  pc.apps.forEach((a,i)=>{const li=el('li',null,pc.high&&i<2?'culprit':'');
+    const value=[`${a.memoryMb>=1024?(a.memoryMb/1024).toFixed(1)+'GB':a.memoryMb+'MB'}`,a.cpuPercent==null?null:`CPU ${a.cpuPercent}%`].filter(Boolean).join(' · ');
+    li.append(el('span',(pc.high&&i<2?'원인 후보 · ':'')+a.name,'title'),el('span',value,'when'));apps.append(li);});
+  if(!pc.apps.length)apps.append(el('li','앱 목록을 읽는 중…','muted'));
+  // The duck reacts only here, in the detail view; the words carry the meaning, the motion is extra.
+  $('pc-duck').classList.toggle('busy',pc.high);
+  $('pc-mood').textContent=pc.high?`${highText(pc)}.${pc.apps.length?` 원인으로 보이는 앱: ${culprits(pc)}.`:''} 자세한 내용은 작업 관리자에서 확인하세요.`:'PC가 여유로워요.';
+}
+function setPcOpen(open){
+  pcOpen=open;$('pc-view').hidden=!open;$('board').hidden=open;document.querySelector('.board-head').hidden=open;
+  $('restore').hidden=open||!(model?.hidden.length);send('pc-detail',{open});
+  if(open){renderPcView();$('pc-back').focus();}else $('pc-open').focus();
+}
+const KIND={todo:'할 일',deadline:'마감',event:'일정'};
+function candidateWhen(c,now){
+  if(!c.date)return '날짜 없음';
+  const d=dateOnly(c.date);return `${dayLabel(d,now)}${c.time?` ${c.time}`:''}`;
+}
+function renderPending(now){
+  const list=$('pending-list');list.replaceChildren();
+  const groups=new Map();for(const c of model.pending||[]){if(!groups.has(c.batch))groups.set(c.batch,[]);groups.get(c.batch).push(c);}
+  for(const [batch,items] of groups){
+    const li=el('li',null,'pending'),head=el('div',null,'pending-head');
+    head.append(el('span',`${items[0].source}${items[0].page?` · ${items[0].page}쪽`:''}`,'title'),el('span',`${items.length}개`,'when'));
+    const rows=el('ul',null,'rows compact');
+    for(const c of items.slice(0,3)){const r=el('li');r.append(el('span',`${KIND[c.kind]||'항목'} · ${c.title}`,'title'),el('span',candidateWhen(c,now),'when'));r.title=c.title;rows.append(r);}
+    if(items.length>3)rows.append(el('li',`외 ${items.length-3}개`,'muted'));
+    const actions=el('div',null,'form-actions'),ignore=el('button','무시','quiet'),confirm=el('button','확인하고 등록','quiet');
+    ignore.type=confirm.type='button';
+    ignore.setAttribute('aria-label',`${items[0].source}에서 찾은 항목 무시`);confirm.setAttribute('aria-label',`${items[0].source}에서 찾은 항목 확인하고 등록`);
+    ignore.onclick=()=>{ignore.disabled=confirm.disabled=true;send('pending-ignore',{batch});};
+    confirm.onclick=()=>{ignore.disabled=confirm.disabled=true;send('pending-confirm',{batch});};
+    actions.append(ignore,confirm);li.append(head,rows,actions);list.append(li);
+  }
+}
 function renderShortcuts(){
   const list=$('shortcut-list');list.replaceChildren();
   for(const sc of model.shortcuts){
@@ -105,11 +192,12 @@ function render(){
   $('updated').textContent=`${hm(new Date(model.updated))} 갱신`;
   const notes=[model.settingsError,s.error].filter(Boolean);$('notice').hidden=!notes.length;$('notice').textContent=notes.join(' ');
   const hidden=new Set(model.hidden);
-  for(const tile of document.querySelectorAll('.tile'))tile.hidden=hidden.has(tile.dataset.tile);
-  $('all-hidden').hidden=hidden.size<Object.keys(TILE_NAMES).length;
+  // The waiting list only appears while something is waiting.
+  for(const tile of document.querySelectorAll('.tile'))tile.hidden=hidden.has(tile.dataset.tile)||(tile.dataset.tile==='pending'&&!(model.pending||[]).length);
+  $('all-hidden').hidden=pcOpen||hidden.size<Object.keys(TILE_NAMES).length;
   // Temporary way back until the edit screen (step 8) owns tile visibility.
-  $('restore').hidden=hidden.size===0;$('restore').textContent=`숨긴 타일 ${hidden.size}개 다시 보기`;
-  renderTodos(s,now);renderWeather(now);renderEvents(s,now);renderHoliday(s,now);renderShortcuts();
+  $('restore').hidden=hidden.size===0||pcOpen;$('restore').textContent=`숨긴 타일 ${hidden.size}개 다시 보기`;
+  renderTodos(s,now);renderWeather(now);renderEvents(s,now);renderHoliday(s,now);renderPending(now);renderShortcuts();
 }
 
 function addMenuButtons(){
@@ -130,17 +218,23 @@ function closeMenu(focusButton){
   if(!menuTile)return;const tile=document.querySelector(`.tile[data-tile="${menuTile}"] .more`);
   tile?.setAttribute('aria-expanded','false');$('tile-menu').hidden=true;menuTile=null;if(focusButton)tile?.focus();
 }
+function offerUndo(text,action,focus){
+  undoAction=action;$('undo-text').textContent=text;$('undo').hidden=false;
+  clearTimeout(undoTimer);undoTimer=setTimeout(()=>{$('undo').hidden=true;undoAction=null;},8000);
+  if(focus)$('undo-button').focus();
+}
 function hideTile(){
   const tile=menuTile;closeMenu();if(!tile)return;
-  send('hide',{tile});undoTile=tile;$('undo-text').textContent=`'${TILE_NAMES[tile]}' 타일을 숨겼습니다.`;$('undo').hidden=false;
-  clearTimeout(undoTimer);undoTimer=setTimeout(()=>{$('undo').hidden=true;undoTile=null;},8000);
-  $('undo-button').focus();
+  send('hide',{tile});offerUndo(`'${TILE_NAMES[tile]}' 타일을 숨겼습니다.`,()=>send('show',{tile}),true);
 }
 function closeForm(){$('shortcut-form').hidden=true;$('shortcut-error').textContent='';$('shortcut-form').reset();if(model)renderShortcuts();}
 
 $('refresh').onclick=()=>send('refresh');
+$('pc-open').onclick=()=>setPcOpen(true);
+$('pc-back').onclick=()=>setPcOpen(false);
+$('taskmgr').onclick=()=>send('open-taskmgr');
 $('hide-tile').onclick=hideTile;
-$('undo-button').onclick=()=>{if(undoTile)send('show',{tile:undoTile});clearTimeout(undoTimer);$('undo').hidden=true;undoTile=null;};
+$('undo-button').onclick=()=>{undoAction?.();clearTimeout(undoTimer);$('undo').hidden=true;undoAction=null;};
 $('restore').onclick=()=>{for(const tile of model?.hidden||[])send('show',{tile});};
 $('shortcut-add').onclick=()=>{$('shortcut-form').hidden=false;$('shortcut-add').hidden=true;$('shortcut-url').focus();};
 $('shortcut-cancel').onclick=closeForm;
@@ -149,7 +243,7 @@ $('shortcut-form').onsubmit=e=>{e.preventDefault();$('shortcut-save').disabled=t
 document.addEventListener('click',e=>{if(menuTile&&!$('tile-menu').contains(e.target))closeMenu();});
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;e.preventDefault();
-  if(menuTile)closeMenu(true);else if(!$('shortcut-form').hidden)closeForm();else send('close');
+  if(menuTile)closeMenu(true);else if(pcOpen)setPcOpen(false);else if(!$('shortcut-form').hidden)closeForm();else send('close');
 });
 let prepared=false;
 window.addEventListener('error',e=>send('page-error',{message:`${e.message} @${e.lineno}`}));
@@ -158,6 +252,9 @@ window.chrome.webview.addEventListener('message',e=>{
   // 'prepared' after the first full render lets the host snapshot and reveal the page (same handshake as storage.js).
   if(data.type==='model'){model=data;render();if(!prepared){prepared=true;send('prepared');}}
   if(data.type==='shortcut-result'){$('shortcut-save').disabled=false;if(data.ok)closeForm();else $('shortcut-error').textContent=data.message||'저장하지 못했습니다.';}
+  if(data.type==='pc'){pc=data.sample;if(pc.cpu!=null){pcHistory.push(pc.cpu);if(pcHistory.length>60)pcHistory.shift();}renderPcTile();renderPcView();}
+  if(data.type==='todo-done'){const t=model?.snapshot.todos.find(x=>x.id===data.id);
+    offerUndo(`'${t?t.title:'할 일'}' 완료했습니다.`,()=>send('reopen-todo',{id:data.id}),false);}
   if(data.type==='notice'){$('notice').hidden=false;$('notice').textContent=data.message;}
 });
 // Relative times ("10분 후") are recomputed locally; a new day asks the app for fresh data.

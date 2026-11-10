@@ -11,18 +11,19 @@ namespace DesktopAgent.Features.Dashboard;
 
 /// <summary>Timed values are ISO instants; all-day and date-only values are yyyy-MM-dd local dates.</summary>
 public sealed record DashboardEvent(string Title, string? Start, string? End, string? Date, string? Location, bool Pending);
-public sealed record DashboardTodo(string Title, string? DueAt, string? DueDate);
+public sealed record DashboardTodo(string Id, string Title, string? DueAt, string? DueDate);
 public sealed record DashboardHoliday(string Date, string Name, int Days);
 
 public sealed record DashboardSnapshot(IReadOnlyList<DashboardEvent> Events, IReadOnlyList<DashboardTodo> Todos,
-    int TodoCount, DashboardHoliday? Holiday, bool HolidayDataMissing, string? Error);
+    int TodoCount, DashboardHoliday? Holiday, bool HolidayDataMissing, string? Error, IReadOnlyList<FocusItem> Focus);
 
 /// <summary>Reads stored local data only. Nothing here calls an external service.</summary>
 public static class DashboardData
 {
     private const int EventLookaheadDays = 14, MaxEvents = 3, MaxTodos = 6;
 
-    public static async Task<DashboardSnapshot> BuildAsync(IWorkItemProvider provider, DateTimeOffset now, CancellationToken token = default)
+    /// <summary>Rain comes from a current forecast only; a stale one is not ranked as today's weather.</summary>
+    public static async Task<DashboardSnapshot> BuildAsync(IWorkItemProvider provider, DateTimeOffset now, RainStart? rain = null, CancellationToken token = default)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).DateTime);
         var (holiday, missing) = NextHoliday(today);
@@ -31,13 +32,15 @@ public static class DashboardData
             var events = await provider.ListAsync(new WorkItemQuery { Type = WorkItemType.Event }, token);
             var todos = await provider.ListAsync(new WorkItemQuery { Type = WorkItemType.Todo, IncludeUnscheduled = true }, token);
             var openTodos = OpenTodos(todos).ToList();
-            return new DashboardSnapshot(UpcomingEvents(events, now, today).ToList(),
-                openTodos.Take(MaxTodos).Select(ToTodo).ToList(), openTodos.Count, holiday, missing, null);
+            var upcoming = UpcomingEvents(events, now, today).ToList();
+            var focus = DashboardPriority.Rank(openTodos, upcoming, rain, now, TimeZoneInfo.Local);
+            return new DashboardSnapshot(upcoming.Take(MaxEvents).ToList(),
+                openTodos.Take(MaxTodos).Select(ToTodo).ToList(), openTodos.Count, holiday, missing, null, focus);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
         {
             return new DashboardSnapshot(Array.Empty<DashboardEvent>(), Array.Empty<DashboardTodo>(), 0, holiday, missing,
-                "일정과 할 일을 불러오지 못했습니다.");
+                "일정과 할 일을 불러오지 못했습니다.", Array.Empty<FocusItem>());
         }
     }
 
@@ -69,16 +72,15 @@ public static class DashboardData
                     o.Location, o.Status == WorkItemStatus.Pending)));
             }
         }
-        return found.OrderBy(f => f.Sort).Select(f => f.Event).Take(MaxEvents);
+        return found.OrderBy(f => f.Sort).Select(f => f.Event);
     }
 
     internal static IEnumerable<WorkItem> OpenTodos(IEnumerable<WorkItem> items) => items
         .Where(i => i.Status is not (WorkItemStatus.Done or WorkItemStatus.Cancelled))
-        .OrderBy(i => i.DueAt ?? (i.DueDate is DateOnly d ? LocalMidnight(d.AddDays(1)).AddTicks(-1) : DateTimeOffset.MaxValue))
-        .ThenBy(i => i.CreatedAt);
+        .OrderBy(i => DashboardPriority.DueKey(i, TimeZoneInfo.Local)).ThenBy(i => i.CreatedAt);
 
     private static DashboardTodo ToTodo(WorkItem item) =>
-        new(item.Title, item.DueAt?.ToString("o"), item.DueDate?.ToString("yyyy-MM-dd"));
+        new(item.Id.ToString("D"), item.Title, item.DueAt?.ToString("o"), item.DueDate?.ToString("yyyy-MM-dd"));
 
     /// <summary>Holiday data covers only the years KoreanHolidayCalendar knows; beyond that we say so instead of guessing.</summary>
     internal static (DashboardHoliday? Holiday, bool Missing) NextHoliday(DateOnly today)

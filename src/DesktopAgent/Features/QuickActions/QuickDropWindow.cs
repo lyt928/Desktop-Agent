@@ -167,13 +167,23 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
         {
             suggested = true;
             string evidence = string.Join("\n\n", workItem.Evidence.Select(x => x.Text));
+            // The dashboard's waiting list keeps only title, date, kind and source of what was found here.
+            var pending = RememberCandidatesAsync(asset.Name, workItem.Evidence[0].Page, evidence);
             // Opens the announcement cards for review; saving still needs the user's confirmation there.
-            AddAction(block, Prefix("일정·할 일로 등록"), () => {
+            AddAction(block, Prefix("일정·할 일로 등록"), async () => {
                 AnnouncementWindow.OpenText(evidence);
-                return Task.CompletedTask;
+                try { if (await pending is string batch) await Dashboard.PendingCandidates.RemoveBatchAsync(batch); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the dashboard list prunes itself after 7 days
             });
         }
         UpdateStatus();
+    }
+
+    /// <summary>A failure here only means the dashboard will not list the item; the drop flow itself continues.</summary>
+    private static async Task<string?> RememberCandidatesAsync(string source, int? page, string evidence)
+    {
+        try { return await Dashboard.PendingCandidates.AddAsync(source, page, AnnouncementParser.ParseAll(evidence)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
     // Audio: code-provided choices '요약' (import into the recording feature) and storage; no model, no sending.

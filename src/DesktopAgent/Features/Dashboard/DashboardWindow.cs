@@ -12,6 +12,7 @@ using DesktopAgent.Common.Events;
 using DesktopAgent.Common.Navigation;
 using DesktopAgent.Platform;
 using Microsoft.Web.WebView2.Wpf;
+using DesktopAgent.Features.Campus;
 using Forms = System.Windows.Forms;
 
 namespace DesktopAgent.Features.Dashboard;
@@ -29,6 +30,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
     private bool closed, pageReady, publishing, publishAgain;
     private readonly DispatcherTimer watchdog = new() { Interval = TimeSpan.FromSeconds(12) };
     private string stage = "창 표시";
+    private readonly PcStatusMonitor pc = new();
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private readonly Weather.WeatherService? weather;
@@ -52,10 +54,13 @@ public sealed class DashboardWindow : Appearance.ProductWindow
         Activated += async (_, _) => await PublishAsync();
         refreshTimer.Tick += async (_, _) => await PublishAsync();
         if (weather is not null) weather.Changed += OnWeatherChanged;
-        Closed += (_, _) => { closed = true; refreshTimer.Stop(); watchdog.Stop(); if (weather is not null) weather.Changed -= OnWeatherChanged; web.Dispose(); };
+        pc.Sampled += sample => Post(new { type = "pc", sample });
+        PendingCandidates.Changed += OnCandidatesChanged;
+        Closed += (_, _) => { closed = true; refreshTimer.Stop(); watchdog.Stop(); pc.Stop(); PendingCandidates.Changed -= OnCandidatesChanged; if (weather is not null) weather.Changed -= OnWeatherChanged; web.Dispose(); };
     }
 
     private async void OnWeatherChanged() => await PublishAsync();
+    private void OnCandidatesChanged() => _ = Dispatcher.InvokeAsync(async () => await PublishAsync());
 
     /// <summary>The service's own path: reuses the cached issue when current, otherwise fetches within its daily quota.</summary>
     private void RefreshWeather() { if (weather is not null) _ = weather.RefreshAsync(); }
@@ -136,6 +141,36 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                 case "page-error": stage = $"화면 스크립트 오류: {Text("message")}"; break;
                 case "refresh": await PublishAsync(); RefreshWeather(); break;
                 case "open-weather": openWeather?.Invoke(); break;
+                case "pc-detail":
+                    pc.DetailOpen = root.TryGetProperty("open", out var open) && open.ValueKind == JsonValueKind.True;
+                    UpdatePcMonitor();
+                    break;
+                case "pending-confirm":
+                case "pending-ignore":
+                    if (Text("batch") is string batch)
+                    {
+                        var items = (await PendingCandidates.ListAsync()).Where(c => c.Batch == batch).ToList();
+                        if (items.Count > 0 && type.GetString() == "pending-confirm")
+                        {
+                            var page = items[0].Page is int p ? $" {p}쪽" : "";
+                            AnnouncementWindow.OpenDrafts(PendingCandidates.ToDrafts(items),
+                                $"출처: {items[0].Source}{page}\n(원문은 보관하지 않았어요. 내용이 더 필요하면 파일을 오리에게 다시 넣어 주세요.)");
+                        }
+                        // Confirming hands the items to the card screen, ignoring drops them: either way they leave the list.
+                        await PendingCandidates.RemoveBatchAsync(batch);
+                    }
+                    break;
+                case "open-taskmgr":
+                    Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
+                    break;
+                case "complete-todo":
+                case "reopen-todo":
+                    bool done = type.GetString() == "complete-todo";
+                    if (!Guid.TryParse(Text("id"), out var todoId) || !await SetTodoCompletedAsync(todoId, done))
+                        Post(new { type = "notice", message = "할 일을 저장하지 못했습니다. 할 일 창에서 다시 확인해 주세요." });
+                    else if (done) Post(new { type = "todo-done", id = todoId.ToString("D") });
+                    await PublishAsync();
+                    break;
                 case "close": _ = Dispatcher.BeginInvoke(new Action(Close)); break;
                 case "hide":
                 case "show":
@@ -165,6 +200,39 @@ public sealed class DashboardWindow : Appearance.ProductWindow
         { Post(new { type = "notice", message = "요청을 처리하지 못했습니다." }); }
     }
 
+    /// <summary>
+    /// Goes through the to-do window's store so its view state (completed flag, earlier active status) stays consistent
+    /// and undo restores exactly what was there.
+    /// </summary>
+    private static async Task<bool> SetTodoCompletedAsync(Guid id, bool completed)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                var store = PersonalOrganizerWindow.CreateStore();
+                var baseline = await store.LoadAsync();
+                var edited = baseline.Items.Select(i => JsonSerializer.Deserialize<Todos.TodoItem>(JsonSerializer.Serialize(i))!).ToList();
+                var target = edited.FirstOrDefault(i => i.Id == id);
+                if (target is null || target.Deleted || target.Archived) return false;
+                if (target.Completed == completed) return true;
+                target.Completed = completed;
+                await store.SaveAsync(baseline, edited);
+                return true;
+            }
+            catch (IOException) when (attempt == 0) { } // another window saved in between: reload once
+            catch (Exception e) when (e is IOException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException) { return false; }
+        }
+        return false;
+    }
+
+    /// <summary>Measures only while this window is open and the PC tile (or its detail view) is showing.</summary>
+    private void UpdatePcMonitor()
+    {
+        if (closed || !pageReady) return;
+        if (pc.DetailOpen || !settings.HiddenTiles.Contains("pc")) pc.Start(); else pc.Stop();
+    }
+
     private async Task PublishAsync()
     {
         if (closed || !pageReady) return;
@@ -176,7 +244,10 @@ public sealed class DashboardWindow : Appearance.ProductWindow
             do
             {
                 publishAgain = false;
-                var snapshot = await DashboardData.BuildAsync(workItems, DateTimeOffset.Now);
+                var now = DateTimeOffset.Now;
+                var weatherTile = DashboardWeather.Build(weather, now);
+                RainStart? rain = weatherTile.State == "fresh" && weather?.Batch is { } batch ? DashboardWeather.FindRainStart(batch, now).Start : null;
+                var snapshot = await DashboardData.BuildAsync(workItems, now, rain);
                 Post(new
                 {
                     type = "model",
@@ -185,10 +256,12 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                     shortcuts = settings.Shortcuts,
                     maxShortcuts = DashboardSettings.MaxShortcuts,
                     settingsError = settings.LoadError,
-                    weather = DashboardWeather.Build(weather, DateTimeOffset.Now),
+                    weather = weatherTile,
+                    pending = await PendingCandidates.ListAsync(),
                     snapshot
                 });
             } while (publishAgain && !closed);
+            UpdatePcMonitor();
         }
         finally { publishing = false; }
     }

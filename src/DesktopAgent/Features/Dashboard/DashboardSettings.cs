@@ -13,7 +13,7 @@ public sealed record DashboardShortcut(string Id, string Name, string Url);
 /// <summary>Tile visibility and user-chosen shortcuts. Order and auto-open settings arrive in later steps.</summary>
 public sealed class DashboardSettings
 {
-    public static readonly string[] Tiles = { "todos", "weather", "next-event", "holiday", "shortcuts" };
+    public static readonly string[] Tiles = { "todos", "weather", "pc", "pending", "next-event", "holiday", "shortcuts" };
     public const int MaxShortcuts = 8;
     public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent", "dashboard.json");
 
