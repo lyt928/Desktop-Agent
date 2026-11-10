@@ -36,8 +36,6 @@ internal sealed class GanttWindow : Appearance.ProductWindow
         var header = new StackPanel(); DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         header.Children.Add(new TextBlock { Text = "간트 차트", FontSize = 23, FontWeight = FontWeights.Bold,
             Margin = new Thickness(0, 0, 0, 5) });
-        header.Children.Add(new TextBlock { Text = "캘린더와 같은 일정·할 일을 보여줍니다. 막대를 누르면 해당 날짜의 캘린더가 열려요.",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
         var controls = new WrapPanel { Margin = new Thickness(0, 0, 0, 9) };
         header.Children.Add(controls);
         AddButton(controls, "‹ 이전 달", async () => { month = month.AddMonths(-1); await RefreshAsync(); });
@@ -97,8 +95,7 @@ internal sealed class GanttWindow : Appearance.ProductWindow
         int days = DateTime.DaysInMonth(month.Year, month.Month);
         rows.Children.Add(MakeHeader(days));
         foreach (var period in periods) rows.Children.Add(MakeRow(period, days));
-        status.Text = periods.Count == 0 ? "이 달에 날짜가 있는 일정과 할 일이 없어요." :
-            $"{periods.Count}개 항목 · 기간은 막대, 마감일만 있는 할 일은 ◆로 표시";
+        status.Text = periods.Count == 0 ? "일정 없음" : $"{periods.Count}개 항목";
     }
 
     private FrameworkElement MakeHeader(int days)

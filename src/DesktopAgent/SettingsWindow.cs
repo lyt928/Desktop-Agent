@@ -17,8 +17,7 @@ public sealed partial class SettingsWindow : DesktopAgent.Appearance.ProductWind
     private void AddThemes(Panel list)
     {
         list.Children.Add(new TextBlock {Text="테마",FontSize=15,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,6,0,8)});
-        list.Children.Add(Note("선택한 색을 모든 창에 적용하고 이 PC에 저장합니다."));
-        var status = new TextBlock {Text="현재 테마 · "+Appearance.AppTheme.Current.Name,TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,8,0,18)};
+        var status = Description("");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(status,System.Windows.Automation.AutomationLiveSetting.Polite);
         var options=new System.Windows.Controls.Primitives.UniformGrid {Columns=2};list.Children.Add(options);
         var radios=new System.Collections.Generic.List<(RadioButton Radio,string Id)>();
@@ -34,8 +33,8 @@ public sealed partial class SettingsWindow : DesktopAgent.Appearance.ProductWind
                 if(updating||theme.Id==Appearance.AppTheme.Current.Id)return;
                 bool restoreFocus=radio.IsKeyboardFocusWithin;
                 foreach(var item in radios)item.Radio.IsEnabled=false;
-                status.Text="테마를 저장하는 중…";
-                try {await Appearance.AppTheme.SaveAsync(theme.Id);status.Text=theme.Name+" · 이 PC에 저장됨";}
+                status.Text="저장 중…";
+                try {await Appearance.AppTheme.SaveAsync(theme.Id);status.Text="저장됨";}
                 catch(Exception ex) when(ex is System.IO.IOException or UnauthorizedAccessException) {
                     status.Text="테마를 저장하지 못했습니다. 저장 위치를 확인한 뒤 다시 선택해 주세요.";
                     updating=true;foreach(var item in radios)item.Radio.IsChecked=item.Id==Appearance.AppTheme.Current.Id;updating=false;
@@ -43,14 +42,12 @@ public sealed partial class SettingsWindow : DesktopAgent.Appearance.ProductWind
                 finally {foreach(var item in radios)item.Radio.IsEnabled=true;if(restoreFocus&&IsActive)radio.Focus();}
             };
         }
-        void Changed() {updating=true;foreach(var item in radios)item.Radio.IsChecked=item.Id==Appearance.AppTheme.Current.Id;updating=false;status.Text=Appearance.AppTheme.Current.Name+(Appearance.AppTheme.HasSavedSelection?" · 이 PC에 저장됨":" · 기본 테마");}
+        void Changed() {updating=true;foreach(var item in radios)item.Radio.IsChecked=item.Id==Appearance.AppTheme.Current.Id;updating=false;status.Text="";}
         Appearance.AppTheme.Changed+=Changed;Closed+=(_,_)=>Appearance.AppTheme.Changed-=Changed;
         list.Children.Add(status);
     }
 
     private readonly CharacterWindow character;
-    private static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap,
-        FontSize = 12, Margin = new Thickness(0, 4, 0, 8) };
     private Button AddButton(string name, string label, Action action)
     {
         var button = DesktopAgent.Appearance.ThemeControls.Button(label, 140, 40);

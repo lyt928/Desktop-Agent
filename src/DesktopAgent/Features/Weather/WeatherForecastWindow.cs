@@ -36,7 +36,7 @@ public sealed class WeatherForecastWindow:DesktopAgent.Appearance.ProductWindow
         var scroll=new ScrollViewer{Content=forecasts,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(0,12,0,12)};Grid.SetRow(scroll,1);layout.Children.Add(scroll);
         var footer=new StackPanel();var settings=new WrapPanel{Orientation=Orientation.Horizontal};settings.Children.Add(daily);settings.Children.Add(time);
         save=Button("안내 설정 저장",SaveAsync);save.Margin=new Thickness(8,0,0,0);settings.Children.Add(save);footer.Children.Add(settings);
-        footer.Children.Add(Text("매일 안내는 켠 경우에만 동작합니다. 시각이 지났으면 내일부터 적용합니다.\n앱 실행 중 한국시간 기준이며 숨김·집중 중에는 안내를 보류합니다.",12));
+        daily.ToolTip="앱 실행 중 한국시간 기준 · 숨김·집중 중 보류";
         status.Margin=new Thickness(0,10,0,0);footer.Children.Add(status);Grid.SetRow(footer,2);layout.Children.Add(footer);Content=layout;
         service.Changed+=Render;Closed+=(_,_)=>{closed=true;service.Changed-=Render;service.Cancel();};
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){if(service.Busy)service.Cancel();else Close();e.Handled=true;}};
@@ -65,8 +65,8 @@ public sealed class WeatherForecastWindow:DesktopAgent.Appearance.ProductWindow
         refresh.IsEnabled=save.IsEnabled=region.IsEnabled=daily.IsEnabled=time.IsEnabled=!service.Busy;
         status.Text=service.Message;forecasts.Children.Clear();
         if(service.Batch is not {} batch)
-        {freshness.Text="아직 저장된 예보가 없습니다.";source.Text="지역을 선택해 조회하세요. 기상특보는 이 화면에 포함되지 않습니다.";return;}
-        freshness.Text=service.Stale?"이전 발표의 예보 · 최신 자료가 아닙니다.":"앱 갱신 기준의 최신 발표 예보";
+        {freshness.Text="예보 없음";source.Text="";return;}
+        freshness.Text=service.Stale?"이전 예보":"";
         source.Text=$"{batch.Region} · 출처: 기상청\n발표 {batch.IssuedAt.ToOffset(WeatherForecast.Korea):yyyy-MM-dd HH:mm} · 조회 {batch.CollectedAt.ToOffset(WeatherForecast.Korea):MM-dd HH:mm} (한국시간)";
         int index=0;
         foreach(var day in service.Days)

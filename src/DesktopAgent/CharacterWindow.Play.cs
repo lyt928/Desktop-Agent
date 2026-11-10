@@ -35,7 +35,6 @@ public partial class CharacterWindow
             if (!IsActive) { SetMode(CompanionMode.Normal); return; }
             Keyboard.Focus(this);
             if (!IsKeyboardFocusWithin) { SetMode(CompanionMode.Normal); return; }
-            ManualHint.IsOpen = true;
             EndManualButton.Visibility = IsMouseOver ? Visibility.Visible : Visibility.Collapsed;
         }));
     }
@@ -52,7 +51,6 @@ public partial class CharacterWindow
         moveButtons = MoveButtons.None;
         manualFractionX = manualFractionY = 0;
         playClock.Reset(); greetingClock.Reset();
-        ManualHint.IsOpen = false;
         EndManualButton.Visibility = Visibility.Collapsed;
         var handle = new WindowInteropHelper(this).Handle;
         if (wasManual && handle != IntPtr.Zero)

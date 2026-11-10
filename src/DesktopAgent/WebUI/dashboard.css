@@ -1,0 +1,91 @@
+/* Glance board. Spacing on a 4px grid; type sizes 12/14/20/28 only; accent reserved for links and progress. */
+body.dashboard{overflow:auto;color:var(--ui-ink);font-size:14px;line-height:1.6}
+.board-shell{position:relative;min-height:100%;padding:16px}
+.board-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
+h1{font-size:20px;font-weight:600;margin:0;line-height:1.4}
+h2{font-size:14px;font-weight:600;margin:0;color:var(--ui-muted)}
+.muted{font-size:12px;color:var(--ui-muted);margin:0}
+.dashboard button.quiet{padding:4px 12px;border-radius:12px;background:var(--ui-hover);border:1px solid var(--ui-edge);font-size:12px;line-height:1.8}
+.dashboard button.quiet:hover:not(:disabled){background:var(--ui-selected)}
+.dashboard button.link{background:none;padding:0;color:var(--ui-accent-text);font-size:12px}
+.dashboard button.link:hover{text-decoration:underline}
+.dashboard button:focus-visible,.dashboard input:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
+.notice{font-size:12px;margin:0 0 12px;padding:8px 12px;border-radius:12px;background:var(--ui-hover)}
+
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(140px,auto);grid-auto-flow:dense;gap:12px}
+.tile{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px;border-radius:16px;background:var(--ui-hover);border:1px solid var(--ui-edge)}
+.tile.large{grid-column:span 2;grid-row:span 2}
+.tile.wide{grid-column:span 2}
+.tile-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.more{width:28px;height:28px;border-radius:50%;background:none;font-size:14px;line-height:1;color:var(--ui-muted)}
+.more:hover,.more[aria-expanded=true]{background:var(--ui-selected);color:var(--ui-ink)}
+
+.rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.rows li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid var(--ui-rule)}
+.rows li:last-child{border-bottom:0}
+.rows.compact li{padding:4px 0;font-size:12px}
+.title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.when{flex-shrink:0;font-size:12px;color:var(--ui-muted)}
+.when.urgent{color:var(--ui-ink);font-weight:600}
+.big{font-size:28px;font-weight:600;line-height:1.3;margin:0}
+.lead{font-size:14px;font-weight:600;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.weather-row{display:flex;align-items:center;gap:16px}
+.rain{font-size:14px;margin:0}.rain.alert{font-weight:600;padding:4px 12px;border-radius:12px;background:var(--ui-selected);align-self:flex-start}
+#weather-body{display:flex;flex-direction:column;gap:8px}
+.chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips li{display:flex;align-items:center;border-radius:12px;background:var(--ui-surface);border:1px solid var(--ui-edge);max-width:100%}
+.chips .open{padding:4px 4px 4px 12px;background:none;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+.chips .remove{width:28px;height:28px;background:none;color:var(--ui-muted);font-size:14px;border-radius:50%}
+.chips .remove:hover{color:var(--ui-ink);background:var(--ui-selected)}
+#shortcut-add{align-self:flex-start}
+#shortcut-form{display:flex;flex-direction:column;gap:8px}
+#shortcut-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ui-muted)}
+#shortcut-form input{font:inherit;font-size:14px;color:var(--ui-ink);padding:4px 8px;border-radius:8px;border:1px solid var(--ui-control-edge,var(--ui-edge));background:var(--ui-field,var(--ui-surface))}
+.form-actions{display:flex;justify-content:flex-end;gap:8px}
+.error{font-size:12px;margin:0;color:var(--ui-danger,var(--ui-ink))}.error:empty{display:none}
+
+.board-foot{margin-top:12px;min-height:20px}
+.undo{position:sticky;bottom:0;margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-radius:12px;background:var(--ui-solid,var(--ui-surface));border:1px solid var(--ui-edge);font-size:12px}
+.tile-menu{position:absolute;z-index:5;padding:4px;border-radius:12px;background:var(--ui-solid,var(--ui-surface));border:1px solid var(--ui-edge)}
+.tile-menu button{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:8px;background:none;font-size:14px}
+.tile-menu button:hover,.tile-menu button:focus-visible{background:var(--ui-selected)}
+
+@media (max-width:560px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:380px){.board{grid-template-columns:minmax(0,1fr)}.tile.large,.tile.wide{grid-column:span 1}}
+/* Step 3: most important now */
+.focus{display:flex;flex-direction:column;gap:4px;padding-bottom:8px;border-bottom:1px solid var(--ui-rule)}
+.focus .reason{font-size:12px;margin:0;color:var(--ui-muted)}.focus .reason.urgent{color:var(--ui-ink);font-weight:600}
+.focus-title{font-size:20px;font-weight:600;line-height:1.4;margin:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+h3.sub{font-size:12px;font-weight:600;color:var(--ui-muted);margin:4px 0 0}
+.rows li.todo label{display:flex;align-items:center;gap:8px;min-width:0;cursor:pointer}
+.rows li.todo input{width:16px;height:16px;flex-shrink:0;accent-color:var(--ui-accent);margin:0}
+/* Step 4: PC status */
+.pc-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;padding:8px;border-radius:12px;background:none;text-align:left}
+.pc-summary:hover{background:var(--ui-selected)}
+.metric{display:flex;flex-direction:column;min-width:0}.metric .k{font-size:12px;color:var(--ui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.metric .v{font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-alert{font-size:12px;font-weight:600;margin:0;padding:4px 12px;border-radius:12px;background:var(--ui-selected)}
+.pc-view{display:flex;flex-direction:column;gap:12px}
+.pc-head{display:flex;align-items:center;gap:12px}.pc-head h1{flex:1}
+.pc-duck-row{display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:16px;background:var(--ui-hover);border:1px solid var(--ui-edge)}
+.pc-mood{margin:0;font-size:14px}
+.duck{width:64px;height:64px;flex-shrink:0;overflow:visible}
+.duck-white{fill:#fff;stroke:var(--ui-ink);stroke-width:1.5}.duck-beak{fill:#f2994a;stroke:var(--ui-ink);stroke-width:1}.duck-eye{fill:var(--ui-ink);stroke:none}
+.duck-sweat{fill:#8ec5ff;stroke:none;opacity:0;transition:opacity .2s}
+.duck .duck-body{transform-origin:32px 56px;animation:duck-bob 3s ease-in-out infinite}
+.duck.busy .duck-body{animation:duck-shake .35s ease-in-out infinite}.duck.busy .duck-sweat{opacity:1;animation:duck-drip 1s ease-in infinite}
+@keyframes duck-bob{50%{transform:translateY(-2px)}}
+@keyframes duck-shake{25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+@keyframes duck-drip{from{transform:translateY(0)}to{transform:translateY(4px)}}
+html[data-motion=reduced] .duck .duck-body,html[data-motion=reduced] .duck .duck-sweat{animation:none}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.meter{display:flex;flex-direction:column;gap:4px;padding:12px 16px;border-radius:16px;background:var(--ui-hover);border:1px solid var(--ui-edge)}
+.meter-head{display:flex;justify-content:space-between;font-size:14px}.meter-head span:last-child{font-weight:600}
+.bar{height:8px;border-radius:4px;background:var(--ui-rule);overflow:hidden}.bar span{display:block;height:100%;width:0;background:var(--ui-accent);transition:width .3s}
+.spark{width:100%;height:28px}.spark polyline{fill:none;stroke:var(--ui-accent);stroke-width:1;vector-effect:non-scaling-stroke}
+.rows li.culprit .title{font-weight:600}
+/* Step 6: waiting list */
+.pending-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pending{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-radius:12px;background:var(--ui-surface);border:1px solid var(--ui-edge)}
+.pending-head{display:flex;justify-content:space-between;gap:8px;font-weight:600}

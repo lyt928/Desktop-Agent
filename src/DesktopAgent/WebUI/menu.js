@@ -91,7 +91,7 @@ function panel(title,entries){
     for(const e of entries){
         const b=document.createElement('button');b.dataset.id=e.id;b.disabled=!e.enabled;
         const label=document.createElement('span');label.textContent=e.label;b.append(label);
-        if(e.status){const hint=document.createElement('small');hint.textContent=e.status;b.append(hint);}
+        if(e.status&&!e.enabled){const hint=document.createElement('small');hint.textContent=e.status;b.append(hint);}
         b.addEventListener('click',()=>send(e.type||'feature',e.id));$('entries').append(b);
     }
     $('root').inert=true;$('panel').hidden=false;$('panel').inert=false;

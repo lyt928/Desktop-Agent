@@ -15,7 +15,7 @@ function paintSelection(){
  for(const slot of grid.querySelectorAll('[data-id]'))slot.setAttribute('aria-pressed',String(selected.has(slot.dataset.id)));
  const count=selected.size,x=model.selected;
  root.querySelector('[data-selected-name]').textContent=count>1?`${count}개 선택됨`:count===1?model.items.find(i=>selected.has(i.id))?.name||x?.name||'선택한 자료 없음':'선택한 자료 없음';
- root.querySelector('[data-selected-path]').textContent=count>1?'현재 페이지 선택 · 등록 해제해도 원본은 그대로입니다.':x&&count?`${x.classes} · ${x.path}`:'빈 공간을 드래그해 여러 항목을 선택할 수 있습니다.';
+ root.querySelector('[data-selected-path]').textContent=x&&count===1?`${x.classes} · ${x.path}`:'';
  root.querySelector('[data-action=unregister-selected]').disabled=!model.canMutate||count===0;
 }
 function commitSelection(){send('select-many',{ids:[...selected],value:model.selectionScope});}
@@ -70,11 +70,12 @@ function render(){
  root.querySelector('[data-action=next]').disabled=model.busy||model.page+1>=model.pages;
  const x=model.selected;
  root.querySelector('[data-selected-name]').textContent=x?x.name+(x.accessible?'':' · 원본 확인 필요'):'선택한 자료 없음';
- root.querySelector('[data-selected-path]').textContent=x?`${x.classes} · ${x.path}`:'파일을 선택하면 전체 이름과 원본 경로를 확인할 수 있습니다.';
+ root.querySelector('[data-selected-path]').textContent=x?`${x.classes} · ${x.path}`:'';
  root.querySelector('.pg-selected-icon').innerHTML=icon(x?typeIcon(x.kind):'archive');
  paintSelection();
  root.querySelector('[data-status]').textContent=model.status;
  root.querySelector('.pg-footer').title=model.status;
+ root.querySelector('.pg-footer').hidden=!(model.status||model.busy||model.hasPending);
  root.querySelector('[data-action=operation]').disabled=!(model.busy||model.hasPending);
  renderPopup();
  if(focused&&!popup.open&&context.hidden)restoreFocus(focused);

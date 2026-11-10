@@ -33,8 +33,6 @@ internal sealed class ClipboardShelfWindow : Appearance.ProductWindow
 
         var top = new StackPanel();
         DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-        top.Children.Add(new TextBlock { Text = "복사한 내용을 직접 선택해 보관합니다. 자동으로 기록하지 않아요.",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
         var save = new Button { Content = "현재 복사한 내용 보관", Padding = new Thickness(12, 7, 12, 7),
             HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) };
         save.Click += async (_, _) => await RunAsync(SaveClipboardAsync);

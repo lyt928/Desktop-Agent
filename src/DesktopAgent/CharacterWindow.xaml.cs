@@ -45,6 +45,7 @@ public partial class CharacterWindow : Window
     private bool bubblePending;
 
     public event EventHandler? NotificationSuppressionChanged;
+    public event EventHandler? DoubleClicked;
 
     public void SetMode(CompanionMode mode)
     {
@@ -108,10 +109,6 @@ public partial class CharacterWindow : Window
             UpdatePose();
         };
         bubbleTimer.Tick += (_, _) => HideBubble();
-        ManualHint.Opened += (_, _) => {
-            if (PresentationSource.FromVisual(ManualHint.Child) is HwndSource source)
-                NativeWindow.Configure(source.Handle, clickThrough: true);
-        };
         NotificationBubble.Opened += (_, _) => {
             if (PresentationSource.FromVisual(NotificationText) is HwndSource source)
                 NativeWindow.Configure(source.Handle, clickThrough: true);
@@ -122,7 +119,6 @@ public partial class CharacterWindow : Window
                 NativeWindow.Configure(source.Handle, clickThrough: true);
         };
         LocationChanged += (_, _) => {
-            if (ManualHint.IsOpen) { ManualHint.HorizontalOffset += 1; ManualHint.HorizontalOffset -= 1; }
             if (TimerBadge.IsOpen) {
                 EnsureTimerBadgeSpace();
                 TimerBadge.HorizontalOffset += 1;
@@ -310,6 +306,13 @@ public partial class CharacterWindow : Window
     private void OnPress(object sender, MouseButtonEventArgs e)
     {
         if (menuOpen) return;
+        // The first click already started the greeting; the second opens the glance board without restarting it.
+        if (e.ClickCount == 2 && !IsMouseCaptured)
+        {
+            e.Handled = true;
+            DoubleClicked?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         if (Mode is CompanionMode.Manual or CompanionMode.Dance) SetMode(CompanionMode.Normal);
         greetingClock.Reset();
         storageReactionActive = false; // Pointer interaction owns subsequent poses.

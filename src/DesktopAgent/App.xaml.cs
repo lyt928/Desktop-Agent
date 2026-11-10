@@ -51,6 +51,9 @@ public partial class App : Application
     public System.Func<System.Threading.Tasks.Task<string?>>? NewsKeyReader { get; set; }
     private Features.News.NewsService? news;
     private Features.News.NewsWindow? newsWindow;
+    public string? DashboardSettingsPath { get; set; }
+    private Features.Dashboard.DashboardSettings? dashboardSettings;
+    private Features.Dashboard.DashboardWindow? dashboard;
     private readonly System.Windows.Threading.DispatcherTimer newsTimer = new() { Interval = System.TimeSpan.FromMinutes(1) };
     public string WeatherDataPath {get;set;}=Features.Weather.WeatherStore.DefaultPath;
     public System.Func<System.Threading.Tasks.Task<string>>? WeatherKeyReader {get;set;}
@@ -87,16 +90,7 @@ public partial class App : Application
         chatCleanup.Tick += async (_,_)=>await StartMaintenanceAsync();
         chatCleanup.Start();
         _ = StartMaintenanceAsync();
-        FeatureCatalog.ConfigureRecording(async () => {
-            if (IsStopping) return;
-            if (recording == null) {
-                var recordingStore = new Features.Recording.RecordingStore(RecordingRoot ?? Features.Recording.RecordingStore.DefaultRoot);
-                recording = new Features.Recording.RecordingWindow(recordingStore,processor:new Features.Recording.RecordingProcessor(recordingStore,
-                    (request,stop)=>(chatAi??=new Features.Chat.ChatAiConnection()).SendRecordingAsync(request,stop)));
-                recording.ScheduleRequested = async input => { OpenChat(); var target = chat!; await target.ImportScheduleAsync(input); };
-                recording.Show(); await recording.InitializeAsync();
-            } else { recording.Show(); recording.Activate(); }
-        });
+        FeatureCatalog.ConfigureRecording(() => _ = OpenRecordingAsync());
         news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
             notify: text => mainCharacter.ShowNotification(text));
         Common.Navigation.FeatureCatalog.ConfigureNews(() => {
@@ -110,12 +104,7 @@ public partial class App : Application
         });
         weather=new Features.Weather.WeatherService(new Features.Weather.WeatherStore(WeatherDataPath),new Features.Weather.KmaWeatherClient(),WeatherKeyReader,
             notify:text=>mainCharacter.ShowNotification(text),suppressed:()=>mainCharacter.IsNotificationSuppressed||!mainCharacter.IsVisible);
-        FeatureCatalog.ConfigureWeather(()=>
-        {
-            if (IsStopping) return;
-            if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherForecastWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
-            weatherWindow.Show();weatherWindow.Activate();_=weather.RefreshAsync();
-        });
+        FeatureCatalog.ConfigureWeather(OpenWeather);
         tray = new TrayController(mainCharacter, RequestShutdown);
         var notificationPresenter = new CharacterNotificationPresenter(mainCharacter);
         var localNotifications = new LocalNotificationService(
@@ -130,6 +119,7 @@ public partial class App : Application
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.TimeChanged += OnNotificationTimeChanged;
         SystemEvents.PowerModeChanged += OnNewsPowerModeChanged;
+        mainCharacter.DoubleClicked += async (_, _) => await OpenDashboardAsync(mainCharacter);
         mainCharacter.MouseRightButtonUp += (_, args) =>
         {
             tray.ShowMenu();
@@ -175,6 +165,22 @@ public partial class App : Application
         if (character is { IsNotificationSuppressed: false })
             notifications?.RequestImmediateCheck();
         if(weather is not null)_=weather.TickAsync();
+    }
+
+    internal string RecordingStoreRoot => RecordingRoot ?? Features.Recording.RecordingStore.DefaultRoot;
+
+    // Opens the recording window; with an ID (an imported audio file) it also selects that recording.
+    internal async System.Threading.Tasks.Task OpenRecordingAsync(string? selectId = null)
+    {
+        if (IsStopping) return;
+        if (recording == null) {
+            var recordingStore = new Features.Recording.RecordingStore(RecordingStoreRoot);
+            recording = new Features.Recording.RecordingWindow(recordingStore,processor:new Features.Recording.RecordingProcessor(recordingStore,
+                (request,stop)=>(chatAi??=new Features.Chat.ChatAiConnection()).SendRecordingAsync(request,stop)));
+            recording.ScheduleRequested = async input => { OpenChat(); var target = chat!; await target.ImportScheduleAsync(input); };
+            recording.Show(); await recording.InitializeAsync();
+        } else { recording.Show(); recording.Activate(); }
+        if (selectId is not null) await recording.ShowRecordingAsync(selectId);
     }
 
     private void OpenChat()
@@ -275,6 +281,30 @@ public partial class App : Application
         calendar = new CalendarWindow(workItems!, character);
         calendar.Closed += (_, _) => calendar = null;
         calendar.Open();
+    }
+
+    private void OpenWeather()
+    {
+        if (IsStopping || weather is null) return;
+        if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherForecastWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
+        weatherWindow.Show();weatherWindow.Activate();_=weather.RefreshAsync();
+    }
+
+    private async System.Threading.Tasks.Task OpenDashboardAsync(CharacterWindow character)
+    {
+        if (IsStopping) return;
+        if (dashboard is not null) { dashboard.Open(); return; }
+        if (dashboardSettings is null)
+        {
+            var loaded = new Features.Dashboard.DashboardSettings(DashboardSettingsPath);
+            await loaded.LoadAsync();
+            if (IsStopping) return;
+            dashboardSettings = loaded;
+        }
+        if (dashboard is not null) { dashboard.Open(); return; }
+        dashboard = new Features.Dashboard.DashboardWindow(workItems!, dashboardSettings, character, weather, OpenWeather);
+        dashboard.Closed += (_, _) => dashboard = null;
+        dashboard.Open();
     }
 
     private void OnNewsPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)

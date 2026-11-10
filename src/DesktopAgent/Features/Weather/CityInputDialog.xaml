@@ -6,13 +6,12 @@
         Background="Transparent" Foreground="{DynamicResource Theme.ink}">
     <Grid Margin="24">
         <StackPanel VerticalAlignment="Center">
-            <!-- 안내 텍스트: 줄바꿈과 여유 공간 확보 -->
-            <TextBlock Text="조회할 도시 이름을 입력하세요&#x0a;(예: 서울, 부산, 화성, 인천)" 
+            <TextBlock Text="도시"
                        FontSize="13" Margin="0,0,0,14" Foreground="{DynamicResource Theme.muted}"
                        TextWrapping="Wrap" LineHeight="18"/>
             
             <!-- 입력 텍스트박스 -->
-            <TextBox x:Name="CityTextBox" Height="34" Padding="8,6" FontSize="14"
+            <TextBox x:Name="CityTextBox" AutomationProperties.Name="도시" Height="34" Padding="8,6" FontSize="14"
                      Background="{DynamicResource Theme.field}" Foreground="{DynamicResource Theme.ink}" BorderBrush="{DynamicResource Theme.control-edge}"
                      VerticalContentAlignment="Center"/>
             

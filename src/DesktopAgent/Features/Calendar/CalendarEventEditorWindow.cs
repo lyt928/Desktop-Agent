@@ -83,13 +83,7 @@ internal sealed class CalendarEventEditorWindow : DesktopAgent.Appearance.Produc
         AddRow(fields, "시작", MakeDateTimePanel(startDateInput, startTimeInput));
         AddRow(fields, "종료", MakeDateTimePanel(endDateInput, endTimeInput), endLabel);
         AddRow(fields, "시간 옵션", noEndInput);
-        fields.Children.Add(new TextBlock
-        {
-            Text = "시각은 현재 Windows 시간대로 저장됩니다. 시간은 24시간 형식으로 입력해 주세요 (예: 15:30).",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Margin = new Thickness(124, 0, 0, 2)
-        });
+        startTimeInput.ToolTip = endTimeInput.ToolTip = "시각 (HH:mm) · " + TimeZoneInfo.Local.DisplayName;
         fields.Children.Add(validationText);
 
         if (item is null)

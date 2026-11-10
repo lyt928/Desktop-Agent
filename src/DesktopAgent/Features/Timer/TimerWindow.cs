@@ -15,7 +15,6 @@ public sealed class TimerWindow : DesktopAgent.Appearance.ProductWindow
     private readonly TextBlock countdownMessage = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
     private readonly TextBlock clock = new();
     private readonly TextBlock phase = new();
-    private readonly TextBlock countHint = new();
     private readonly TextBlock progress = new() { TextAlignment = TextAlignment.Center, FontSize = 16 };
     private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
     private readonly PomodoroSession session;
@@ -106,8 +105,6 @@ public sealed class TimerWindow : DesktopAgent.Appearance.ProductWindow
         AddRow("집중 시간", FocusHours, FocusMinutes);
         AddRow("휴식 시간", BreakHours, BreakMinutes);
         AddRow("추가 반복", ExtraRepeats);
-        countHint.Margin = new Thickness(10, 0, 0, 10); countHint.FontSize = 12;
-        pomodoroSettings.Children.Add(countHint);
         var longInputs = new StackPanel { Orientation = Orientation.Horizontal };
         longInputs.Children.Add(LongHours); longInputs.Children.Add(LongMinutes);
         var longRow = Row(LongBreakEnabled, longInputs); pomodoroSettings.Children.Add(longRow);
@@ -255,7 +252,7 @@ public sealed class TimerWindow : DesktopAgent.Appearance.ProductWindow
         phase.Text = general ? "타이머 · 준비" : "집중 · 준비";
         clock.Text = general ? $"{Hours.Value:D2}:{Minutes.Value:D2}:{Seconds.Value:D2}"
             : $"{FocusHours.Value:D2}:{FocusMinutes.Value:D2}:00";
-        countHint.Text = $"추가 반복 {ExtraRepeats.Value}회 · 집중 총 {ExtraRepeats.Value + 1}회 (0회면 한 번만 진행)";
+        System.Windows.Automation.AutomationProperties.SetHelpText(ExtraRepeats, $"집중 총 {ExtraRepeats.Value + 1}회");
         progress.Text = "";
         if (general && timer.State != CountdownState.Ready) {
             var seconds = (long)Math.Ceiling(timer.RemainingMilliseconds / 1000d);

@@ -26,7 +26,7 @@ public sealed partial class SettingsWindow
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 20) }; DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         var close = AddButton("CloseSettings", "닫기", Close);close.Width = 34;close.Height = 34;close.Margin = new Thickness(12, 0, 0, 0);
         close.Content = ProductWindow.DrawIcon("M 4,4 L 16,16 M 16,4 L 4,16");AutomationProperties.SetName(close, "닫기");DockPanel.SetDock(close, Dock.Right);header.Children.Add(close);
-        var heading = new StackPanel(); heading.Children.Add(Heading("설정", 27));heading.Children.Add(Description("나에게 맞는 색과 메뉴로 정리해 보세요."));header.Children.Add(heading);
+        header.Children.Add(Heading("설정", 27));
         header.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource is TextBlock) DragMove(); };
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 18) };
         DockPanel.SetDock(navigation, Dock.Top);root.Children.Add(navigation);
@@ -39,13 +39,13 @@ public sealed partial class SettingsWindow
         var appearance = new StackPanel();AddThemePreview(appearance);AddThemes(appearance);
         var menus = new StackPanel();AddMenuSettings(menus);
         var companion = new StackPanel();companion.Children.Add(Heading("캐릭터와 집중", 21));
-        var interaction = Description("캐릭터를 가볍게 클릭하면 인사합니다. 직접 조작은 방향키로 이동하고 Esc로 끝낼 수 있습니다. Dance는 10초 동안 재생됩니다.");
-        RegisterName("Setting_CharacterInteraction", interaction);companion.Children.Add(interaction);
+        AutomationProperties.SetHelpText(companion, "캐릭터 클릭으로 인사, 방향키로 직접 이동, Esc로 종료합니다.");
         var effects = new CheckBox { Name = "StorageEffects", IsChecked = character.StorageEffectsEnabled, Style = (Style)FindResource("SettingsSwitch") };
         RegisterName("StorageEffects", effects);AutomationProperties.SetName(effects,"펫 창고 반응 표시");
         effects.Checked += (_,_) => character.SetStorageEffectsEnabled(true);effects.Unchecked += (_,_) => character.SetStorageEffectsEnabled(false);
-        companion.Children.Add(SwitchRow("펫 창고 반응 표시", effects, "이번 실행에 적용됩니다."));
-        companion.Children.Add(Description("집중 모드는 자동 배회와 알림을 잠시 멈춥니다. 창 숨김과 작업 취소, 앱 종료는 각각 별도의 동작입니다."));
+        AutomationProperties.SetHelpText(effects, "이번 실행에 적용됩니다.");
+        AutomationProperties.SetHelpText(focus, "자동 배회와 알림을 잠시 멈춥니다.");
+        companion.Children.Add(SwitchRow("펫 창고 반응 표시", effects));
         var tabs = new List<(Button Button, ScrollViewer Page)>();
         foreach (var (id, title, body) in new[] { ("Appearance", "모양", appearance), ("Menus", "메뉴 표시", menus), ("Character", "캐릭터", companion) })
         {
@@ -63,20 +63,23 @@ public sealed partial class SettingsWindow
     private static TextBlock Description(string text)
     {
         var block=new TextBlock {Text=text,FontSize=12,LineHeight=19,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,14)};
-        block.SetResourceReference(TextBlock.ForegroundProperty,"Theme.muted");return block;
+        block.SetResourceReference(TextBlock.ForegroundProperty,"Theme.muted");
+        var style = new Style(typeof(TextBlock));
+        var empty = new DataTrigger { Binding = new System.Windows.Data.Binding(nameof(TextBlock.Text)) { RelativeSource = System.Windows.Data.RelativeSource.Self }, Value = "" };
+        empty.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));style.Triggers.Add(empty);block.Style=style;
+        return block;
     }
-    private static FrameworkElement SwitchRow(string title, CheckBox toggle, string? hint=null)
+    private static FrameworkElement SwitchRow(string title, CheckBox toggle)
     {
         var row=new DockPanel {LastChildFill=true};DockPanel.SetDock(toggle,Dock.Right);toggle.VerticalAlignment=VerticalAlignment.Center;toggle.Margin=new Thickness(14,0,0,0);row.Children.Add(toggle);
         var label=new StackPanel {VerticalAlignment=VerticalAlignment.Center};label.Children.Add(new TextBlock {Text=title,FontSize=14,TextWrapping=TextWrapping.Wrap});
-        if(hint is not null){var note=Description(hint);note.Margin=new Thickness(0,3,0,0);label.Children.Add(note);}row.Children.Add(label);
+        row.Children.Add(label);
         var frame=new Border {Child=row,Padding=new Thickness(0,12,0,12),BorderThickness=new Thickness(0,0,0,1)};frame.SetResourceReference(Border.BorderBrushProperty,"Theme.rule");return frame;
     }
     private void AddMenuSettings(Panel parent)
     {
-        parent.Children.Add(Heading("필요한 메뉴만 남기세요",21));
-        parent.Children.Add(Description("스위치를 끄면 원형·세로·트레이 메뉴에서 숨깁니다. 진행 중인 작업과 저장된 자료는 유지됩니다. 설정과 앱 종료는 항상 열 수 있습니다."));
-        var notice=Description(MenuVisibility.LoadError??"변경 사항은 이 PC에 자동으로 저장됩니다.");AutomationProperties.SetLiveSetting(notice,AutomationLiveSetting.Polite);
+        parent.Children.Add(Heading("메뉴 표시",21));
+        var notice=Description(MenuVisibility.LoadError??"");AutomationProperties.SetLiveSetting(notice,AutomationLiveSetting.Polite);
         parent.Children.Add(notice);
         var options=new List<(string Id,CheckBox Toggle)>();bool updating=false,saving=false;
         var reset=AddButton("ShowAllMenuItems","모두 표시",()=>{});reset.Width=112;reset.Margin=new Thickness(0,0,0,12);parent.Children.Add(reset);
@@ -92,8 +95,8 @@ public sealed partial class SettingsWindow
                 async void Save(object? sender,RoutedEventArgs args)
                 {
                     if(updating||saving)return;saving=true;foreach(var item in options)item.Toggle.IsEnabled=false;reset.IsEnabled=false;
-                    notice.Text="메뉴 표시 설정을 저장하는 중…";
-                    try {await MenuVisibility.SetVisibleAsync(feature.Id,toggle.IsChecked==true);notice.Text="메뉴 표시 설정을 저장했습니다.";}
+                    notice.Text="저장 중…";
+                    try {await MenuVisibility.SetVisibleAsync(feature.Id,toggle.IsChecked==true);notice.Text="저장됨";}
                     catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){updating=true;toggle.IsChecked=MenuVisibility.IsVisible(feature.Id);updating=false;notice.Text="설정을 저장하지 못했습니다. 기존 표시 상태를 유지했습니다.";}
                     finally {saving=false;foreach(var item in options)item.Toggle.IsEnabled=true;reset.IsEnabled=true;}
                 }
@@ -104,7 +107,7 @@ public sealed partial class SettingsWindow
         MenuVisibility.Changed+=Sync;Closed+=(_,_)=>MenuVisibility.Changed-=Sync;
         reset.Click+=async(_,_)=>{
             if(saving)return;saving=true;reset.IsEnabled=false;foreach(var item in options)item.Toggle.IsEnabled=false;
-            try {await MenuVisibility.ShowAllAsync();notice.Text="모든 메뉴 항목을 표시합니다.";}
+            try {await MenuVisibility.ShowAllAsync();notice.Text="저장됨";}
             catch(Exception ex)when(ex is IOException or UnauthorizedAccessException){notice.Text="설정을 저장하지 못했습니다. 다시 시도해 주세요.";}
             finally {saving=false;reset.IsEnabled=true;foreach(var item in options)item.Toggle.IsEnabled=true;}
         };
@@ -114,12 +117,6 @@ public sealed partial class SettingsWindow
         var gradient=new LinearGradientBrush {StartPoint=new Point(0,0),EndPoint=new Point(1,1)};
         var content=new StackPanel {Margin=new Thickness(20,18,20,18)};
         var title=Heading(AppTheme.Current.Name,22);content.Children.Add(title);
-        var hint=Description("테마 미리보기 · 모든 창에 같은 색을 적용합니다.");content.Children.Add(hint);
-        var samples=new StackPanel {Orientation=Orientation.Horizontal};content.Children.Add(samples);
-        foreach(var (text,selected) in new[]{("선택한 항목",true),("본문과 보조 설명",false)}) {
-            var label=new TextBlock {Text=text,FontSize=12};label.SetResourceReference(TextBlock.ForegroundProperty,selected?"Theme.accent-ink":"Theme.ink");
-            var swatch=new Border {Child=label,CornerRadius=new CornerRadius(10),Padding=new Thickness(10,7,10,7),Margin=new Thickness(0,0,8,0)};swatch.SetResourceReference(Border.BackgroundProperty,selected?"Theme.accent":"Theme.field");samples.Children.Add(swatch);
-        }
         var preview=new Border {Child=content,Background=gradient,CornerRadius=new CornerRadius(24),Margin=new Thickness(0,0,0,16),IsHitTestVisible=false};
         parent.Children.Add(preview);
         void Refresh()
@@ -130,7 +127,7 @@ public sealed partial class SettingsWindow
             gradient.GradientStops.Add(new GradientStop(AppTheme.Brush(dark?"field":"accent").Color,0));
             gradient.GradientStops.Add(new GradientStop(AppTheme.Brush(dark?"solid":"ink").Color,1));
             preview.Background=SystemParameters.HighContrast?AppTheme.Brush("solid"):gradient;
-            title.Foreground=hint.Foreground=AppTheme.Brush(SystemParameters.HighContrast||dark?"ink":"accent-ink");
+            title.Foreground=AppTheme.Brush(SystemParameters.HighContrast||dark?"ink":"accent-ink");
         }
         Refresh();AppTheme.Changed+=Refresh;Closed+=(_,_)=>AppTheme.Changed-=Refresh;
     }

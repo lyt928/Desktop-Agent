@@ -59,7 +59,8 @@ public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWin
     private Task aiTask = Task.CompletedTask;
     private sealed record Row(RecordingInfo Info)
     {
-        public string Label => $"{Info.Created.ToLocalTime():MM월 dd일  HH:mm}\n{Clock(Info.DurationSeconds)} · {(Info.Synthetic ? "합성 시험" : StateLabel)}";
+        public string Label => $"{Info.Created.ToLocalTime():MM월 dd일  HH:mm}\n{Clock(Info.DurationSeconds)} · {(Info.Synthetic ? "합성 시험" : StateLabel)}" +
+            (Info.Device.StartsWith(RecordingStore.ImportedPrefix, StringComparison.Ordinal) ? "\n" + Info.Device : "");
         private string StateLabel => Info.DeletedAt != null ? "휴지통 · 복원 가능" : Info.State switch { "Saved" => "저장됨", "Interrupted" => "중단 · 원본 보존", "Recording" => "녹음 중", _ => "복구 확인 필요" };
     }
     public RecordingWindow(RecordingStore store, Func<RecordingDevice, IRecordingInput>? createInput = null, Func<RecordingDevice[]>? enumerateDevices = null,
@@ -93,13 +94,34 @@ public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWin
         catch { status.Text = "녹음 저장소 확인 실패 · 기존 원본은 보존됩니다."; }
         finally { busy = false; UpdateState(); }
     }
+    // Shows a recording imported from a dropped file. Selecting it sends nothing; the user still presses
+    // 전사/요약 and confirms the transfer preview.
+    public async Task ShowRecordingAsync(string id)
+    {
+        Show(); Activate();
+        if (busy || Session.Active || aiCancellation is not null)
+        {
+            status.Text = "가져온 음성을 목록에 추가했어요. 지금 작업이 끝나면 목록에서 선택해 주세요.";
+            return;
+        }
+        busy = true; UpdateState();
+        try
+        {
+            trashView.IsChecked = false;
+            await LoadRowsAsync(id);
+            status.Text = "가져온 음성을 선택했어요. ‘전사 만들기’를 누르면 보낼 내용과 예상 비용을 먼저 보여 드려요. 아직 아무것도 보내지 않았어요.";
+        }
+        catch { status.Text = "녹음 목록을 읽지 못했습니다. 다시 새로고침해 주세요."; }
+        finally { busy = false; UpdateState(); }
+    }
+
     private Button Add(Panel panel, string title, Func<Task> action, string? successNotice = null)
     {
         var button = new Button { Content = title, Margin = new Thickness(0, 3, 0, 3), Padding = new Thickness(6) };
         button.Click += async (_, _) => {
             if (busy || aiCancellation is not null) return;
             busy = true; UpdateState();
-            try { await action(); status.Text = successNotice ?? (Session.Status == "대기" ? "원본은 이 PC에 보존됩니다." : Session.Status); }
+            try { await action(); status.Text = successNotice ?? (Session.Status == "대기" ? "" : Session.Status); }
             catch (OperationCanceledException) { managementStatus.Text = "작업을 취소했습니다. 원본은 보존됩니다."; }
             catch (Exception e) { status.Text = e is InvalidOperationException ? e.Message : "작업 실패 · 원본은 보존됩니다. 장치와 저장 공간을 확인해 주세요."; }
             finally { busy = false; UpdateState(); }
@@ -148,7 +170,7 @@ public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWin
         restore.IsEnabled = !busy && !active && trashView.IsChecked == true;
         if(aiConfirm is not null)aiConfirm.IsEnabled=!busy&&!active&&approvedRecording is not null;
         badgeText.Text = $"{Session.Status} · {Session.Seconds:F1}초\n{Session.DeviceName}";
-        if (active || previousStatus != Session.Status) status.Text = active ? badgeText.Text : Session.Status == "대기" ? "원본은 이 PC에 보존됩니다." : Session.Status;
+        if (active || previousStatus != Session.Status) status.Text = active ? badgeText.Text : Session.Status == "대기" ? "" : Session.Status;
         previousStatus = Session.Status;
         UpdateWorkspaceState();
         if (wasRecording && !active && !busy && !shuttingDown) _ = CaptureFinishedAsync();
@@ -254,8 +276,8 @@ public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWin
         showingSummary=transcript?.Summary.Length is >0;RenderResult();
         aiStatus.Text=state.State switch
         {
-            "transcribed"=>"전사 결과를 저장했습니다. 문장별 시각에서 원본을 확인할 수 있습니다.",
-            "summarized"=>"요약 결과를 저장했습니다. 근거 구간에서 내용을 확인해 주세요.",
+            "transcribed"=>"전사 저장됨",
+            "summarized"=>"요약 저장됨",
             "ready"=>state.LastOutcome?.Status==AiStatus.NotSent?"전송되지 않았습니다. 연결 상태를 확인한 뒤 다시 선택해 주세요.":"저장된 AI 결과가 없습니다.",
             "expired"=>"결과의 30일 보관 기간이 끝났습니다. 원본은 보존되며 재전송하지 않습니다.",
             "cancelled"=>"처리를 중단했습니다. 비용·전송 결과 확인이 필요할 수 있습니다. 자동 재시도하지 않습니다.",
