@@ -104,12 +104,7 @@ public partial class App : Application
         });
         weather=new Features.Weather.WeatherService(new Features.Weather.WeatherStore(WeatherDataPath),new Features.Weather.KmaWeatherClient(),WeatherKeyReader,
             notify:text=>mainCharacter.ShowNotification(text),suppressed:()=>mainCharacter.IsNotificationSuppressed||!mainCharacter.IsVisible);
-        FeatureCatalog.ConfigureWeather(()=>
-        {
-            if (IsStopping) return;
-            if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherForecastWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
-            weatherWindow.Show();weatherWindow.Activate();_=weather.RefreshAsync();
-        });
+        FeatureCatalog.ConfigureWeather(OpenWeather);
         tray = new TrayController(mainCharacter, RequestShutdown);
         var notificationPresenter = new CharacterNotificationPresenter(mainCharacter);
         var localNotifications = new LocalNotificationService(
@@ -288,6 +283,13 @@ public partial class App : Application
         calendar.Open();
     }
 
+    private void OpenWeather()
+    {
+        if (IsStopping || weather is null) return;
+        if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherForecastWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
+        weatherWindow.Show();weatherWindow.Activate();_=weather.RefreshAsync();
+    }
+
     private async System.Threading.Tasks.Task OpenDashboardAsync(CharacterWindow character)
     {
         if (IsStopping) return;
@@ -300,7 +302,7 @@ public partial class App : Application
             dashboardSettings = loaded;
         }
         if (dashboard is not null) { dashboard.Open(); return; }
-        dashboard = new Features.Dashboard.DashboardWindow(workItems!, dashboardSettings, character);
+        dashboard = new Features.Dashboard.DashboardWindow(workItems!, dashboardSettings, character, weather, OpenWeather);
         dashboard.Closed += (_, _) => dashboard = null;
         dashboard.Open();
     }

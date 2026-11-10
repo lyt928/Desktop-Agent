@@ -30,6 +30,9 @@ h2{font-size:14px;font-weight:600;margin:0;color:var(--ui-muted)}
 .big{font-size:28px;font-weight:600;line-height:1.3;margin:0}
 .lead{font-size:14px;font-weight:600;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+.weather-row{display:flex;align-items:center;gap:16px}
+.rain{font-size:14px;margin:0}.rain.alert{font-weight:600;padding:4px 12px;border-radius:12px;background:var(--ui-selected);align-self:flex-start}
+#weather-body{display:flex;flex-direction:column;gap:8px}
 .chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .chips li{display:flex;align-items:center;border-radius:12px;background:var(--ui-surface);border:1px solid var(--ui-edge);max-width:100%}
 .chips .open{padding:4px 4px 4px 12px;background:none;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}

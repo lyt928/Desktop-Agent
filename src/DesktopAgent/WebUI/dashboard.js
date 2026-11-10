@@ -2,7 +2,7 @@
 // All stored strings (titles, names, addresses) go through textContent only.
 const $=id=>document.getElementById(id);
 const send=(type,extra={})=>window.chrome.webview.postMessage({type,...extra});
-const TILE_NAMES={'todos':'할 일','next-event':'다음 일정','holiday':'다음 공휴일','shortcuts':'바로가기'};
+const TILE_NAMES={'todos':'할 일','weather':'날씨','next-event':'다음 일정','holiday':'다음 공휴일','shortcuts':'바로가기'};
 const WEEK=['일','월','화','수','목','금','토'];
 let model=null,menuTile=null,undoTile=null,undoTimer=0,renderedDay='';
 
@@ -58,6 +58,34 @@ function renderHoliday(s,now){
     body.append(el('p',s.holiday.days===0?'오늘':`D-${s.holiday.days}`,'big'),el('p',s.holiday.name,'lead'),el('p',`${d.getMonth()+1}월 ${d.getDate()}일 (${WEEK[d.getDay()]})`,'muted'));}
   else body.append(el('p',s.holidayDataMissing?'이후 공휴일 자료가 아직 없습니다.':'1년 안에 공휴일이 없습니다.','muted'));
 }
+function deg(n){return n==null?'–':`${Math.round(n)}℃`;}
+function issued(w){const d=new Date(w.issuedAt);return `기상청 ${d.getMonth()+1}월 ${d.getDate()}일 ${hm(d)} 발표`;}
+function renderWeather(now){
+  const w=model.weather,body=$('weather-body');body.replaceChildren();
+  const source=[w.region,w.busy?'불러오는 중…':null].filter(Boolean);
+  if(w.state==='setup'){
+    const b=el('button','날씨 설정 필요','quiet');b.type='button';b.onclick=()=>send('open-weather');
+    body.append(b,el('p','지역과 API 키를 확인하면 이곳에 오늘 날씨가 보입니다.','muted'));
+  }else if(w.state==='unavailable'){
+    body.append(el('p','날씨 자료 없음','lead'),el('p',w.message||'','muted'));
+  }else if(w.state==='stale'){
+    // An old forecast is not shown as today's weather; only when it was issued.
+    body.append(el('p','예보가 오래되었습니다','lead'),el('p','새로고침하면 최신 예보를 가져옵니다.','muted'));
+    source.push(issued(w));
+  }else{
+    const row=el('div',null,'weather-row');
+    row.append(el('p',deg(w.now),'big'));
+    const side=el('div');side.append(el('p',w.sky||'','lead'),el('p',`최저 ${deg(w.minimum)} · 최고 ${deg(w.maximum)}`,'muted'));
+    row.append(side);body.append(row);
+    let rain;
+    if(!w.rainData)rain=el('p','오늘 남은 시간 강수 자료 없음','muted');
+    else if(!w.rainAt)rain=el('p','오늘 비 소식 없음','rain');
+    else{const at=new Date(w.rainAt),pop=w.rainPop==null?'':` · 강수확률 ${w.rainPop}%`;
+      rain=el('p',(w.rainNow?`지금 ${w.rainKind}`:`${hm(at)}부터 ${w.rainKind}`)+pop,'rain alert');}
+    body.append(rain);source.push(issued(w));
+  }
+  $('weather-source').textContent=source.join(' · ');
+}
 function renderShortcuts(){
   const list=$('shortcut-list');list.replaceChildren();
   for(const sc of model.shortcuts){
@@ -81,7 +109,7 @@ function render(){
   $('all-hidden').hidden=hidden.size<Object.keys(TILE_NAMES).length;
   // Temporary way back until the edit screen (step 8) owns tile visibility.
   $('restore').hidden=hidden.size===0;$('restore').textContent=`숨긴 타일 ${hidden.size}개 다시 보기`;
-  renderTodos(s,now);renderEvents(s,now);renderHoliday(s,now);renderShortcuts();
+  renderTodos(s,now);renderWeather(now);renderEvents(s,now);renderHoliday(s,now);renderShortcuts();
 }
 
 function addMenuButtons(){
@@ -123,13 +151,19 @@ document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;e.preventDefault();
   if(menuTile)closeMenu(true);else if(!$('shortcut-form').hidden)closeForm();else send('close');
 });
+let prepared=false;
+window.addEventListener('error',e=>send('page-error',{message:`${e.message} @${e.lineno}`}));
 window.chrome.webview.addEventListener('message',e=>{
   const data=e.data;
-  if(data.type==='model'){model=data;render();}
+  // 'prepared' after the first full render lets the host snapshot and reveal the page (same handshake as storage.js).
+  if(data.type==='model'){model=data;render();if(!prepared){prepared=true;send('prepared');}}
   if(data.type==='shortcut-result'){$('shortcut-save').disabled=false;if(data.ok)closeForm();else $('shortcut-error').textContent=data.message||'저장하지 못했습니다.';}
   if(data.type==='notice'){$('notice').hidden=false;$('notice').textContent=data.message;}
 });
 // Relative times ("10분 후") are recomputed locally; a new day asks the app for fresh data.
 setInterval(()=>{if(!model)return;if(new Date().toDateString()!==renderedDay)send('refresh');else render();},30000);
 addMenuButtons();
-send('ready');
+// appearance.js is deferred: announce readiness only after it listens, or the theme reply is lost
+// and appearance.css keeps the body hidden for good.
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>send('ready'),{once:true});
+else send('ready');
