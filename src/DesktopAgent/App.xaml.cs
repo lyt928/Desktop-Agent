@@ -51,6 +51,9 @@ public partial class App : Application
     public System.Func<System.Threading.Tasks.Task<string?>>? NewsKeyReader { get; set; }
     private Features.News.NewsService? news;
     private Features.News.NewsWindow? newsWindow;
+    public string? DashboardSettingsPath { get; set; }
+    private Features.Dashboard.DashboardSettings? dashboardSettings;
+    private Features.Dashboard.DashboardWindow? dashboard;
     private readonly System.Windows.Threading.DispatcherTimer newsTimer = new() { Interval = System.TimeSpan.FromMinutes(1) };
     public string WeatherDataPath {get;set;}=Features.Weather.WeatherStore.DefaultPath;
     public System.Func<System.Threading.Tasks.Task<string>>? WeatherKeyReader {get;set;}
@@ -121,6 +124,7 @@ public partial class App : Application
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.TimeChanged += OnNotificationTimeChanged;
         SystemEvents.PowerModeChanged += OnNewsPowerModeChanged;
+        mainCharacter.DoubleClicked += async (_, _) => await OpenDashboardAsync(mainCharacter);
         mainCharacter.MouseRightButtonUp += (_, args) =>
         {
             tray.ShowMenu();
@@ -282,6 +286,23 @@ public partial class App : Application
         calendar = new CalendarWindow(workItems!, character);
         calendar.Closed += (_, _) => calendar = null;
         calendar.Open();
+    }
+
+    private async System.Threading.Tasks.Task OpenDashboardAsync(CharacterWindow character)
+    {
+        if (IsStopping) return;
+        if (dashboard is not null) { dashboard.Open(); return; }
+        if (dashboardSettings is null)
+        {
+            var loaded = new Features.Dashboard.DashboardSettings(DashboardSettingsPath);
+            await loaded.LoadAsync();
+            if (IsStopping) return;
+            dashboardSettings = loaded;
+        }
+        if (dashboard is not null) { dashboard.Open(); return; }
+        dashboard = new Features.Dashboard.DashboardWindow(workItems!, dashboardSettings, character);
+        dashboard.Closed += (_, _) => dashboard = null;
+        dashboard.Open();
     }
 
     private void OnNewsPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)

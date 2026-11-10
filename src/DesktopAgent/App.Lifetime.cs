@@ -72,6 +72,7 @@ public partial class App
             await ReleaseAsync("calendar-window", () => { calendar?.Close(); return Task.CompletedTask; });
             await ReleaseAsync("news-window", () => { newsWindow?.Close(); return Task.CompletedTask; });
             await ReleaseAsync("weather-window", () => { weatherWindow?.Close(); return Task.CompletedTask; });
+            await ReleaseAsync("dashboard-window", () => { dashboard?.Close(); return Task.CompletedTask; });
             await ReleaseAsync("tray", () => { tray?.Dispose(); return Task.CompletedTask; });
             resourcesReleased = shutdownErrors.Count == 0;
             accepted = true;

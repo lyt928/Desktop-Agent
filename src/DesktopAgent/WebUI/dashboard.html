@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'none'; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>한눈에 보기</title><link rel="stylesheet" href="menu.css"><link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="appearance.css"><script src="appearance.js" defer></script></head>
+<body class="dashboard">
+<main class="board-shell">
+  <header class="board-head">
+    <div><h1 id="today">오늘</h1><p class="muted" id="updated">불러오는 중…</p></div>
+    <button id="refresh" type="button" class="quiet">새로고침</button>
+  </header>
+  <p id="notice" class="notice" role="alert" hidden></p>
+  <section id="board" class="board" aria-label="대시보드 타일">
+    <article class="tile large" data-tile="todos" aria-labelledby="todos-title">
+      <div class="tile-head"><h2 id="todos-title">할 일</h2></div>
+      <ul id="todo-list" class="rows"></ul>
+      <p id="todo-empty" class="muted" hidden>남은 할 일이 없습니다.</p>
+      <p id="todo-more" class="muted" hidden></p>
+    </article>
+    <article class="tile" data-tile="next-event" aria-labelledby="event-title">
+      <div class="tile-head"><h2 id="event-title">다음 일정</h2></div>
+      <div id="event-main"></div>
+      <ul id="event-rest" class="rows compact"></ul>
+    </article>
+    <article class="tile" data-tile="holiday" aria-labelledby="holiday-title">
+      <div class="tile-head"><h2 id="holiday-title">다음 공휴일</h2></div>
+      <div id="holiday-body"></div>
+    </article>
+    <article class="tile wide" data-tile="shortcuts" aria-labelledby="shortcut-title">
+      <div class="tile-head"><h2 id="shortcut-title">바로가기</h2></div>
+      <ul id="shortcut-list" class="chips"></ul>
+      <p id="shortcut-empty" class="muted" hidden>자주 여는 메일·포털 주소를 추가하세요.</p>
+      <button id="shortcut-add" type="button" class="link">+ 추가</button>
+      <form id="shortcut-form" hidden>
+        <label>이름<input id="shortcut-name" maxlength="40" autocomplete="off" placeholder="비우면 주소로 표시"></label>
+        <label>주소<input id="shortcut-url" maxlength="2048" autocomplete="off" inputmode="url" placeholder="https://mail.example.com"></label>
+        <p id="shortcut-error" class="error" role="alert"></p>
+        <div class="form-actions"><button type="button" id="shortcut-cancel" class="quiet">취소</button><button type="submit" id="shortcut-save" class="quiet">저장</button></div>
+      </form>
+    </article>
+  </section>
+  <p id="all-hidden" class="muted" hidden>모든 타일을 숨겼습니다.</p>
+  <footer class="board-foot"><button id="restore" type="button" class="link" hidden></button></footer>
+  <div id="undo" class="undo" role="status" aria-live="polite" hidden><span id="undo-text"></span><button id="undo-button" type="button" class="link">되돌리기</button></div>
+  <div id="tile-menu" class="tile-menu" role="menu" hidden><button type="button" role="menuitem" id="hide-tile">이 타일 숨기기</button></div>
+</main><script src="dashboard.js"></script>
+</body></html>

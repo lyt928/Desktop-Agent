@@ -4,7 +4,7 @@ using System.IO;
 
 namespace DesktopAgent.Common.Services;
 
-internal enum FailureArea { MenuInitialize, MenuProcess, NewsInitialize, NewsProcess, StorageInitialize, StorageProcess, StorageCommand }
+internal enum FailureArea { MenuInitialize, MenuProcess, NewsInitialize, NewsProcess, StorageInitialize, StorageProcess, StorageCommand, DashboardInitialize, DashboardProcess }
 internal sealed record LocalFailure(FailureArea Area, string Kind, Guid CorrelationId);
 internal static class LocalDiagnostics
 {

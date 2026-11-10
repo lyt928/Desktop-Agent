@@ -45,6 +45,7 @@ public partial class CharacterWindow : Window
     private bool bubblePending;
 
     public event EventHandler? NotificationSuppressionChanged;
+    public event EventHandler? DoubleClicked;
 
     public void SetMode(CompanionMode mode)
     {
@@ -305,6 +306,13 @@ public partial class CharacterWindow : Window
     private void OnPress(object sender, MouseButtonEventArgs e)
     {
         if (menuOpen) return;
+        // The first click already started the greeting; the second opens the glance board without restarting it.
+        if (e.ClickCount == 2 && !IsMouseCaptured)
+        {
+            e.Handled = true;
+            DoubleClicked?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         if (Mode is CompanionMode.Manual or CompanionMode.Dance) SetMode(CompanionMode.Normal);
         greetingClock.Reset();
         storageReactionActive = false; // Pointer interaction owns subsequent poses.
