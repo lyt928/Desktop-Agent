@@ -10,7 +10,8 @@ using System.Windows.Media;
 
 namespace DesktopAgent.Appearance;
 
-public sealed record ThemePalette(string Id, string Name, string[][] Colors, Dictionary<string,string> Tokens);
+/// <param name="Dark">Dark background theme; drives native control color schemes and previews. Never infer it from the id.</param>
+public sealed record ThemePalette(string Id, string Name, string[][] Colors, Dictionary<string,string> Tokens, bool Dark=false);
 
 public static class AppTheme
 {
@@ -56,8 +57,8 @@ public static class AppTheme
     private static Color RoleColor(string role)
     {
         if(SystemParameters.HighContrast) return role switch {
-            "surface" or "surface-start" or "surface-end" or "solid" or "field" or "switch-off" or "hover" or "hover-strong" or "solid-hover" or "field-focus" or "accent-soft" or "sheen" or "shade" or "shade-light" or "preview-field"=>SystemColors.WindowColor,
-            "accent" or "selected" or "accent-hover"=>SystemColors.HighlightColor,
+            "surface" or "surface-start" or "surface-end" or "solid" or "field" or "switch-off" or "hover" or "hover-strong" or "solid-hover" or "field-focus" or "accent-soft" or "accent-2-soft" or "sheen" or "shade" or "shade-light" or "preview-field"=>SystemColors.WindowColor,
+            "accent" or "accent-2" or "selected" or "accent-hover"=>SystemColors.HighlightColor,
             "accent-ink"=>SystemColors.HighlightTextColor,
             _=>SystemColors.WindowTextColor };
         if(role=="surface"&&!GlassAvailable)role="solid";

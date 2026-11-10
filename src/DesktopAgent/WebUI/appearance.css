@@ -11,5 +11,5 @@ button:active:not(:disabled){transform:scale(.94)}button{transition:background-c
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 /* Keep the host canvas transparent; native form controls carry their own color scheme. */
 :root,:root[data-contrast=high]{color-scheme:normal;background:transparent}input,textarea,select{color-scheme:dark}:root[data-contrast=high] input,:root[data-contrast=high] select{color-scheme:normal}
-html:not([data-theme=midnight-gold]):not([data-contrast=high]) input,html:not([data-theme=midnight-gold]):not([data-contrast=high]) textarea,html:not([data-theme=midnight-gold]):not([data-contrast=high]) select{color-scheme:light}
+html:not([data-dark=true]):not([data-contrast=high]) input,html:not([data-dark=true]):not([data-contrast=high]) textarea,html:not([data-dark=true]):not([data-contrast=high]) select{color-scheme:light}
 html[data-contrast=high] textarea{color-scheme:normal}

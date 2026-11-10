@@ -122,7 +122,7 @@ public sealed partial class SettingsWindow
         void Refresh()
         {
             title.Text=AppTheme.Current.Name;
-            bool dark=AppTheme.Current.Id=="midnight-gold";
+            bool dark=AppTheme.Current.Dark;
             gradient.GradientStops.Clear();
             gradient.GradientStops.Add(new GradientStop(AppTheme.Brush(dark?"field":"accent").Color,0));
             gradient.GradientStops.Add(new GradientStop(AppTheme.Brush(dark?"solid":"ink").Color,1));

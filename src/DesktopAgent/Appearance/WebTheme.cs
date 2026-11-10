@@ -25,7 +25,7 @@ internal static class WebTheme
             var tokens=AppTheme.Current.Tokens.ToDictionary(p=>p.Key,p=>SystemParameters.HighContrast?CssColor(p.Key[2..]):p.Value);
             bool glass=AppTheme.GlassAvailable&&(owner is not ProductWindow product||product.HasGlass)&&(owner is not Features.FileOrganization.StorageWindow storage||storage.HasGlass);
             if(!glass)tokens["--surface"]=tokens["--solid"];
-            web.PostWebMessageAsJson(JsonSerializer.Serialize(new { type="app-theme",id=AppTheme.Current.Id,name=AppTheme.Current.Name,tokens,reduced=AppTheme.ReducedMotion,highContrast=SystemParameters.HighContrast }));
+            web.PostWebMessageAsJson(JsonSerializer.Serialize(new { type="app-theme",id=AppTheme.Current.Id,name=AppTheme.Current.Name,dark=AppTheme.Current.Dark,glass,tokens,reduced=AppTheme.ReducedMotion,highContrast=SystemParameters.HighContrast }));
             publishedVersion=themeVersion;
             UiPerformanceDiagnostics.Record("theme-publish",measured);
         }

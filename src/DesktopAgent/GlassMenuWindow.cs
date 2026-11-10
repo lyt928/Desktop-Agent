@@ -100,10 +100,10 @@ public sealed class GlassMenuWindow : Window
         var origin=pet is { } p?new System.Drawing.Point(p.Left+p.Width/2,p.Top+p.Height/2):anchor;
         var work=Forms.Screen.FromPoint(origin).WorkingArea;
         var dpi=VisualTreeHelper.GetDpi(this);
-        // CSS metrics from menu.css: 34px per row (32 + 2 gap), 129px of search, rules, character row and footer.
+        // CSS metrics from menu.css: 34px per row (32 + 2 gap), 152px of title, search, rules, character row and footer.
         int rows=FeatureCatalog.MenuGroups.Count;
         int submenuRows=Math.Max(FeatureCatalog.MenuGroups.Select(g=>g.Entries.Count).DefaultIfEmpty(0).Max(),Controls().Length);
-        double mainHeight=rows*34+129, height=Math.Max(mainHeight,submenuRows*34+10);
+        double mainHeight=rows*34+152, height=Math.Max(mainHeight,submenuRows*34+10);
         var arrangement=MenuPlacement.Arrange(work,pet,origin,(int)(200*dpi.DpiScaleX),(int)(200*dpi.DpiScaleX),
             (int)Math.Ceiling(mainHeight*dpi.DpiScaleY),(int)Math.Ceiling(height*dpi.DpiScaleY),(int)(10*dpi.DpiScaleX),(int)(12*dpi.DpiScaleX));
         var placement=arrangement.Viewport;

@@ -6,6 +6,8 @@ function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg
 function send(type,id){const active=document.activeElement;const r=(active?.querySelector('svg')||active)?.getBoundingClientRect();window.chrome.webview.postMessage({type,id,origin:r?{x:r.x+r.width/2,y:r.y+r.height/2}:null});}
 function internal(type,generation){window.chrome.webview.postMessage({type,generation});}
 
+// Load the menu faces while the surface is still hidden so the first open never swaps fonts.
+const fontsLoaded=Promise.all(['13px "Hada Sans"','12px Galmuri11','12px "Galmuri Mono 11"'].map(f=>document.fonts.load(f,'오리 메뉴 0'))).catch(()=>{});
 const EASE_OUT='cubic-bezier(.22,1,.36,1)';
 let model,awake=false,view='closed',epoch=0,presentation=0,lastBack=-1e9,hoverTimer=0;
 let layout={side:'right',submenu:'right'},subOwner=null;
@@ -207,7 +209,7 @@ $('close').append(icon('close'));$('palette').append(icon('palette'));
 $('close').onclick=()=>send('close');$('settings').onclick=()=>send('settings');$('palette').onclick=()=>send('theme-next');
 window.chrome.webview.addEventListener('message',async e=>{
     const data=e.data;
-    if(data.type==='model'){render(data);await document.fonts.ready;internal('prepared');}
+    if(data.type==='model'){render(data);await fontsLoaded;await document.fonts.ready;internal('prepared');}
     if(data.type==='open')openMenu(data);
     if(data.type==='reveal'&&awake&&data.generation===presentation){for(const r of running.values())r.animation.play();}
     if(data.type==='dismiss')closeMenu(data.generation);
