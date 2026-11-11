@@ -388,7 +388,9 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
     private void AddWelcomeMessage()
     {
         messages.Children.Clear();
-        AddBotMessage("요청을 초안으로 만든 뒤 확인받고 저장해요.\n일정: 내일 오후 3시 팀 회의\n다른 작업: 할 일: 보고서 제출 / 메모: 준비물 확인 / 타이머: 25분 집중 / 파일 규칙: PDF를 보고서 분류에 넣기");
+        AddBotMessage(calendarAi is not null
+            ? "일정을 편하게 말씀해 주세요.\n• 이번 주 일정 정리해줘\n• 내일 오후 3시 팀 회의 잡아줘\n• 그 회의 월요일로 옮겨줘\n\n일정은 내용을 확인받은 뒤에 변경해요."
+            : "요청을 초안으로 만든 뒤 확인받고 저장해요.\n일정: 내일 오후 3시 팀 회의\n다른 작업: 할 일: 보고서 제출 / 메모: 준비물 확인 / 타이머: 25분 집중 / 파일 규칙: PDF를 보고서 분류에 넣기");
     }
 
     private void AddUserMessage(string text) => AddBubble(
@@ -749,6 +751,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
     {
         if (!CanClearWork) return;
         using var operation = work.Begin(ChatWorkKind.Clear);
+        calendarConversationRevision++;
         Update(false);
         CancelAi();
         calendarAction = null;

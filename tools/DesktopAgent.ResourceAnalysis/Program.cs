@@ -12,6 +12,12 @@ namespace DesktopAgent.ResourceAnalysis
     {
         public static int Run(string[] args, TextWriter output, TextWriter error)
         {
+            if (args.Length > 0 && args[0] == "--cpu-audit")
+                return CpuTrainingCommand.Audit(args, output, error);
+            if (args.Length > 0 && args[0] == "--cpu-train")
+                return CpuTrainingCommand.Train(args, output, error);
+            if (args.Length > 0 && args[0] == "--cpu-install")
+                return CpuTrainingCommand.Install(args, output, error);
             if (args.Length > 0 && args[0] == "--install-change")
                 return InstallModel(args, output, error);
             string database = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -32,6 +38,8 @@ namespace DesktopAgent.ResourceAnalysis
                     output.WriteLine("앱 AI 모델 설치/사용 켜기: --install-change change-model.zip [--model-root 로컬모델폴더]");
                     output.WriteLine("기본 DB: %LOCALAPPDATA%/DesktopAgent/resource-monitor.db (읽기 전용)");
                     output.WriteLine("기본 결과: %TEMP%/DesktopAgent/ResourceAnalysis/날짜-고유번호");
+                    output.WriteLine("CPU 학습: --cpu-train [수집DB] [새결과폴더] / 확인: --cpu-audit [수집DB]");
+                    output.WriteLine("CPU 모델 설치(개발자): --cpu-install cpu-model.zip");
                     return 0;
                 }
                 if (args[i] is not ("--database" or "--output" or "--train" or "--compare-change" or "--future-database") || i + 1 >= args.Length ||

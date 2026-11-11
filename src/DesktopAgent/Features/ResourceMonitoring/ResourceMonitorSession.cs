@@ -14,7 +14,14 @@ internal sealed record ResourceMonitorSnapshot(
     ResourceSample? LatestSample,
     IReadOnlyList<ResourceProcessUsage> TopProcesses,
     MemoryForecast Forecast,
-    string? Error);
+    string? Error)
+{
+    public IReadOnlyList<ResourceProcessUsage> TopCpuProcesses { get; init; } = Array.Empty<ResourceProcessUsage>();
+    public CpuLoadAssessment Cpu { get; init; } = new(CpuLoadStatus.WarmingUp, null, TimeSpan.Zero, "두 번의 측정값으로 CPU 사용률을 계산합니다.");
+    public string ActionAdvice { get; init; } = "모니터링을 켜면 RAM·CPU 사용량에 맞는 안내를 표시합니다.";
+    public CpuForecast CpuPrediction { get; init; } = new(CpuForecastMethod.Preparing, null, DateTimeOffset.UtcNow, "CPU 분석 준비 중");
+    public string? LearningDataError { get; init; }
+}
 
 internal enum ResourceMonitorPreviewResult
 {
@@ -34,6 +41,9 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
     private readonly ResourceMonitorSettingsStore settings;
     private readonly WindowsMemoryCollector collector = new();
     private readonly MemoryForecastEngine forecastEngine = new();
+    private readonly CpuLoadTracker cpuTracker = new();
+    private readonly AiCpuForecastEngine cpuForecastEngine = new();
+    private readonly CpuForecastWarningTracker cpuForecastWarnings = new();
     private readonly MemoryAiModelStore aiModelStore;
     private readonly AiMemoryForecastEngine aiForecastEngine;
     private readonly Func<string, bool> tryNotify;
@@ -45,9 +55,12 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
     private int consecutiveRiskSamples;
     private int consecutiveRecoverySamples;
     private string? pendingNotification;
+    private string? pendingCpuNotification;
+    private string? pendingCpuForecastNotification;
     private int notificationPresenting;
     private MemoryForecastMethod? lastForecastMethod;
     private bool disposed;
+    private string learningSession = Guid.NewGuid().ToString("N");
     private ResourceMonitorSnapshot snapshot = DisabledSnapshot();
 
     public ResourceMonitorSnapshot Snapshot => Volatile.Read(ref snapshot);
@@ -115,6 +128,7 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             await aiForecastEngine.ReloadAsync(cancellationToken).ConfigureAwait(false);
+            await cpuForecastEngine.ReloadAsync(cancellationToken).ConfigureAwait(false);
             ResourceMonitorPreferences preferences = await settings.LoadAsync(cancellationToken).ConfigureAwait(false);
             if (preferences.Enabled && !enabled)
             {
@@ -207,7 +221,14 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         if (enabled) return;
         await store.InitializeAsync(cancellationToken).ConfigureAwait(false);
         await aiForecastEngine.ReloadAsync(cancellationToken).ConfigureAwait(false);
+        await cpuForecastEngine.ReloadAsync(cancellationToken).ConfigureAwait(false);
         stopSource = new CancellationTokenSource();
+        learningSession = Guid.NewGuid().ToString("N");
+        collector.Reset();
+        cpuTracker.Reset();
+        cpuForecastWarnings.Reset();
+        Volatile.Write(ref pendingCpuForecastNotification, null);
+        Volatile.Write(ref pendingCpuNotification, null);
         enabled = true;
         Publish(new ResourceMonitorSnapshot(
             true, null, Array.Empty<ResourceProcessUsage>(),
@@ -231,6 +252,11 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         stopSource = null;
         loopTask = null;
         ResetRiskState();
+        cpuTracker.Reset();
+        cpuForecastWarnings.Reset();
+        Volatile.Write(ref pendingCpuForecastNotification, null);
+        collector.Reset();
+        Volatile.Write(ref pendingCpuNotification, null);
         Publish(DisabledSnapshot());
     }
 
@@ -249,7 +275,7 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
     {
         try
         {
-            (ResourceSample sample, IReadOnlyList<ResourceProcessUsage> processes) = await Task.Run(
+            var (sample, processes, cpuProcesses) = await Task.Run(
                 () => collector.Capture(DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
             await store.AddAsync(sample, cancellationToken).ConfigureAwait(false);
             IReadOnlyList<ResourceSample> samples = await store.ReadRecentAsync(
@@ -261,7 +287,34 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
                 lastForecastMethod = forecast.Method;
             }
             UpdateRiskState(forecast, sample, processes);
-            Publish(new ResourceMonitorSnapshot(true, sample, processes, forecast, null));
+            CpuLoadAssessment cpu = cpuTracker.Evaluate(sample);
+            CpuForecast cpuPrediction = cpuForecastEngine.Evaluate(samples, sample.CapturedAtUtc);
+            string? learningError = null;
+            try
+            {
+                await store.RecordLearningAsync(learningSession, sample, processes, cpuProcesses, samples, forecast, cpuPrediction, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception e) when (e is not OutOfMemoryException and not StackOverflowException)
+            {
+                learningError = "예측 비교·프로세스 기록 저장을 확인할 수 없어요. 현재 측정과 알림은 계속합니다.";
+                Trace.TraceError("Resource learning-data persistence failed ({0}).", e.GetType().Name);
+            }
+            if (cpuPrediction.Method != CpuForecastMethod.Ai || cpuPrediction.PredictedMeanPercent is null or < 90 || sample.CpuUsagePercent is >= 90)
+                Volatile.Write(ref pendingCpuForecastNotification, null);
+            if (cpuForecastWarnings.Observe(cpuPrediction, sample.CpuUsagePercent))
+                Volatile.Write(ref pendingCpuForecastNotification,
+                    $"AI가 앞으로 1분 평균 CPU 사용률을 {cpuPrediction.PredictedMeanPercent:0.0}%로 예상했어요. " +
+                    "높은 부하가 이어질 수 있으니 다른 무거운 작업을 함께 시작하지 않는 게 좋아요. " + ResourceActionAdvice.Cpu(cpuProcesses));
+            if (cpu.Status != CpuLoadStatus.SustainedHigh) Volatile.Write(ref pendingCpuNotification, null);
+            if (cpu.NewWarning) Volatile.Write(ref pendingCpuNotification,
+                $"CPU 사용률 {cpu.UsagePercent:0.0}%가 30초 이상 지속되고 있어요. " + ResourceActionAdvice.Cpu(cpuProcesses));
+            Publish(new ResourceMonitorSnapshot(true, sample, processes, forecast, null)
+            {
+                Cpu = cpu, TopCpuProcesses = cpuProcesses, CpuPrediction = cpuPrediction,
+                LearningDataError = learningError,
+                ActionAdvice = ResourceActionAdvice.Summary(forecast, cpu, processes, cpuProcesses, cpuPrediction)
+            });
             TryPresentPendingNotification();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -270,11 +323,19 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
         {
             ResetRiskState();
+            cpuTracker.Reset();
+            cpuForecastWarnings.Reset();
+            Volatile.Write(ref pendingCpuForecastNotification, null);
+            Volatile.Write(ref pendingCpuNotification, null);
             MemoryForecast unavailable = new(
                 MemoryForecastStatus.Unavailable, DateTimeOffset.UtcNow, null, null, null, null, 0,
                 "메모리 측정에 실패했습니다.");
             Publish(new ResourceMonitorSnapshot(true, Snapshot.LatestSample,
-                Snapshot.TopProcesses, unavailable, "메모리 값을 읽거나 저장하지 못했습니다."));
+                Snapshot.TopProcesses, unavailable, "RAM·CPU 측정값을 읽거나 저장하지 못했습니다.")
+            {
+                Cpu = new(CpuLoadStatus.Unavailable, null, TimeSpan.Zero, "CPU 측정 상태를 확인할 수 없어요."),
+                ActionAdvice = "측정·저장 상태를 확인할 수 없어 조치를 판단하지 않았어요. 작업 관리자에서 현재 사용량을 확인해 주세요."
+            });
         }
     }
 
@@ -350,7 +411,7 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
             MemoryForecastMethod.TrendFallback => "[추세 예측(대체)] ",
             _ => ""
         };
-        return $"{method}{lead} 현재 {current}, 5분 뒤 예상 {predicted}. 상위 사용 앱: {top}. 작업을 저장하고 직접 확인해 주세요.";
+        return $"{method}{lead} 현재 {current}, 5분 뒤 예상 {predicted}. RAM 상위 프로세스: {top}. " + ResourceActionAdvice.Memory(processes);
     }
 
     public void TryPresentPendingNotification()
@@ -359,9 +420,21 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
         try
         {
             string? message = Volatile.Read(ref pendingNotification);
-            if (message is null) return;
-            if (tryNotify(message))
-                Interlocked.CompareExchange(ref pendingNotification, null, message);
+            if (message is not null)
+            {
+                if (tryNotify(message)) Interlocked.CompareExchange(ref pendingNotification, null, message);
+                return;
+            }
+            message = Volatile.Read(ref pendingCpuNotification);
+            if (message is not null && tryNotify(message))
+            {
+                Interlocked.CompareExchange(ref pendingCpuNotification, null, message);
+                return;
+            }
+            if (message is not null) return;
+            message = Volatile.Read(ref pendingCpuForecastNotification);
+            if (message is not null && tryNotify(message))
+                Interlocked.CompareExchange(ref pendingCpuForecastNotification, null, message);
         }
         catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException)
         {
@@ -395,6 +468,7 @@ internal sealed class ResourceMonitorSession : IAsyncDisposable
             disposed = true;
             await StopCoreAsync().ConfigureAwait(false);
             aiForecastEngine.Dispose();
+            cpuForecastEngine.Dispose();
         }
         finally { lifecycleGate.Release(); }
     }

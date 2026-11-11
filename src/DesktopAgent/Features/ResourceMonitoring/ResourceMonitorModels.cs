@@ -5,9 +5,27 @@ namespace DesktopAgent.Features.ResourceMonitoring;
 public sealed record ResourceSample(
     DateTimeOffset CapturedAtUtc,
     long TotalPhysicalBytes,
-    long AvailablePhysicalBytes);
+    long AvailablePhysicalBytes)
+{
+    public double? CpuUsagePercent { get; init; }
+}
 
-public sealed record ResourceProcessUsage(string Name, long WorkingSetBytes);
+public sealed record ResourceProcessUsage(string Name, long WorkingSetBytes)
+{
+    public double? CpuUsagePercent { get; init; }
+    public int ProcessCount { get; init; } = 1;
+    public long? WorkingSetChangeBytes { get; init; }
+    public double? CpuChangePercentagePoints { get; init; }
+    public int? ProcessCountChange { get; init; }
+    public double? ObservationSeconds { get; init; }
+}
+
+public enum CpuLoadStatus { WarmingUp, Normal, Elevated, SustainedHigh, Unavailable }
+
+public sealed record CpuLoadAssessment(CpuLoadStatus Status, double? UsagePercent, TimeSpan HighDuration, string Message)
+{
+    public bool NewWarning { get; init; }
+}
 
 public enum MemoryForecastStatus
 {
@@ -36,4 +54,5 @@ public sealed record MemoryForecast(
 {
     public MemoryForecastMethod Method { get; init; } = MemoryForecastMethod.Trend;
     public string? MethodDetail { get; init; }
+    public string? ModelId { get; init; }
 }

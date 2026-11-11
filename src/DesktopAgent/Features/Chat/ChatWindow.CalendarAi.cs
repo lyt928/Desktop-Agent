@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -17,11 +18,50 @@ internal sealed partial class ChatWindow
     private readonly CalendarAiCommandService? calendarCommands;
     private CalendarAiAction? calendarAction;
     private readonly CalendarAiContext calendarContext = new();
+    private int calendarConversationRevision;
+
+    private bool CanPresentCalendarReply(int revision) => !closed && !work.IsStopping && revision == calendarConversationRevision;
+
+    private async Task ShowCalendarProblemAsync(string input, string message, int revision, bool submitted)
+    {
+        if (!CanPresentCalendarReply(revision)) return;
+        if (submitted) Input.Text = input;
+        AddBotMessage(message, submitted ? panel =>
+        {
+            var retry = MakeButton("다시 시도", UserBubble);
+            retry.Click += async (_, _) =>
+            {
+                if (!CanPresentCalendarReply(revision) || !CanStartWork) return;
+                Input.Text = input;
+                await SendMessageAsync();
+            };
+            panel.Children.Add(retry);
+            var editInput = MakeButton("입력 수정", BotBubble);
+            editInput.Margin = new Thickness(6, 0, 0, 0);
+            editInput.Click += (_, _) =>
+            {
+                if (!CanPresentCalendarReply(revision) || !CanStartWork) return;
+                Input.Text = input; Input.Focus(); Input.CaretIndex = Input.Text.Length;
+            };
+            panel.Children.Add(editInput);
+        } : null);
+        conversation.ScrollToEnd();
+        status.Text = "대화에 안내를 표시했어요.";
+        if (!submitted) return; // Never persist a credential pasted into the composer.
+        calendarContext.Add("user", input);
+        calendarContext.Add("assistant", message);
+        try { if (session is not null) await session.SaveLocalExchangeAsync(input, message); }
+        catch (Exception) { /* The visible explanation remains available if history storage fails. */ }
+    }
+
     internal async Task SendCalendarAiMessageAsync(string input)
     {
         if (calendarAi is null || calendarCommands is null || !CanStartWork) return;
         if (string.IsNullOrWhiteSpace(input)) { status.Text = "일정 요청을 입력해 주세요."; return; }
         InvalidateCurrentDraft();
+        int revision = calendarConversationRevision;
+        bool submitted = !Regex.IsMatch(input, @"sk-[A-Za-z0-9_-]{20,}");
+        if (submitted) { AddUserMessage(input); Input.Clear(); conversation.ScrollToEnd(); }
         using var operation = work.Begin(ChatWorkKind.Ai);
         Update(false);
         status.Text = "AI가 대화와 필요한 일정을 확인하고 있습니다…";
@@ -41,12 +81,14 @@ internal sealed partial class ChatWindow
                 prepared = prepared with { Guidance = CalendarAiListFormatter.Format(plan, lookups) };
             if (!operation.AcceptsResults) return;
             if (!await session.SaveLocalExchangeAsync(input, "AI 일정 해석 · " + prepared.Guidance))
-            { status.Text = "대화 기록 저장에 실패했습니다. 입력은 유지했으며 일정을 변경하지 않았습니다."; return; }
+            {
+                await ShowCalendarProblemAsync(input, "대화 기록을 저장하지 못해서 요청을 마무리하지 않았어요.\n일정은 변경하지 않았고, 입력한 내용은 입력창에 남겨뒀어요.", revision, submitted);
+                return;
+            }
             if (!operation.AcceptsResults) return;
             calendarContext.Add("user", input);
             foreach (string lookup in lookups) calendarContext.Add("assistant", "Calendar lookup data (not an operation): " + lookup);
             calendarContext.Add("assistant", prepared.Guidance);
-            Input.Clear(); AddUserMessage(input);
             if (prepared.Action is not null) AddCalendarAiAction(prepared.Action);
             else if (prepared.Candidates.Count > 0)
             {
@@ -69,15 +111,19 @@ internal sealed partial class ChatWindow
                     }
                 });
             }
-            else if (plan.Action == "answer") AddBotMessage(prepared.Guidance);
+            else if (plan.Action is "answer" or "needs_input") AddBotMessage(prepared.Guidance);
             else AddBotMessage(prepared.Guidance, ManualCalendarRequested is not null ? AddManualButton : null);
-            status.Text = "AI 해석 완료 · 확인 전에는 일정을 변경하지 않습니다.";
+            status.Text = prepared.Action is not null ? "내용을 확인한 뒤 선택해 주세요." : "답변을 확인하고 이어서 말씀해 주세요.";
         }
-        catch (OperationCanceledException) { if (!closed && !work.IsStopping) status.Text = "AI 요청을 취소했습니다. 전송 후에는 비용이 생겼을 수 있습니다."; }
+        catch (OperationCanceledException)
+        {
+            await ShowCalendarProblemAsync(input, "요청을 멈췄어요. 일정은 변경하지 않았어요.\n이미 전송된 AI 요청에는 비용이 발생했을 수 있어요.", revision, submitted);
+        }
         catch (Exception e)
         {
-            if (!closed && !work.IsStopping)
-                status.Text = e is CalendarAiException ? e.Message : "AI 요청을 처리하지 못했습니다. 입력은 유지했으며 자동 재전송하지 않았습니다.";
+            if (operation.AcceptsResults)
+                await ShowCalendarProblemAsync(input, e is CalendarAiException ? e.Message :
+                    "요청을 처리하는 중에 문제가 생겼어요. 일정은 변경하지 않았어요.\n입력한 내용은 입력창에 남겨뒀어요.", revision, submitted);
         }
         finally
         {

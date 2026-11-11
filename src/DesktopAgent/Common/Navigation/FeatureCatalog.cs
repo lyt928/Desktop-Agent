@@ -107,6 +107,7 @@ public static class FeatureCatalog
         })),
 
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
+            new FeatureEntry("PdfToWord", "문서 변환기", FeatureAvailability.Available, DesktopAgent.Features.DocumentConversion.DocumentConversionWindow.Open),
             new FeatureEntry("UnifiedSearch", "통합 검색", FeatureAvailability.Available, UnifiedSearchWindow.Open),
             new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available, ClipboardShelfWindow.Open),
             new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),

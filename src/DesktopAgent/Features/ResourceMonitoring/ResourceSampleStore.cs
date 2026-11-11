@@ -8,7 +8,7 @@ using Microsoft.Data.Sqlite;
 
 namespace DesktopAgent.Features.ResourceMonitoring;
 
-internal sealed class ResourceSampleStore
+internal sealed partial class ResourceSampleStore
 {
     private static readonly TimeSpan Retention = TimeSpan.FromDays(7);
     private readonly string connectionString;
@@ -44,7 +44,9 @@ internal sealed class ResourceSampleStore
                 Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
                 using var connection = new SqliteConnection(connectionString);
                 connection.Open();
+                using var transaction = connection.BeginTransaction(deferred: false);
                 using var command = connection.CreateCommand();
+                command.Transaction = transaction;
                 command.CommandText = """
                     CREATE TABLE IF NOT EXISTS resource_samples (
                         captured_at_utc TEXT PRIMARY KEY,
@@ -54,7 +56,22 @@ internal sealed class ResourceSampleStore
                     CREATE INDEX IF NOT EXISTS idx_resource_samples_time ON resource_samples(captured_at_utc);
                     """;
                 command.ExecuteNonQuery();
-                DeleteExpiredCore(connection, DateTimeOffset.UtcNow - Retention);
+                bool hasCpu = false;
+                using (var columns = connection.CreateCommand())
+                {
+                    columns.Transaction = transaction;
+                    columns.CommandText = "PRAGMA table_info(resource_samples);";
+                    using var reader = columns.ExecuteReader();
+                    while (reader.Read()) if (reader.GetString(1) == "cpu_usage_percent") hasCpu = true;
+                }
+                if (!hasCpu)
+                {
+                    command.CommandText = "ALTER TABLE resource_samples ADD COLUMN cpu_usage_percent REAL NULL CHECK(cpu_usage_percent BETWEEN 0 AND 100);";
+                    command.ExecuteNonQuery();
+                }
+                InitializeLearningTables(connection, transaction);
+                DeleteExpiredCore(connection, DateTimeOffset.UtcNow - Retention, transaction);
+                transaction.Commit();
             }, cancellationToken).ConfigureAwait(false);
             initialized = true;
         }
@@ -68,6 +85,8 @@ internal sealed class ResourceSampleStore
     {
         if (sample.TotalPhysicalBytes <= 0 || sample.AvailablePhysicalBytes < 0 || sample.AvailablePhysicalBytes > sample.TotalPhysicalBytes)
             throw new ArgumentOutOfRangeException(nameof(sample), "메모리 측정값의 범위가 올바르지 않습니다.");
+        if (sample.CpuUsagePercent is { } cpu && (!double.IsFinite(cpu) || cpu is < 0 or > 100))
+            throw new ArgumentOutOfRangeException(nameof(sample), "CPU 측정값의 범위가 올바르지 않습니다.");
         await InitializeAsync(cancellationToken).ConfigureAwait(false);
         await Task.Run(() =>
         {
@@ -75,13 +94,14 @@ internal sealed class ResourceSampleStore
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
-                INSERT OR REPLACE INTO resource_samples(captured_at_utc,total_physical_bytes,available_physical_bytes)
-                VALUES($captured,$total,$available);
+                INSERT OR REPLACE INTO resource_samples(captured_at_utc,total_physical_bytes,available_physical_bytes,cpu_usage_percent)
+                VALUES($captured,$total,$available,$cpu);
                 DELETE FROM resource_samples WHERE captured_at_utc < $cutoff;
                 """;
             command.Parameters.AddWithValue("$captured", sample.CapturedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             command.Parameters.AddWithValue("$total", sample.TotalPhysicalBytes);
             command.Parameters.AddWithValue("$available", sample.AvailablePhysicalBytes);
+            command.Parameters.AddWithValue("$cpu", (object?)sample.CpuUsagePercent ?? DBNull.Value);
             command.Parameters.AddWithValue("$cutoff", DateTimeOffset.UtcNow.Subtract(Retention).ToString("O", CultureInfo.InvariantCulture));
             command.ExecuteNonQuery();
         }, cancellationToken).ConfigureAwait(false);
@@ -98,7 +118,7 @@ internal sealed class ResourceSampleStore
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
-                SELECT captured_at_utc,total_physical_bytes,available_physical_bytes
+                SELECT captured_at_utc,total_physical_bytes,available_physical_bytes,cpu_usage_percent
                 FROM resource_samples WHERE captured_at_utc >= $since ORDER BY captured_at_utc;
                 """;
             command.Parameters.AddWithValue("$since", sinceUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
@@ -108,15 +128,16 @@ internal sealed class ResourceSampleStore
             {
                 samples.Add(new ResourceSample(
                     DateTimeOffset.Parse(reader.GetString(0), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                    reader.GetInt64(1), reader.GetInt64(2)));
+                    reader.GetInt64(1), reader.GetInt64(2)) { CpuUsagePercent = reader.IsDBNull(3) ? null : reader.GetDouble(3) });
             }
             return samples;
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void DeleteExpiredCore(SqliteConnection connection, DateTimeOffset cutoffUtc)
+    private static void DeleteExpiredCore(SqliteConnection connection, DateTimeOffset cutoffUtc, SqliteTransaction transaction)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "DELETE FROM resource_samples WHERE captured_at_utc < $cutoff;";
         command.Parameters.AddWithValue("$cutoff", cutoffUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
         command.ExecuteNonQuery();

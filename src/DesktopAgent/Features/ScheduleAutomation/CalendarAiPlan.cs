@@ -44,9 +44,14 @@ internal sealed record CalendarAiPlan(
     internal bool Valid()
     {
         if (AnswerStyle is not ("conversation" or "schedule_list")) return false;
-        if (AnswerStyle == "schedule_list" && (Action != "answer" || AnswerEventIds is null || AnswerEventIds.Length > 120 ||
-            System.Linq.Enumerable.Any(AnswerEventIds, value => !Guid.TryParse(value, out var id) || id == Guid.Empty))) return false;
-        if (AnswerStyle == "conversation" && AnswerEventIds is not null) return false;
+        // Read-only list rendering uses live IDs, not model prose or mutation fields.
+        // In particular guidance may be empty because the app builds the whole list.
+        if (AnswerStyle == "schedule_list") return Action == "answer" && AnswerEventIds is { Length: <= 120 } &&
+            System.Linq.Enumerable.All(AnswerEventIds, value => Guid.TryParse(value, out var eventId) && eventId != Guid.Empty);
+        if (AnswerEventIds is { Length: > 0 }) return false;
+        // These actions never reach CRUD. Validate their answer instead of unrelated
+        // unused title/date/time fields that a model may fill with empty strings.
+        if (Action is "answer" or "needs_input") return !string.IsNullOrWhiteSpace(Guidance) && Guidance.Length <= 4000;
         if (Action is not ("create" or "update" or "delete" or "needs_input" or "answer") || string.IsNullOrWhiteSpace(Guidance) || Guidance.Length > 4000 ||
             Title is { Length: > 240 } || TargetTitle is { Length: > 240 } || Location is { Length: > 500 } ||
             (Title is not null && string.IsNullOrWhiteSpace(Title)) ||
@@ -55,7 +60,6 @@ internal sealed record CalendarAiPlan(
             (Time is not null && !TryTime(Time, out _)) || (EndTime is not null && !TryTime(EndTime, out _)) ||
             (TargetTime is not null && !TryTime(TargetTime, out _))) return false;
         if (TargetId is not null && (!Guid.TryParse(TargetId, out var id) || id == Guid.Empty)) return false;
-        if (Action is "needs_input" or "answer") return true;
         if (Action == "create") return !UseLast && TargetTitle is null && TargetDate is null && TargetTime is null &&
             TargetId is null && Title is not null && Date is not null && AllDay is not null &&
             (AllDay.Value ? Time is null && EndTime is null : Time is not null && (EndTime is null || string.CompareOrdinal(Time, EndTime) < 0));
