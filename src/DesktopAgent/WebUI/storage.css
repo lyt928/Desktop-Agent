@@ -1,5 +1,5 @@
 
-#storage-directions{--pg-ink:var(--ui-ink);--pg-muted:var(--ui-muted);--pg-accent:var(--ui-accent);--pg-edge:var(--ui-edge);--pg-radius:14px;font-family:Pretendard,'Malgun Gothic',sans-serif;font-size:14px;color:var(--pg-ink)}
+#storage-directions{--pg-ink:var(--ui-ink);--pg-muted:var(--ui-muted);--pg-accent:var(--ui-accent);--pg-edge:var(--ui-edge);--pg-radius:14px;font-size:14px;color:var(--pg-ink)}
 #storage-directions .pg-stage{position:relative;padding:6px;background:transparent;border-radius:24px;isolation:isolate}
 #storage-directions .pg-window{position:relative;margin:auto;height:calc(100vh - 12px);display:flex;flex-direction:column;overflow:hidden;border-radius:24px;border:1px solid var(--ui-edge);background:var(--ui-surface);backdrop-filter:blur(18px) saturate(1.8);box-shadow:none}
 #storage-directions .pg-window::before{content:"";position:absolute;inset:1px;z-index:4;border-radius:23px;pointer-events:none;border:1px solid transparent;border-top-color:var(--ui-edge);border-left-color:var(--ui-edge);border-bottom-color:var(--ui-edge);opacity:.55}
@@ -88,7 +88,7 @@ html,body{margin:0;height:100%;background:transparent}*{box-sizing:border-box}bo
 #storage-directions .pg-current button{font-size:14px;padding:0;min-height:0;border:0;background:transparent}#storage-directions[data-motion=off] button{transition:none!important;transform:none!important}
 
 /* Shared application theme, including transient states. */
-#storage-directions{--pg-ink:var(--ui-ink);--pg-muted:var(--ui-muted);--pg-accent:var(--ui-accent);--pg-edge:var(--ui-edge);font-family:Pretendard,'Malgun Gothic',sans-serif}
+#storage-directions{--pg-ink:var(--ui-ink);--pg-muted:var(--ui-muted);--pg-accent:var(--ui-accent);--pg-edge:var(--ui-edge)}
 #storage-directions .pg-window{background:var(--ui-surface);border-color:var(--ui-edge);backdrop-filter:blur(26px) saturate(1.15);box-shadow:0 14px 36px #0005}
 #storage-directions .pg-window::after{background:none}#storage-directions .pg-window::before{border-color:var(--ui-edge)}
 #storage-directions button{background:var(--ui-hover);border-color:var(--ui-edge);color:var(--ui-ink)}#storage-directions button:hover{background:var(--ui-hover-strong)}

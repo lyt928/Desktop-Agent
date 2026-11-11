@@ -119,8 +119,24 @@ public static class AppTheme
             saveGate.Release();
         }
     }
+    private static bool crispDefaults;
+    /// <summary>
+    /// Every window snaps layout to device pixels (so hosted WebView2 composition bitmaps are not
+    /// resampled at 125%/150% scaling) and draws WPF text with Display metrics. Must run before the
+    /// first Window is created; metadata can only be overridden once per process.
+    /// </summary>
+    private static void UseCrispRendering()
+    {
+        if(crispDefaults)return;crispDefaults=true;
+        try {
+            FrameworkElement.UseLayoutRoundingProperty.OverrideMetadata(typeof(Window),new FrameworkPropertyMetadata(true,FrameworkPropertyMetadataOptions.Inherits|FrameworkPropertyMetadataOptions.AffectsMeasure));
+            TextOptions.TextFormattingModeProperty.OverrideMetadata(typeof(Window),new FrameworkPropertyMetadata(TextFormattingMode.Display,FrameworkPropertyMetadataOptions.Inherits|FrameworkPropertyMetadataOptions.AffectsMeasure|FrameworkPropertyMetadataOptions.AffectsRender));
+        }
+        catch(ArgumentException){}catch(InvalidOperationException){}
+    }
     public static void Install(Application application)
     {
+        UseCrispRendering();
         foreach(string role in Current.Tokens.Keys.Select(k=>k[2..])) application.Resources["Theme."+role]=Brush(role);
         application.Resources["Theme.Font"]=Font;
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("/DesktopAgent;component/Appearance/Controls.xaml",UriKind.Relative) });

@@ -37,18 +37,18 @@ internal sealed class TrayController : IDisposable
         menu.Opening += (_, _) => { radial?.Dismiss(false); assetStatus.Text = character.AssetStatus; character.SetMenuOpen(true); };
         menu.Closed += (_, _) => character.SetMenuOpen(settings?.IsVisible == true);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("캐릭터 표시(&S)", null, (_, _) => character.Show());
-        menu.Items.Add("캐릭터 숨김(&H)", null, (_, _) => character.Hide());
+        menu.Items.Add("오리 보이기(&S)", null, (_, _) => character.Show());
+        menu.Items.Add("오리 숨기기(&H)", null, (_, _) => character.Hide());
         menu.Items.Add("주 화면으로 가져오기(&R)", null, (_, _) =>
         {
             character.Show();
             character.ReturnToPrimaryScreen();
         });
         menu.Items.Add(new ToolStripSeparator());
-        var modes = new ToolStripMenuItem("캐릭터 · 동반 모드(&M)");
+        var modes = new ToolStripMenuItem("오리(&M)");
         foreach (var (label, mode) in new[] {
-            ("같이 보기 (기존)", CompanionMode.WatchTogether),
-            ("집중", CompanionMode.Focus) })
+            ("같이 보기", CompanionMode.WatchTogether),
+            ("집중 모드", CompanionMode.Focus) })
         {
             var item = new ToolStripMenuItem(label, null, (_, _) => character.ToggleMode(mode));
             modes.DropDownItems.Add(item);
@@ -64,7 +64,7 @@ internal sealed class TrayController : IDisposable
         modes.DropDownItems.Add(new ToolStripSeparator());
         modes.DropDownItems.Add(new ToolStripMenuItem("직접 조작 · 방향키 / Esc 종료", null,
             (_, _) => { menu.Close(); character.ToggleManualControl(); }) { Name = "Character_Manual" });
-        modes.DropDownItems.Add(new ToolStripMenuItem("Dance · 10초 춤추기", null,
+        modes.DropDownItems.Add(new ToolStripMenuItem("춤추기 · 10초", null,
             (_, _) => { menu.Close(); character.StartDance(); }) { Name = "Character_Dance" });
         foreach (var group in FeatureCatalog.Groups)
         {

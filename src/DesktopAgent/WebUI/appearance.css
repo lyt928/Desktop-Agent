@@ -1,15 +1,58 @@
+/* Shared web base for every WebUI page (design rules: docs/features/menu-redesign.md chapter 2). */
+
+/* Fonts. Hada Sans is the body face; Pretendard stays as its fallback.
+   Galmuri is drawn on a 12px pixel grid: use it only at 12px or 24px (the .ui-galmuri-* classes). */
+@font-face{font-family:'Hada Sans';src:url('HadaSans-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Hada Sans';src:url('HadaSans-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Hada Sans';src:url('HadaSans-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Galmuri11;src:url('Galmuri11.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Galmuri11;src:url('Galmuri11-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Galmuri Mono 11';src:url('GalmuriMono11.woff2') format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:Pretendard;src:url('PretendardVariable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+
 /* Never expose a default palette while the saved native theme is arriving. */
 html:not([data-theme]) body{visibility:hidden}
-:root{color-scheme:dark;--ui-ink:#f8fafc;--ui-muted:#c7c9ce;--ui-accent:#67e8f9;--ui-accent-ink:#020617;--ui-accent-text:#67e8f9;--ui-surface:rgba(2,6,23,.86);--ui-solid:#041321;--ui-field:rgba(10,14,31,.7);--ui-edge:rgba(248,250,252,.15);--ui-rule:rgba(248,250,252,.1);--ui-hover:rgba(248,250,252,.07);--ui-hover-strong:rgba(248,250,252,.1);--ui-selected:rgba(15,118,110,.26);--ui-control-edge:#90939b;--ui-danger:#ffb4ac;--ui-scrollbar:rgba(248,250,252,.32);font-family:Pretendard,'Malgun Gothic',sans-serif;color:var(--ui-ink)}
-button,input,select,textarea{font-family:inherit}button{color:var(--ui-ink)}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--ui-accent-text);outline-offset:3px}
-input,textarea,select{background:var(--ui-field);color:var(--ui-ink);border-color:var(--ui-control-edge);caret-color:var(--ui-accent);accent-color:var(--ui-accent)}input::placeholder,textarea::placeholder{color:var(--ui-muted)}
+/* Theme tokens arrive from appearance.js as --ui-*; these are only pre-theme defaults.
+   Keep the host canvas transparent; appearance.js sets the page color-scheme inline. */
+:root{color-scheme:normal;background:transparent;--ui-ink:#f8fafc;--ui-muted:#c7c9ce;--ui-accent:#67e8f9;--ui-accent-ink:#020617;--ui-accent-text:#67e8f9;--ui-surface:rgba(2,6,23,.86);--ui-solid:#041321;--ui-field:rgba(10,14,31,.7);--ui-edge:rgba(248,250,252,.15);--ui-rule:rgba(248,250,252,.1);--ui-hover:rgba(248,250,252,.07);--ui-hover-strong:rgba(248,250,252,.1);--ui-selected:rgba(15,118,110,.26);--ui-control-edge:#90939b;--ui-danger:#ffb4ac;--ui-scrollbar:rgba(248,250,252,.32);
+  --ui-font:'Hada Sans',Pretendard,'Malgun Gothic',sans-serif;
+  --ui-font-pixel:Galmuri11,'Hada Sans',Pretendard,'Malgun Gothic',sans-serif;
+  --ui-font-pixel-mono:'Galmuri Mono 11',Pretendard,'Malgun Gothic',monospace;
+  /* Motion M2. Reduced motion is handled below and by each page's script. */
+  --ui-ease:cubic-bezier(.22,1,.36,1);--ui-ease-close:ease-in;
+  --ui-dur-open:200ms;--ui-dur-sub:160ms;--ui-dur-hover:100ms;--ui-dur-close:120ms;--ui-stagger:18ms;
+  --ui-slide:12px;--ui-slide-sub:6px;
+  font-family:var(--ui-font);color:var(--ui-ink)}
+
+/* Form controls and buttons. */
+button,input,select,textarea{font-family:inherit}
+button{color:var(--ui-ink);transition:background-color .18s,transform .32s cubic-bezier(.2,1.55,.35,1)}
+button:active:not(:disabled){transform:scale(.94)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--ui-accent-text);outline-offset:3px}
+input,textarea,select{background:var(--ui-field);color:var(--ui-ink);border-color:var(--ui-control-edge);caret-color:var(--ui-accent);accent-color:var(--ui-accent);color-scheme:dark}
+html:not([data-dark=true]):not([data-contrast=high]) :is(input,textarea,select){color-scheme:light}
+html[data-contrast=high] :is(input,textarea,select){color-scheme:normal}
+input::placeholder,textarea::placeholder{color:var(--ui-muted)}
+
 ::selection{background:var(--ui-selected);color:var(--ui-ink)}*{scrollbar-width:thin;scrollbar-color:var(--ui-scrollbar) transparent}::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:var(--ui-scrollbar);border-radius:8px}::-webkit-scrollbar-track{background:transparent}
-button:active:not(:disabled){transform:scale(.94)}button{transition:background-color .18s,transform .32s cubic-bezier(.2,1.55,.35,1)}
-:root[data-contrast=high]{color-scheme:light dark}html[data-contrast=high] .pg-window{backdrop-filter:none}
+html[data-contrast=high] .pg-window{backdrop-filter:none}
 :root[data-motion=reduced] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-/* Keep the host canvas transparent; native form controls carry their own color scheme. */
-:root,:root[data-contrast=high]{color-scheme:normal;background:transparent}input,textarea,select{color-scheme:dark}:root[data-contrast=high] input,:root[data-contrast=high] select{color-scheme:normal}
-html:not([data-dark=true]):not([data-contrast=high]) input,html:not([data-dark=true]):not([data-contrast=high]) textarea,html:not([data-dark=true]):not([data-contrast=high]) select{color-scheme:light}
-html[data-contrast=high] textarea{color-scheme:normal}
+
+/* G2 two-colour aurora surface with a B2 135deg gradient 1px border. The border is a border-box
+   layer under the padding-box surface. High contrast or glass off (--surface already equals
+   --solid) fall back to a flat surface and the plain edge. */
+.ui-panel{--g2-a:20%;--g2-b:22%;border:1px solid transparent;border-radius:10px;
+  background:
+    radial-gradient(circle at 0 0,color-mix(in srgb,var(--ui-accent) var(--g2-a),transparent),transparent 60%) padding-box,
+    radial-gradient(circle at 100% 100%,color-mix(in srgb,var(--ui-accent-2) var(--g2-b),transparent),transparent 60%) padding-box,
+    linear-gradient(var(--ui-surface),var(--ui-surface)) padding-box,
+    linear-gradient(135deg,var(--ui-accent),var(--ui-accent-2)) border-box}
+html[data-dark=true] .ui-panel{--g2-a:22%;--g2-b:26%}
+html[data-glass=false] .ui-panel{background:var(--ui-surface);border-color:var(--ui-edge)}
+html[data-contrast=high] .ui-panel{background:var(--ui-solid);border-color:var(--ui-edge)}
+
+/* Galmuri, 12px and 24px only. Mono is for numbers, shortcuts and counts. */
+.ui-galmuri-12{font:400 12px/1.5 var(--ui-font-pixel)}
+.ui-galmuri-24{font:400 24px/1.25 var(--ui-font-pixel)}
+.ui-galmuri-mono-12{font:400 12px/1.5 var(--ui-font-pixel-mono);font-variant-numeric:tabular-nums}

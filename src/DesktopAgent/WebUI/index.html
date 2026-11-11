@@ -10,8 +10,8 @@
   <script src="appearance.js" defer></script>
 </head>
 <body data-view="closed" inert>
-  <main id="menu" aria-labelledby="menu-title">
-    <h1 id="menu-title" class="title">오리 메뉴</h1>
+  <main id="menu" class="ui-panel" aria-labelledby="menu-title">
+    <h1 id="menu-title" class="ui-galmuri-12">오리 메뉴</h1>
     <div class="search">
       <input id="search" type="search" placeholder="검색" aria-label="기능 검색" autocomplete="off" spellcheck="false">
     </div>
@@ -19,7 +19,7 @@
     <p id="empty" hidden>찾는 기능이 없어요.</p>
     <div id="pet-area">
       <hr>
-      <button id="pet" class="row" aria-haspopup="menu" aria-expanded="false"><span class="label">캐릭터 설정</span><span class="mark" aria-hidden="true">›</span></button>
+      <button id="pet" class="row" aria-haspopup="menu" aria-expanded="false"><span class="label">오리</span><span class="mark" aria-hidden="true">›</span></button>
     </div>
     <hr>
     <footer aria-label="메뉴 설정">
@@ -30,7 +30,7 @@
     </footer>
     <p id="error" role="status" hidden></p>
   </main>
-  <section id="sub" role="menu" hidden></section>
+  <section id="sub" class="ui-panel" role="menu" hidden></section>
   <script src="menu.js"></script>
 </body>
 </html>

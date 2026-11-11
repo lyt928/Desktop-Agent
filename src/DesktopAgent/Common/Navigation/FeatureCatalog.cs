@@ -71,33 +71,32 @@ public static class FeatureCatalog
         Groups = BuildGroups();
     }
 
+    // Menu order and names: docs/features/menu-redesign.md 4장 4단계. Ids never change (menu-visibility.json keys).
     private static IReadOnlyList<FeatureGroup> BuildGroups() => Array.AsReadOnly(new[]
     {
-        new FeatureGroup("Recording", "녹음·자막", Array.AsReadOnly(new[] {
-            new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),
-            new FeatureEntry("Translation", "음성 자막", FeatureAvailability.Available, OpenTranslation)
-        })),
-
-        new FeatureGroup("Schedule", "일정·메모", Array.AsReadOnly(new[] {
-            calendarOpen is null
-                ? new FeatureEntry("Calendar", "캘린더")
-                : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
-            new FeatureEntry("Gantt", "간트 차트", FeatureAvailability.Available, GanttWindow.Open),
-            new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
-            new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew),
-            new FeatureEntry("CampusAnnouncement", "수업 공지 붙여넣기·등록", FeatureAvailability.Available, AnnouncementWindow.Open),
-            new FeatureEntry("ScheduleAutomation", "일정 등록", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
+        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
 
         new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {
             new FeatureEntry("StorageOpen", "펫 창고", FeatureAvailability.Available,
                 () => ((App)System.Windows.Application.Current).Storage.Show()) })),
 
-        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
+        new FeatureGroup("Schedule", "계획", Array.AsReadOnly(new[] {
+            calendarOpen is null
+                ? new FeatureEntry("Calendar", "캘린더")
+                : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
+            new FeatureEntry("Todos", "할 일", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
+            new FeatureEntry("Gantt", "간트 차트", FeatureAvailability.Available, GanttWindow.Open),
+            new FeatureEntry("CampusAnnouncement", "공지에서 일정 찾기", FeatureAvailability.Available, AnnouncementWindow.Open) })),
+
+        new FeatureGroup("Recording", "기록", Array.AsReadOnly(new[] {
+            new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),
+            new FeatureEntry("Translation", "음성 자막", FeatureAvailability.Available, OpenTranslation),
+            new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew) })),
 
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
-            new FeatureEntry("UnifiedSearch", "통합 검색", FeatureAvailability.Available, UnifiedSearchWindow.Open),
+            new FeatureEntry("Timer", "포모도로·타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
             new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available, ClipboardShelfWindow.Open),
-            new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()) }))
+            new FeatureEntry("UnifiedSearch", "통합 검색", FeatureAvailability.Available, UnifiedSearchWindow.Open) }))
     });
 
 }

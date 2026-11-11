@@ -1,50 +1,32 @@
 /* Menu shape D: a 200px list beside the character and a side submenu.
    Metrics (title 23, row 32, gap 2, panel padding 5, rule 11, footer 28) are mirrored by
    the height calculation in GlassMenuWindow.Open; change both together. */
-/* Fonts (menu page only for now): Hada Sans body, Galmuri for title/numbers/shortcuts.
-   Galmuri is a 12px bitmap-grid face: never use it at any other size. */
-@font-face{font-family:'Hada Sans';src:url('HadaSans-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'Hada Sans';src:url('HadaSans-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face{font-family:'Hada Sans';src:url('HadaSans-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
-@font-face{font-family:Galmuri11;src:url('Galmuri11.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:Galmuri11;src:url('Galmuri11-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
-@font-face{font-family:'Galmuri Mono 11';src:url('GalmuriMono11.woff2') format('woff2');font-weight:400;font-display:swap}
+/* Fonts, G2/B2 (.ui-panel), Galmuri classes and motion tokens come from appearance.css. */
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
-html{font-family:'Hada Sans',Pretendard,'Malgun Gothic',sans-serif}
 body{font-size:13px;line-height:1.4;color:var(--ui-ink);user-select:none}
-.title{height:20px;margin:0 0 3px;padding:0 5px;font:400 12px/20px Galmuri11,'Hada Sans',Pretendard,'Malgun Gothic',sans-serif;color:var(--ui-accent-text);flex-shrink:0}
-/* Numbers, shortcuts and counts. */
-.mono,kbd{font:400 12px/1 'Galmuri Mono 11',Pretendard,'Malgun Gothic',monospace;font-variant-numeric:tabular-nums}
+#menu-title{height:20px;margin:0 0 3px;padding:0 5px;line-height:20px;color:var(--ui-accent-text);flex-shrink:0}
 body[inert]{pointer-events:none}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;margin:0}
 button:disabled{cursor:default}
 svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 
-#menu,#sub{position:absolute;display:flex;flex-direction:column;padding:5px;border-radius:10px;box-shadow:none;opacity:0;
-  /* G2 two-colour aurora over the panel, B2 135deg gradient 1px border (border-box layer under a padding-box surface). */
-  --g2-a:20%;--g2-b:22%;border:1px solid transparent;
-  background:
-    radial-gradient(circle at 0 0,color-mix(in srgb,var(--ui-accent) var(--g2-a),transparent),transparent 60%) padding-box,
-    radial-gradient(circle at 100% 100%,color-mix(in srgb,var(--ui-accent-2) var(--g2-b),transparent),transparent 60%) padding-box,
-    linear-gradient(var(--ui-surface),var(--ui-surface)) padding-box,
-    linear-gradient(135deg,var(--ui-accent),var(--ui-accent-2)) border-box}
-html[data-dark=true] #menu,html[data-dark=true] #sub{--g2-a:22%;--g2-b:26%}
-#menu,#sub{width:200px}
+/* #menu and #sub carry .ui-panel for the surface, border and radius. */
+#menu,#sub{position:absolute;display:flex;flex-direction:column;width:200px;padding:5px;box-shadow:none;opacity:0}
 #sub{gap:2px;overflow-y:auto}
 
 .search{margin-bottom:5px;flex-shrink:0}
-#search{display:block;width:100%;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--ui-edge);background:var(--ui-field);font:inherit;font-size:13px;outline:none;transition:border-color 100ms}
+#search{display:block;width:100%;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--ui-edge);background:var(--ui-field);font:inherit;font-size:13px;outline:none;transition:border-color var(--ui-dur-hover)}
 #search:focus{border-color:var(--ui-accent-text)}
 #search::-webkit-search-cancel-button{display:none}
 
 #list{display:flex;flex-direction:column;gap:2px;min-height:0;overflow-y:auto}
-#empty{margin:0;padding:8px 10px;font-size:12px;color:var(--ui-muted)}
+#menu>#empty{margin:0;padding:8px 10px;font-size:12px;color:var(--ui-muted)}
 #list:empty:not(.searching)::after{content:'표시할 메뉴가 없습니다. 설정에서 다시 켤 수 있어요.';display:block;padding:8px 10px;font-size:12px;line-height:1.5;color:var(--ui-muted)}
 hr{margin:5px 4px;border:0;border-top:1px solid var(--ui-rule);flex-shrink:0}
 
-.row{display:flex;align-items:center;gap:9px;width:100%;height:32px;flex-shrink:0;padding:0 9px;border-radius:8px;border:1px solid transparent;text-align:left;transition:background-color 100ms,border-color 100ms}
+.row{display:flex;align-items:center;gap:9px;width:100%;height:32px;flex-shrink:0;padding:0 9px;border-radius:8px;border:1px solid transparent;text-align:left;transition:background-color var(--ui-dur-hover),border-color var(--ui-dur-hover)}
 .row svg{color:var(--ui-accent-text)}
 .row .label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .mark,.row small{flex-shrink:0;font-size:12px;color:var(--ui-muted)}
@@ -58,12 +40,8 @@ hr{margin:5px 4px;border:0;border-top:1px solid var(--ui-rule);flex-shrink:0}
 
 footer{display:flex;align-items:center;gap:2px;flex-shrink:0}
 footer .fill{flex:1}
-.mini{height:28px;min-width:28px;padding:0 9px;border-radius:8px;font-size:12px;color:var(--ui-muted);display:inline-grid;place-items:center;transition:background-color 100ms,color 100ms}
+.mini{height:28px;min-width:28px;padding:0 9px;border-radius:8px;font-size:12px;color:var(--ui-muted);display:inline-grid;place-items:center;transition:background-color var(--ui-dur-hover),color var(--ui-dur-hover)}
 .mini.icon{padding:0}
 .mini:hover{background:var(--ui-hover);color:var(--ui-ink)}
 
 #error{position:absolute;left:5px;right:5px;bottom:5px;margin:0;padding:6px 9px;border-radius:8px;background:var(--ui-solid);border:1px solid var(--ui-edge);font-size:12px}
-
-/* High contrast or glass off (--surface already equals --solid): flat surface and plain edge. */
-html[data-glass=false] #menu,html[data-glass=false] #sub{background:var(--ui-surface);border-color:var(--ui-edge)}
-html[data-contrast=high] #menu,html[data-contrast=high] #sub{background:var(--ui-solid);border-color:var(--ui-edge)}

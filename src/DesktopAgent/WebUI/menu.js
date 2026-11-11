@@ -8,7 +8,10 @@ function internal(type,generation){window.chrome.webview.postMessage({type,gener
 
 // Load the menu faces while the surface is still hidden so the first open never swaps fonts.
 const fontsLoaded=Promise.all(['13px "Hada Sans"','12px Galmuri11','12px "Galmuri Mono 11"'].map(f=>document.fonts.load(f,'오리 메뉴 0'))).catch(()=>{});
-const EASE_OUT='cubic-bezier(.22,1,.36,1)';
+// Motion M2 values are shared CSS tokens in appearance.css (--ui-ease, --ui-dur-*, --ui-stagger, --ui-slide*).
+function token(name,fallback){const v=getComputedStyle(document.documentElement).getPropertyValue(name).trim();return v||fallback;}
+function ms(name,fallback){const n=parseFloat(token(name,''));return Number.isFinite(n)?n:fallback;}
+const EASE_OUT=token('--ui-ease','cubic-bezier(.22,1,.36,1)');
 let model,awake=false,view='closed',epoch=0,presentation=0,lastBack=-1e9,hoverTimer=0;
 let layout={side:'right',submenu:'right'},subOwner=null;
 const running=new Map();
@@ -64,7 +67,7 @@ function renderList(){
         }
         $('empty').hidden=true;return;
     }
-    const sources=[...model.groups.map(g=>({id:g.id,label:g.label,entries:g.entries})),{id:'pet',label:'캐릭터',entries:model.controls||[]}];
+    const sources=[...model.groups.map(g=>({id:g.id,label:g.label,entries:g.entries})),{id:'pet',label:'오리',entries:model.controls||[]}];
     for(const g of sources){
         const groupMatch=g.label.toLocaleLowerCase('ko').includes(q);
         for(const e of g.entries){
@@ -96,7 +99,7 @@ function openSub(id,owner,focusFirst){
         subOwner=owner;owner.setAttribute('aria-expanded','true');
         sub.setAttribute('aria-label',owner.querySelector('.label')?.textContent||'');
         const wasHidden=sub.hidden;sub.hidden=false;placeSub();
-        if(wasHidden)motion(sub,{opacity:'1',transform:'none'},160,{opacity:'0',transform:towardMenu(6)});
+        if(wasHidden)motion(sub,{opacity:'1',transform:'none'},ms('--ui-dur-sub',160),{opacity:'0',transform:towardMenu(ms('--ui-slide-sub',6))});
         else Object.assign(sub.style,{opacity:'1',transform:'none'});
     }
     view='sub';document.body.dataset.view=view;
@@ -136,9 +139,10 @@ function openMenu(data){
     view='root';document.body.dataset.view=view;document.body.inert=false;$('error').hidden=true;
     $('search').value='';renderList();
     const menu=$('menu');
-    motion(menu,{opacity:'1',transform:'none'},200,interrupted?null:{opacity:'0',transform:towardPet(12)});
+    const open=ms('--ui-dur-open',200),stagger=ms('--ui-stagger',18);
+    motion(menu,{opacity:'1',transform:'none'},open,interrupted?null:{opacity:'0',transform:towardPet(ms('--ui-slide',12))});
     const rows=[...$('list').children,...($('pet-area').hidden?[]:[$('pet')])];
-    rows.forEach((b,i)=>motion(b,{opacity:'1',transform:'none'},200,{opacity:'0',transform:towardPet(4)},40+i*18));
+    rows.forEach((b,i)=>motion(b,{opacity:'1',transform:'none'},open,{opacity:'0',transform:towardPet(4)},40+i*stagger));
     const group=data.initialGroup&&$('list').querySelector(`[data-group="${CSS.escape(data.initialGroup)}"][aria-haspopup]`);
     if(group)openSub(data.initialGroup,group,true);else $('search').focus();
     // A hidden host may still carry its previous GPU texture. Hold this opening
@@ -160,8 +164,9 @@ function back(){
 function closeMenu(generation){
     const ticket=++epoch;awake=false;view='closed';document.body.dataset.view=view;document.body.inert=true;
     clearTimeout(hoverTimer);
-    const all=[motion($('menu'),{opacity:'0',transform:towardPet(4)},120,null,0,'ease-in')];
-    if(!$('sub').hidden)all.push(motion($('sub'),{opacity:'0',transform:'none'},120,null,0,'ease-in'));
+    const close=ms('--ui-dur-close',120),ease=token('--ui-ease-close','ease-in');
+    const all=[motion($('menu'),{opacity:'0',transform:towardPet(4)},close,null,0,ease)];
+    if(!$('sub').hidden)all.push(motion($('sub'),{opacity:'0',transform:'none'},close,null,0,ease));
     Promise.all(all).then(()=>{if(ticket===epoch&&!awake)internal('dismissed',generation);});
 }
 function sleep(){
