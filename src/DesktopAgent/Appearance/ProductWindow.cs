@@ -14,6 +14,8 @@ public class ProductWindow : Window
     private Border? glass;
     private System.Windows.Shapes.Rectangle? glowStart,glowEnd;
     private bool closing;
+    /// <summary>Title bar height without its 1px bottom rule (rule 2-1).</summary>
+    public const double TitlebarHeight=48;
     public bool Headerless { get; set; }
     public bool PreserveSurface { get; set; }
     internal bool SkipEntrance { get; set; }
@@ -41,28 +43,32 @@ public class ProductWindow : Window
     {
         if(PreserveSurface||glass is not null || Content is not UIElement body)return;
         bool hadTitlebar=!Headerless;
-        if(hadTitlebar&&SizeToContent==SizeToContent.Manual&&double.IsFinite(Height))Height=Math.Min(Height+52,SystemParameters.WorkArea.Height);
+        if(hadTitlebar&&SizeToContent==SizeToContent.Manual&&double.IsFinite(Height))Height=Math.Min(Height+TitlebarHeight+1,SystemParameters.WorkArea.Height);
         WindowStyle=WindowStyle.None;Background=Brushes.Transparent;
         Content=null;
         var layout=new DockPanel { LastChildFill=true };
         if(hadTitlebar) {
-            var header=new DockPanel { Margin=new Thickness(18,12,12,8),LastChildFill=true,Background=Brushes.Transparent };
-            var close=new Button { Content=DrawIcon("M 5,5 L 15,15 M 15,5 L 5,15"),Width=32,Height=32,Padding=new Thickness(6),ToolTip="닫기" };
-            System.Windows.Automation.AutomationProperties.SetName(close,"닫기");
-            close.Click+=(_,_)=>Close();DockPanel.SetDock(close,Dock.Right);header.Children.Add(close);
+            // Window frame (rule 2-1): 48px title bar, 1px rule below, 32px quiet icon buttons (Lucide).
+            // Minimize/maximize only on resizable windows; small fixed windows get close only.
+            var header=new DockPanel { Height=TitlebarHeight,Margin=new Thickness(16,0,8,0),LastChildFill=true,Background=Brushes.Transparent };
+            void WindowButton(string name,string icon,Action action) {
+                var button=new Button {Margin=new Thickness(8,0,0,0),ToolTip=name};
+                button.SetResourceReference(StyleProperty,"Ui.Button.Icon");UiPart.SetIcon(button,icon);
+                System.Windows.Automation.AutomationProperties.SetName(button,name);button.Click+=(_,_)=>action();DockPanel.SetDock(button,Dock.Right);header.Children.Add(button);
+            }
+            WindowButton("닫기","x",Close);
             bool resizable=ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
             if(resizable) {
-                void WindowButton(string name,string path,Action action) {
-                    var button=new Button {Content=DrawIcon(path),Width=32,Height=32,Padding=new Thickness(6),Margin=new Thickness(0,0,4,0),ToolTip=name};
-                    System.Windows.Automation.AutomationProperties.SetName(button,name);button.Click+=(_,_)=>action();DockPanel.SetDock(button,Dock.Right);header.Children.Add(button);
-                }
-                WindowButton("최대화 / 이전 크기","M 3,3 L 17,3 L 17,17 L 3,17 Z",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
-                WindowButton("최소화","M 3,10 L 17,10",()=>WindowState=WindowState.Minimized);
+                WindowButton("최대화 / 이전 크기","square",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
+                WindowButton("최소화","minus",()=>WindowState=WindowState.Minimized);
             }
             // Window title: Galmuri11 24px (pixel grid). Tagged so the shared typography pass keeps it.
-            var label=new TextBlock { Text=Title,Tag="ThemeTitle",FontFamily=AppTheme.PixelFont,FontSize=24,FontWeight=FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center };
-            header.Children.Add(label);header.MouseLeftButtonDown+=(_,e)=>{if(e.OriginalSource==label||e.OriginalSource==header){WindowMotion.Stop(this);if(e.ClickCount==2&&resizable)WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;else DragMove();}};
-            DockPanel.SetDock(header,Dock.Top);layout.Children.Add(header);
+            var label=new TextBlock { Text=Title,Tag="ThemeTitle",FontFamily=AppTheme.PixelFont,FontSize=24,FontWeight=FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis };
+            header.Children.Add(label);
+            var bar=new Border {Child=header,BorderThickness=new Thickness(0,0,0,1),Background=Brushes.Transparent};
+            bar.SetResourceReference(Border.BorderBrushProperty,"Theme.rule");
+            bar.MouseLeftButtonDown+=(_,e)=>{if(e.OriginalSource==label||e.OriginalSource==header||e.OriginalSource==bar){WindowMotion.Stop(this);if(e.ClickCount==2&&resizable)WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;else DragMove();}};
+            DockPanel.SetDock(bar,Dock.Top);layout.Children.Add(bar);
         }
         layout.Children.Add(body);
         // G2 surface: the two glows sit under the content, inside the 1px B2 border (the padding box).
@@ -79,8 +85,8 @@ public class ProductWindow : Window
     }
     private void ThemeChanged() {WindowMotion.Stop(this);SetSurface();}
     /// <summary>
-    /// Design rule chapter 2, same values as the web .ui-panel: a 96~97% opaque theme surface (--surface,
-    /// no backdrop blur), a G2 two-colour glow and a B2 135deg accent -> accent-2 1px border.
+    /// Design rule chapter 2: a fully opaque theme surface (--solid; 2026-11-14, the desktop must not show
+    /// through), a G2 two-colour glow on top and a B2 135deg accent -> accent-2 1px border.
     /// High contrast drops both gradients for the solid surface and the plain edge.
     /// </summary>
     private void SetSurface()
@@ -93,7 +99,7 @@ public class ProductWindow : Window
             glass.SetResourceReference(Border.BorderBrushProperty,"Theme.edge");
             return;
         }
-        var background=new SolidColorBrush(Token("--surface"));background.Freeze();glass.Background=background;
+        var background=new SolidColorBrush(Token("--solid"));background.Freeze();glass.Background=background;
         var border=new LinearGradientBrush(Token("--accent"),Token("--accent-2"),new Point(0,0),new Point(1,1));border.Freeze();glass.BorderBrush=border;
         PaintGlow();
     }
@@ -171,7 +177,6 @@ internal static class ThemeElements
         for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)ApplyTree(VisualTreeHelper.GetChild(node,i));
     }
     private static readonly DependencyProperty AppliedProperty=DependencyProperty.RegisterAttached("Applied",typeof(bool),typeof(ThemeElements),new PropertyMetadata(false));
-    private static readonly DependencyProperty MotionProperty=DependencyProperty.RegisterAttached("Motion",typeof(bool),typeof(ThemeElements),new PropertyMetadata(false));
     private static readonly DependencyProperty CalendarHookProperty=DependencyProperty.RegisterAttached("CalendarHook",typeof(bool),typeof(ThemeElements),new PropertyMetadata(false));
     internal static void Apply(FrameworkElement element)
     {
@@ -186,22 +191,14 @@ internal static class ThemeElements
                     if(picker.Template.FindName("PART_Popup",picker) is Popup {Child:System.Windows.Controls.Calendar calendar})ApplyCalendar(calendar);
                 },System.Windows.Threading.DispatcherPriority.Loaded);
             }
-            control.FontFamily=AppTheme.Font;
+            // Ui.* parts set their own face (the status action uses Galmuri Mono).
+            if(UiPart.GetKind(control) is null)control.FontFamily=AppTheme.Font;
             if(control is not ButtonBase)control.FontSize=Math.Max(12,control.FontSize);
-            if(!character) {
+            // Ui.* part styles (Controls.xaml) carry their own sizes; only older buttons get the compact padding.
+            // Pressing shows the pressed colour of the style (rule 2-1); the old press-and-overshoot scale is gone.
+            if(!character&&UiPart.GetKind(control) is null) {
                 if(control is Button b) {b.BorderThickness=new Thickness(1);if(b.Height>=28||double.IsNaN(b.Height))b.Padding=new Thickness(Math.Min(10,b.Padding.Left),Math.Min(6,b.Padding.Top),Math.Min(10,b.Padding.Right),Math.Min(6,b.Padding.Bottom));}
                 if(control is Button small&&double.IsFinite(small.Width)&&small.Width<64){small.Padding=new Thickness(0);small.MinHeight=0;small.MinWidth=0;}
-                if(control is Button button&&!(bool)button.GetValue(MotionProperty)) {
-                    button.SetValue(MotionProperty,true);var scale=new ScaleTransform(1,1);button.RenderTransform=scale;button.RenderTransformOrigin=new Point(.5,.5);
-                    void Animate(bool down) {
-                        if(AppTheme.ReducedMotion){scale.BeginAnimation(ScaleTransform.ScaleXProperty,null);scale.BeginAnimation(ScaleTransform.ScaleYProperty,null);scale.ScaleX=scale.ScaleY=1;return;}
-                        var motion=new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames();
-                        motion.KeyFrames.Add(new System.Windows.Media.Animation.SplineDoubleKeyFrame(down ? 0.95 : 1.035,TimeSpan.FromMilliseconds(down?75:140),new System.Windows.Media.Animation.KeySpline(.2,0,.2,1)));
-                        if(!down)motion.KeyFrames.Add(new System.Windows.Media.Animation.SplineDoubleKeyFrame(1,TimeSpan.FromMilliseconds(320),new System.Windows.Media.Animation.KeySpline(.2,0,.2,1)));
-                        scale.BeginAnimation(ScaleTransform.ScaleXProperty,motion);scale.BeginAnimation(ScaleTransform.ScaleYProperty,motion);
-                    }
-                    button.PreviewMouseLeftButtonDown+=(_,_)=>Animate(true);button.PreviewMouseLeftButtonUp+=(_,_)=>Animate(false);button.MouseLeave+=(_,_)=>Animate(false);button.IsEnabledChanged+=(_,_)=>Animate(false);
-                }
                 if(control is TextBox box&&double.IsFinite(box.Height)&&box.Height<44)box.Padding=new Thickness(5,2,5,2);
             }
         }

@@ -61,7 +61,12 @@
       "--switch-thumb": "#FFFFFF",
       "--accent-2": "#CD6E4C",
       "--accent-2-text": "#A45032",
-      "--accent-2-soft": "#FEECE5"
+      "--accent-2-soft": "#FEECE5",
+      "--success": "#2D7A4C",
+      "--success-soft": "#E6F4EB",
+      "--warning": "#8C5A00",
+      "--warning-soft": "#FBF0DC",
+      "--danger-soft": "#FBE9EC"
     }
   },
   {
@@ -126,7 +131,12 @@
       "--switch-thumb": "#FFFFFF",
       "--accent-2": "#C5772C",
       "--accent-2-text": "#9D580D",
-      "--accent-2-soft": "#FFECDE"
+      "--accent-2-soft": "#FFECDE",
+      "--success": "#2D7A4C",
+      "--success-soft": "#E6F4EB",
+      "--warning": "#8C5A00",
+      "--warning-soft": "#FBF0DC",
+      "--danger-soft": "#FBE9EC"
     }
   },
   {
@@ -191,7 +201,12 @@
       "--switch-thumb": "#FFFFFF",
       "--accent-2": "#C66897",
       "--accent-2-text": "#9D4C75",
-      "--accent-2-soft": "#FFE9F3"
+      "--accent-2-soft": "#FFE9F3",
+      "--success": "#2D7A4C",
+      "--success-soft": "#E6F4EB",
+      "--warning": "#8C5A00",
+      "--warning-soft": "#FBF0DC",
+      "--danger-soft": "#FBE9EC"
     }
   },
   {
@@ -256,7 +271,12 @@
       "--switch-thumb": "#FFFFFF",
       "--accent-2": "#5A92BF",
       "--accent-2-text": "#3F7198",
-      "--accent-2-soft": "#E4F2FE"
+      "--accent-2-soft": "#E4F2FE",
+      "--success": "#2D7A4C",
+      "--success-soft": "#E6F4EB",
+      "--warning": "#8C5A00",
+      "--warning-soft": "#FBF0DC",
+      "--danger-soft": "#FBE9EC"
     }
   },
   {
@@ -321,7 +341,12 @@
       "--switch-thumb": "#FFFFFF",
       "--accent-2": "#8CA9F1",
       "--accent-2-text": "#A4BDF9",
-      "--accent-2-soft": "#27324D"
+      "--accent-2-soft": "#27324D",
+      "--success": "#8FD3A6",
+      "--success-soft": "rgba(143,211,166,0.12)",
+      "--warning": "#F2C46D",
+      "--warning-soft": "rgba(242,196,109,0.12)",
+      "--danger-soft": "rgba(255,180,172,0.12)"
     }
   },
   {
@@ -386,7 +411,12 @@
       "--switch-thumb": "#FFFFFF",
       "--accent-2": "#E59E77",
       "--accent-2-text": "#EFB696",
-      "--accent-2-soft": "#442D20"
+      "--accent-2-soft": "#442D20",
+      "--success": "#8FD3A6",
+      "--success-soft": "rgba(143,211,166,0.12)",
+      "--warning": "#F2C46D",
+      "--warning-soft": "rgba(242,196,109,0.12)",
+      "--danger-soft": "rgba(255,180,172,0.12)"
     }
   },
   {
@@ -451,7 +481,12 @@
       "--switch-thumb": "#FFFFFF",
       "--accent-2": "#67C4B9",
       "--accent-2-text": "#8DD4CB",
-      "--accent-2-soft": "#183936"
+      "--accent-2-soft": "#183936",
+      "--success": "#8FD3A6",
+      "--success-soft": "rgba(143,211,166,0.12)",
+      "--warning": "#F2C46D",
+      "--warning-soft": "rgba(242,196,109,0.12)",
+      "--danger-soft": "rgba(255,180,172,0.12)"
     }
   },
   {
@@ -516,7 +551,12 @@
       "--switch-thumb": "#FFFFFF",
       "--accent-2": "#82B8DF",
       "--accent-2-text": "#9FCAEA",
-      "--accent-2-soft": "#1F3645"
+      "--accent-2-soft": "#1F3645",
+      "--success": "#8FD3A6",
+      "--success-soft": "rgba(143,211,166,0.12)",
+      "--warning": "#F2C46D",
+      "--warning-soft": "rgba(242,196,109,0.12)",
+      "--danger-soft": "rgba(255,180,172,0.12)"
     }
   }
 ]

@@ -63,13 +63,30 @@ public static class AppTheme
     private static Color RoleColor(string role)
     {
         if(SystemParameters.HighContrast) return role switch {
-            "surface" or "surface-start" or "surface-end" or "solid" or "field" or "switch-off" or "hover" or "hover-strong" or "solid-hover" or "field-focus" or "accent-soft" or "accent-2-soft" or "sheen" or "shade" or "shade-light" or "preview-field"=>SystemColors.WindowColor,
-            "accent" or "accent-2" or "selected" or "accent-hover"=>SystemColors.HighlightColor,
+            "surface" or "surface-start" or "surface-end" or "solid" or "field" or "switch-off" or "hover" or "hover-strong" or "solid-hover" or "field-focus" or "accent-soft" or "accent-2-soft" or "success-soft" or "warning-soft" or "danger-soft" or "sheen" or "shade" or "shade-light" or "preview-field"=>SystemColors.WindowColor,
+            "accent" or "accent-2" or "selected" or "accent-hover" or "primary-hover" or "primary-pressed"=>SystemColors.HighlightColor,
             "accent-ink"=>SystemColors.HighlightTextColor,
+            // Status colours carry meaning only together with their label (rule 2): plain text colour here.
+            "success" or "warning" or "danger"=>SystemColors.WindowTextColor,
             _=>SystemColors.WindowTextColor };
+        if(role is "primary-hover" or "primary-pressed")return PrimaryState(role=="primary-pressed");
         if(role=="surface"&&!GlassAvailable)role="solid";
         return Parse(Current.Tokens.GetValueOrDefault("--"+role,Current.Tokens["--ink"]));
     }
+    /// <summary>
+    /// Primary button hover/pressed fill (parts sheet 2-1): light themes darken the accent by 11%/22%,
+    /// dark themes mix it 15%/26% toward --ink. appearance.css uses the same mix with color-mix().
+    /// </summary>
+    private static Color PrimaryState(bool pressed)
+    {
+        var accent=Parse(Current.Tokens["--accent"]);
+        var toward=Current.Dark?Parse(Current.Tokens["--ink"]):Colors.Black;
+        double amount=Current.Dark?(pressed?.26:.15):(pressed?.22:.11);
+        byte Mix(byte a,byte b)=>(byte)Math.Round(a+(b-a)*amount);
+        return Color.FromRgb(Mix(accent.R,toward.R),Mix(accent.G,toward.G),Mix(accent.B,toward.B));
+    }
+    /// <summary>Colour roles computed from tokens rather than stored in Themes.json.</summary>
+    internal static readonly string[] DerivedRoles={"primary-hover","primary-pressed"};
     public static Color Parse(string value)
     {
         if(value.Contains("rgba(",StringComparison.Ordinal)) {
@@ -143,8 +160,9 @@ public static class AppTheme
     public static void Install(Application application)
     {
         UseCrispRendering();
-        foreach(string role in Current.Tokens.Keys.Select(k=>k[2..])) application.Resources["Theme."+role]=Brush(role);
+        foreach(string role in Current.Tokens.Keys.Select(k=>k[2..]).Concat(DerivedRoles)) application.Resources["Theme."+role]=Brush(role);
         application.Resources["Theme.Font"]=Font;application.Resources["Theme.PixelFont"]=PixelFont;application.Resources["Theme.PixelMonoFont"]=PixelMonoFont;
+        Icons.Install(application);
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("/DesktopAgent;component/Appearance/Controls.xaml",UriKind.Relative) });
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("/DesktopAgent;component/Appearance/DetailedControls.xaml",UriKind.Relative) });
         SystemParameters.StaticPropertyChanged+=(_,e)=> {
