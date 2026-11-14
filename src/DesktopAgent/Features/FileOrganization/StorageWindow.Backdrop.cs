@@ -31,8 +31,8 @@ public sealed partial class StorageWindow
     {
         backdropUpdates=new(Dispatcher,()=>UpdateBackdrop());
         void Transition(Window owner) {if(ReferenceEquals(owner,this))UpdateBackdrop(true);}
-        Appearance.GenieMotion.TransitionChanged+=Transition;
-        Closed+=(_,_)=>Appearance.GenieMotion.TransitionChanged-=Transition;
+        Appearance.WindowMotion.TransitionChanged+=Transition;
+        Closed+=(_,_)=>Appearance.WindowMotion.TransitionChanged-=Transition;
         Appearance.AppTheme.Changed+=OnBackdropThemeChanged;
         Closed+=(_,_)=>Appearance.AppTheme.Changed-=OnBackdropThemeChanged;
         SourceInitialized += (_,_) =>
@@ -114,7 +114,7 @@ public sealed partial class StorageWindow
             if(region!=IntPtr.Zero){if(BackdropSetWindowRgn(handle,region,true)==0)BackdropDeleteObject(region);else appliedRegion=requestedRegion;}
         }
         if(backdropSource is null||backdropVisual is null||backdropGeometry is null)return;
-        bool visible=IsVisible&&WindowState!=WindowState.Minimized&&Appearance.AppTheme.GlassAvailable&&!Appearance.GenieMotion.IsPresenting(this);
+        bool visible=IsVisible&&WindowState!=WindowState.Minimized&&Appearance.AppTheme.GlassAvailable&&!Appearance.WindowMotion.IsPresenting(this);
         var position=(rect.Left,rect.Top,rect.Right-rect.Left,rect.Bottom-rect.Top,visible,Topmost);
         if(!force&&backdropPosition==position)return;backdropPosition=position;
         backdropVisual.Offset=new Vector3(6*scale,6*scale,0);

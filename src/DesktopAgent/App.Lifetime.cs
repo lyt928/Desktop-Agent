@@ -109,7 +109,7 @@ public partial class App
 
     private void StopSources()
     {
-        Appearance.GenieMotion.StopAll();
+        Appearance.WindowMotion.ReleaseOverlays();
         chatCleanup.Stop(); newsTimer.Stop(); weatherTimer.Stop();
         FeatureCatalog.ConfigureChat(null); FeatureCatalog.ConfigureRecording(null);
         FeatureCatalog.ConfigureCalendar(null); FeatureCatalog.OpenTimer = null;

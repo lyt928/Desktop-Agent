@@ -28,9 +28,15 @@ public sealed partial class StorageWindow
     public Task<string> EvaluateScriptAsync(string script) => storageWeb.CoreWebView2.ExecuteScriptAsync(script);
     public Task CaptureAsync(Stream output) => storageWeb.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,output);
 
+    /// <summary>
+    /// The storage window hides instead of closing. Start the close motion while it is still visible:
+    /// once hidden it has no current frame to fade out, so it used to vanish in a single frame.
+    /// </summary>
+    internal void HideWithMotion() {if(IsVisible)Appearance.WindowMotion.Close(this);Hide();}
+
     private void ConfigureWebSurface()
     {
-        IsVisibleChanged+=(_,_)=> {if(IsVisible){Appearance.GenieMotion.ReserveOrigin(this);Appearance.GenieMotion.PrepareOpen(this);}else if(storageWeb.CoreWebView2 is null)Appearance.GenieMotion.Stop(this);};
+        IsVisibleChanged+=(_,_)=> {if(IsVisible){Appearance.WindowMotion.ReserveOrigin(this);Appearance.WindowMotion.PrepareOpen(this);}else if(storageWeb.CoreWebView2 is null)Appearance.WindowMotion.Stop(this);};
         storageWeb.DefaultBackgroundColor=System.Drawing.Color.Transparent;
         var surface=new Grid();surface.Children.Add(storageWeb);surface.Children.Add(webNotice);surface.Children.Add(windowDragArea);Content=surface;
         WindowChrome.SetIsHitTestVisibleInChrome(windowDragArea,true);
@@ -38,7 +44,7 @@ public sealed partial class StorageWindow
         windowDragArea.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed&&IsVisible&&!webClosing&&popupKind is null){e.Handled=true;DragMove();}};
         Loaded+=async(_,_)=>await InitializeWebSurfaceAsync();
         Activated+=(_,_)=>{if(webPrepared)storageWeb.Focus();};
-        Closed+=(_,_)=>{webClosing=true;Appearance.GenieMotion.ReleasePreparation(this);webReady.TrySetCanceled();storageWeb.Dispose();};
+        Closed+=(_,_)=>{webClosing=true;Appearance.WindowMotion.ReleasePreparation(this);webReady.TrySetCanceled();storageWeb.Dispose();};
     }
     private async Task InitializeWebSurfaceAsync()
     {
@@ -103,7 +109,7 @@ public sealed partial class StorageWindow
         string? path=command.Id,value=command.Value;
         var item=visibleItems.FirstOrDefault(i=>StorageSession.Same(i.Path,path??""));
         if(item is null&&popupKind=="manage"&&StorageSession.Same(managedPath??"",path??""))item=session.Items.FirstOrDefault(i=>StorageSession.Same(i.Path,path??""));
-        if(action=="close"){Hide();return;}
+        if(action=="close"){HideWithMotion();return;}
         if(action=="cancel"){operations.Cancel();return;}
         if(action=="close-popup"){if(IsBusy&&confirmation=="unregister-many")return;if(relinkPreview is not null&&!IsBusy)CancelRelink();popupKind=null;confirmation=null;removalPreview=[];removalScope=null;PublishStorage();return;}
         if(action=="operation"){popupKind="operation";PublishStorage();return;}

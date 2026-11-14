@@ -12,13 +12,12 @@ namespace DesktopAgent.Appearance;
 public class ProductWindow : Window
 {
     private Border? glass;
-    private GlassBackdrop? backdrop;
+    private System.Windows.Shapes.Rectangle? glowStart,glowEnd;
     private bool closing;
     public bool Headerless { get; set; }
     public bool PreserveSurface { get; set; }
     internal bool SkipEntrance { get; set; }
     internal bool LocalMotion { get; set; }
-    internal bool HasGlass=>backdrop?.Available==true&&AppTheme.GlassAvailable;
     public ProductWindow()
     {
         WindowStyle=WindowStyle.None;AllowsTransparency=true;Background=Brushes.Transparent;
@@ -26,16 +25,16 @@ public class ProductWindow : Window
         SetResourceReference(ForegroundProperty,"Theme.ink");
         SourceInitialized+=(_,_)=>BuildFrame();
         IsVisibleChanged+=(_,_)=> {
-            if(IsVisible){GenieMotion.ReserveOrigin(this);if(!SkipEntrance)GenieMotion.PrepareOpen(this);}
-            if(IsVisible && !SkipEntrance) Dispatcher.InvokeAsync(()=> { if(IsVisible && glass is not null&&GenieMotion.IsPreparing(this)) GenieMotion.Open(this); },System.Windows.Threading.DispatcherPriority.ContextIdle);
-            else if(!IsVisible&&!closing)GenieMotion.Stop(this);
+            if(IsVisible){WindowMotion.ReserveOrigin(this);if(!SkipEntrance)WindowMotion.PrepareOpen(this);}
+            if(IsVisible && !SkipEntrance) Dispatcher.InvokeAsync(()=> { if(IsVisible && glass is not null&&WindowMotion.IsPreparing(this)) WindowMotion.Open(this); },System.Windows.Threading.DispatcherPriority.ContextIdle);
+            else if(!IsVisible&&!closing)WindowMotion.Stop(this);
         };
-        PreviewKeyDown+=(_,_)=>GenieMotion.Stop(this);
-        PreviewMouseDown+=(_,_)=>GenieMotion.Stop(this);
-        LocationChanged+=(_,_)=>{if(GenieMotion.IsActive(this))GenieMotion.Stop(this);};
-        SizeChanged+=(_,_)=>{if(GenieMotion.IsActive(this))GenieMotion.Stop(this);};
-        DpiChanged+=(_,_)=>{if(GenieMotion.IsActive(this))GenieMotion.Stop(this);};
-        Closed+=(_,_)=> {if(!closing)GenieMotion.Stop(this);backdrop?.Dispose();};
+        PreviewKeyDown+=(_,_)=>WindowMotion.Stop(this);
+        PreviewMouseDown+=(_,_)=>WindowMotion.Stop(this);
+        LocationChanged+=(_,_)=>{if(WindowMotion.IsActive(this))WindowMotion.Stop(this);};
+        SizeChanged+=(_,_)=>{if(WindowMotion.IsActive(this))WindowMotion.Stop(this);};
+        DpiChanged+=(_,_)=>{if(WindowMotion.IsActive(this))WindowMotion.Stop(this);};
+        Closed+=(_,_)=> {if(!closing)WindowMotion.Stop(this);};
         Loaded+=(_,_)=>ThemeElements.ApplyTree(this);
     }
     private void BuildFrame()
@@ -60,37 +59,70 @@ public class ProductWindow : Window
                 WindowButton("최대화 / 이전 크기","M 3,3 L 17,3 L 17,17 L 3,17 Z",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
                 WindowButton("최소화","M 3,10 L 17,10",()=>WindowState=WindowState.Minimized);
             }
-            var label=new TextBlock { Text=Title,FontSize=21,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center };
-            header.Children.Add(label);header.MouseLeftButtonDown+=(_,e)=>{if(e.OriginalSource==label||e.OriginalSource==header){GenieMotion.Stop(this);if(e.ClickCount==2&&resizable)WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;else DragMove();}};
+            // Window title: Galmuri11 24px (pixel grid). Tagged so the shared typography pass keeps it.
+            var label=new TextBlock { Text=Title,Tag="ThemeTitle",FontFamily=AppTheme.PixelFont,FontSize=24,FontWeight=FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center };
+            header.Children.Add(label);header.MouseLeftButtonDown+=(_,e)=>{if(e.OriginalSource==label||e.OriginalSource==header){WindowMotion.Stop(this);if(e.ClickCount==2&&resizable)WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;else DragMove();}};
             DockPanel.SetDock(header,Dock.Top);layout.Children.Add(header);
         }
         layout.Children.Add(body);
-        glass=new Border { Tag="ThemeSurface",CornerRadius=new CornerRadius(WindowShape.Radius),BorderThickness=new Thickness(1),Margin=new Thickness(WindowShape.Inset),Child=layout,SnapsToDevicePixels=true };
-        glass.SetResourceReference(Border.BorderBrushProperty,"Theme.edge");SetSurface();
+        // G2 surface: the two glows sit under the content, inside the 1px B2 border (the padding box).
+        glowStart=new System.Windows.Shapes.Rectangle {IsHitTestVisible=false};glowEnd=new System.Windows.Shapes.Rectangle {IsHitTestVisible=false};
+        var surface=new Grid();surface.Children.Add(glowStart);surface.Children.Add(glowEnd);surface.Children.Add(layout);
+        surface.SizeChanged+=(_,_)=>PaintGlow();
+        glass=new Border { Tag="ThemeSurface",CornerRadius=new CornerRadius(WindowShape.Radius),BorderThickness=new Thickness(1),Child=surface,SnapsToDevicePixels=true };
         glass.SizeChanged+=(_,_)=>glass.Clip=new RectangleGeometry(new Rect(0,0,glass.ActualWidth,glass.ActualHeight),WindowShape.Radius,WindowShape.Radius);
+        SetSurface();
         Content=glass;
         WindowChrome.SetWindowChrome(this,new WindowChrome { CaptionHeight=0,ResizeBorderThickness=ResizeMode==ResizeMode.NoResize?new Thickness(0):new Thickness(8),GlassFrameThickness=new Thickness(0),UseAeroCaptionButtons=false });
-        backdrop=new GlassBackdrop(this,SetSurface);
-        if(SystemParameters.HighContrast)glass.SetResourceReference(Border.BackgroundProperty,"Theme.solid");
         AppTheme.Changed+=ThemeChanged;
         Closed+=(_,_)=>AppTheme.Changed-=ThemeChanged;
     }
-    private void ThemeChanged() {GenieMotion.Stop(this);SetSurface();}
+    private void ThemeChanged() {WindowMotion.Stop(this);SetSurface();}
+    /// <summary>
+    /// Design rule chapter 2, same values as the web .ui-panel: a 96~97% opaque theme surface (--surface,
+    /// no backdrop blur), a G2 two-colour glow and a B2 135deg accent -> accent-2 1px border.
+    /// High contrast drops both gradients for the solid surface and the plain edge.
+    /// </summary>
     private void SetSurface()
     {
         if(glass is null)return;
-        if(SystemParameters.HighContrast){glass.SetResourceReference(Border.BackgroundProperty,"Theme.solid");return;}
-        var paint=new LinearGradientBrush {StartPoint=new Point(0,0),EndPoint=new Point(1,1)};
-        foreach(var (role,offset) in new[]{("surface-start",0d),("surface",.52d),("surface-end",1d)}) {
-            var stop=new GradientStop {Offset=offset};
-            System.Windows.Data.BindingOperations.SetBinding(stop,GradientStop.ColorProperty,new System.Windows.Data.Binding("Color"){Source=AppTheme.Brush(role)});paint.GradientStops.Add(stop);
+        bool contrast=SystemParameters.HighContrast;
+        if(glowStart is not null&&glowEnd is not null)glowStart.Visibility=glowEnd.Visibility=contrast?Visibility.Collapsed:Visibility.Visible;
+        if(contrast) {
+            glass.SetResourceReference(Border.BackgroundProperty,"Theme.solid");
+            glass.SetResourceReference(Border.BorderBrushProperty,"Theme.edge");
+            return;
         }
-        glass.Background=paint;
+        var background=new SolidColorBrush(Token("--surface"));background.Freeze();glass.Background=background;
+        var border=new LinearGradientBrush(Token("--accent"),Token("--accent-2"),new Point(0,0),new Point(1,1));border.Freeze();glass.BorderBrush=border;
+        PaintGlow();
+    }
+    private static Color Token(string key)
+    {
+        var tokens=AppTheme.Current.Tokens;
+        return AppTheme.Parse(tokens.TryGetValue(key,out var value)?value:tokens["--accent"]);
+    }
+    private void PaintGlow()
+    {
+        if(glowStart is null||glowEnd is null||SystemParameters.HighContrast)return;
+        double width=glowStart.ActualWidth,height=glowStart.ActualHeight;
+        if(width<=0||height<=0)return;
+        // CSS radial-gradient(circle at corner): farthest-corner radius, fading out at 60%.
+        double radius=Math.Sqrt(width*width+height*height);bool dark=AppTheme.Current.Dark;
+        glowStart.Fill=Glow(Token("--accent"),dark?.22:.20,new Point(0,0),radius);
+        glowEnd.Fill=Glow(Token("--accent-2"),dark?.26:.22,new Point(width,height),radius);
+    }
+    private static Brush Glow(Color color,double alpha,Point center,double radius)
+    {
+        var brush=new RadialGradientBrush {MappingMode=BrushMappingMode.Absolute,Center=center,GradientOrigin=center,RadiusX=radius,RadiusY=radius};
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Round(alpha*255),color.R,color.G,color.B),0));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(0,color.R,color.G,color.B),.6));
+        brush.Freeze();return brush;
     }
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if(!e.Cancel&&!closing) {closing=true;if(!SkipEntrance)GenieMotion.Close(this);}
+        if(!e.Cancel&&!closing) {closing=true;if(!SkipEntrance)WindowMotion.Close(this);}
     }
     public static System.Windows.Shapes.Path DrawIcon(string data)
     {
@@ -143,7 +175,7 @@ internal static class ThemeElements
     private static readonly DependencyProperty CalendarHookProperty=DependencyProperty.RegisterAttached("CalendarHook",typeof(bool),typeof(ThemeElements),new PropertyMetadata(false));
     internal static void Apply(FrameworkElement element)
     {
-        if((bool)element.GetValue(AppliedProperty)||(element.TemplatedParent is not null and not ContentPresenter)||element is Window||element.Tag as string is "ThemeSwatch" or "ThemeSurface")return;
+        if((bool)element.GetValue(AppliedProperty)||(element.TemplatedParent is not null and not ContentPresenter)||element is Window||element.Tag as string is "ThemeSwatch" or "ThemeSurface" or "ThemeTitle")return;
         element.SetValue(AppliedProperty,true);
         // The character's pixels stay intact; only its text/badges use the common typography.
         bool character=Window.GetWindow(element) is CharacterWindow;

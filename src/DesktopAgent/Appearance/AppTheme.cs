@@ -43,7 +43,13 @@ public static class AppTheme
     }
     internal static bool? MotionOverride { get; set; }
     public static bool ReducedMotion => MotionOverride ?? (SystemParameters.HighContrast || !SystemParameters.ClientAreaAnimation);
-    public static FontFamily Font { get; } = new(new Uri("pack://application:,,,/DesktopAgent;component/Assets/Fonts/"), "./#Pretendard Variable");
+    private static readonly Uri FontFolder=new("pack://application:,,,/DesktopAgent;component/Assets/Fonts/");
+    /// <summary>Body text: Hada Sans, then Pretendard, then the system Korean face.</summary>
+    public static FontFamily Font { get; } = new(FontFolder, "./#Hada Sans, ./#Pretendard Variable, Malgun Gothic");
+    /// <summary>Galmuri11 for titles and short labels. Use only at 12 or 24 px (12px pixel grid).</summary>
+    public static FontFamily PixelFont { get; } = new(FontFolder, "./#Galmuri11, ./#Hada Sans, ./#Pretendard Variable, Malgun Gothic");
+    /// <summary>Galmuri Mono 11 for numbers and shortcuts. Use only at 12 or 24 px.</summary>
+    public static FontFamily PixelMonoFont { get; } = new(FontFolder, "./#GalmuriMono11, ./#Pretendard Variable, Malgun Gothic");
 
     public static SolidColorBrush Brush(string role)
     {
@@ -76,7 +82,7 @@ public static class AppTheme
     public static void Apply(string id)
     {
         Current=Palettes.FirstOrDefault(p=>p.Id==id)??Palettes.Single(p=>p.Id==DefaultId);
-        GenieMotion.StopAll();
+        WindowMotion.StopAll();
         foreach(var pair in colors) pair.Value.Value=RoleColor(pair.Key);
         Changed?.Invoke();
     }
@@ -138,7 +144,7 @@ public static class AppTheme
     {
         UseCrispRendering();
         foreach(string role in Current.Tokens.Keys.Select(k=>k[2..])) application.Resources["Theme."+role]=Brush(role);
-        application.Resources["Theme.Font"]=Font;
+        application.Resources["Theme.Font"]=Font;application.Resources["Theme.PixelFont"]=PixelFont;application.Resources["Theme.PixelMonoFont"]=PixelMonoFont;
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("/DesktopAgent;component/Appearance/Controls.xaml",UriKind.Relative) });
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("/DesktopAgent;component/Appearance/DetailedControls.xaml",UriKind.Relative) });
         SystemParameters.StaticPropertyChanged+=(_,e)=> {

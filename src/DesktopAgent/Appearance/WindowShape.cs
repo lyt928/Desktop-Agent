@@ -2,6 +2,6 @@ namespace DesktopAgent.Appearance;
 
 internal static class WindowShape
 {
-    internal const double Inset = 6;
-    internal const double Radius = 28;
+    // Windows have no shadow and no shadow margin (design rule chapter 2).
+    internal const double Radius = 10;
 }

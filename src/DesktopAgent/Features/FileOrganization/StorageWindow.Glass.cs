@@ -52,8 +52,8 @@ public sealed partial class StorageWindow
         AllowDrop = true;
         DragOver += (_,e)=>{ e.Effects = !IsBusy&&!HasPreview&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Link:DragDropEffects.None; e.Handled=true; };
         Drop += async (_,e)=>{e.Handled=true;if(e.Data.GetData(DataFormats.FileDrop) is string[] paths)await ImportAsync(paths);};
-        PreviewKeyDown += async (_,e)=>{if(e.Key==Key.Escape){e.Handled=true;if(webPrepared)await EvaluateScriptAsync("document.getElementById('storage-directions').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");else Hide();}};
-        Closing += (_,e)=>{if(!AllowClose){e.Cancel=true;Hide();}else operations.Cancel();};
+        PreviewKeyDown += async (_,e)=>{if(e.Key==Key.Escape){e.Handled=true;if(webPrepared)await EvaluateScriptAsync("document.getElementById('storage-directions').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");else HideWithMotion();}};
+        Closing += (_,e)=>{if(!AllowClose){e.Cancel=true;HideWithMotion();}else operations.Cancel();};
     }
     private Button Command(string name,Action action)
     {
