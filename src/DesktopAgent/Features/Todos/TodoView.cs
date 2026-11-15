@@ -1,32 +1,41 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
-using DesktopAgent.Features.Todos;
+using DesktopAgent.Appearance;
+using DesktopAgent.Common.Events;
+using DesktopAgent.Features.Calendar;
 using DesktopAgent.Features.Campus;
 
-namespace DesktopAgent.Features;
+namespace DesktopAgent.Features.Todos;
 
-// A compact checklist: editing, checking and deleting all happen in this window.
-internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductWindow
+// The 할 일 tab of the planner window (docs/features/menu-redesign.md 7-1a, 7-1b).
+// 7-1b: list grouped by due date with one-line rows; editing happens in the planner's right detail panel.
+// The host window forwards Activated/Deactivated/Closing/Closed; storage and sync (TodoEditorSession, the 300ms
+// save timer, PersistAsync, FlushForShutdownAsync, the unapplied-schedule confirmation) are unchanged.
+/// <summary>Opened from the 캘린더 tab: a back button to the day, and 할 일 탭에서 보기.</summary>
+internal sealed record TodoEditorContext(string BackLabel, Action Back, Action ShowInTodoTab);
+
+internal sealed class TodoView : UserControl
 {
-    private static PersonalOrganizerWindow? current;
+    private static TodoView? current;
     internal static event Action? Saved;
-    internal static Action<Window, string> ReportError = (owner, message) => DesktopAgent.Appearance.ProductDialog.Show(owner, message);
+    internal static Action<Window, string> ReportError = (owner, message) => ProductDialog.Show(owner, message);
     internal static Func<TodoStore> CreateStore = () => new TodoStore(((App)Application.Current).WorkItems, TodoStoragePaths.LegacyTodoPath);
-    internal static Func<Window, bool> ConfirmReload = owner => DesktopAgent.Appearance.ProductDialog.Show(owner,
-        "저장하지 못한 편집을 버리고 최신 목록을 읽을까요? 필요한 내용을 먼저 복사해 두세요.", "새로 읽기", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
+    internal static Func<Window, bool> ConfirmReload = owner => ProductDialog.Show(owner,
+        "저장 안 된 편집을 버리고 최신 목록 읽기 · 필요한 내용은 먼저 복사", "새로 읽기", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
     private readonly TodoEditorSession editor = new(CreateStore());
     private List<TodoItem> tasks => editor.Items;
-
 
     internal Task Ready { get; private set; } = Task.CompletedTask;
 
@@ -35,262 +44,672 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
     private bool reportingError;
     private HashSet<TodoItem> scheduleDrafts => editor.ScheduleDrafts;
     private string view = "목록";
-    private readonly TextBlock saveStatus = new() { Text = "불러오는 중", FontSize = 12, Margin = new Thickness(12, 2, 4, 2) };
     private readonly StackPanel rows = new();
-    private readonly TextBlock count = new();
-    private readonly Button pin;
+    private readonly TextBlock count = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Tag = "ThemeTitle" };
+    private readonly TextBox newItem = new() { MaxLength = 2000 };
+    private readonly Grid newItemLine = new() { Margin = new Thickness(0, 0, 0, 8) };
+    private readonly RadioButton[] viewTabs = new RadioButton[3];
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
-    private bool rendering;
     private bool dirty => editor.IsDirty;
+    private bool switchingView;
+    private bool completedOpen;
+    private Guid? selectedId;
+    // Detail panels of items with unapplied schedule edits are kept, so reselecting shows the edits again
+    // (the old in-row editor kept its values while collapsed).
+    private readonly Dictionary<Guid, FrameworkElement> detailPanels = new();
+    private (StatusKind? Kind, string? Text, string? Action, Action? Run) status = (StatusKind.Info, "불러오는 중", null, null);
 
-    private PersonalOrganizerWindow()
+    /// <summary>Right detail panel of the planner window (null closes it).</summary>
+    internal Action<UIElement?>? DetailRequested { get; set; }
+    /// <summary>Bottom status line of the planner window: tag kind, one line, optional text action.</summary>
+    internal Action<StatusKind?, string?, string?, Action?>? StatusChanged { get; set; }
+
+    // Dialog owner: the planner window hosting this view.
+    private Window Host => Window.GetWindow(this) ?? Application.Current.MainWindow;
+
+    internal TodoView()
     {
-        Headerless = true;
-        Title = "오리의 할 일";
-        Width = 480;
-        Height = 600;
-        MinWidth = 340;
-        MinHeight = 300;
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        ShowInTaskbar = true;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = Ink;
-
-        var layout = new DockPanel { Margin = new Thickness(22,18,22,16) };
+        var layout = new DockPanel { Margin = new Thickness(16, 12, 16, 0) };
         Content = layout;
-        var header = new DockPanel { Margin = new Thickness(0,0,0,22) };
-        DockPanel.SetDock(header,Dock.Top); layout.Children.Add(header);
-        var close = HeaderButton("×", "닫기", Close);
-        DockPanel.SetDock(close,Dock.Right);header.Children.Add(close);
-        pin = HeaderButton("◇", "항상 위에 표시", TogglePin);
-        DockPanel.SetDock(pin,Dock.Right);header.Children.Add(pin);
-        var title = new TextBlock {Text="할 일",FontSize=21,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
-        title.MouseLeftButtonDown+=(_,_)=>DragMove();header.Children.Add(title);
-        var tabs = new StackPanel {Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,16)};
-        DockPanel.SetDock(tabs,Dock.Top);layout.Children.Add(tabs);
-        foreach (var name in new[] { "목록", "보관함", "휴지통" }) {
-            var tab = new Button { Content = name, Padding = new Thickness(12,7,12,7), Margin = new Thickness(0,0,5,0) };
-            tab.Click += (_, _) => { if (view == name || !ConfirmScheduleDiscard()) return; view = name; Render(); }; tabs.Children.Add(tab);
+
+        // 목록 | 보관함 | 휴지통 + remaining count. ('새로 읽기' is gone: showing the tab or the window reloads,
+        // and a failed save or load offers it on the status line.)
+        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        DockPanel.SetDock(top, Dock.Top); layout.Children.Add(top);
+        var tabGroup = new StackPanel { Orientation = Orientation.Horizontal };
+        var tabs = new Border { Child = tabGroup };
+        tabs.SetResourceReference(StyleProperty, "Ui.TabGroup");
+        DockPanel.SetDock(tabs, Dock.Left); top.Children.Add(tabs);
+        string[] names = ["목록", "보관함", "휴지통"];
+        for (int i = 0; i < names.Length; i++)
+        {
+            string name = names[i];
+            var tab = new RadioButton { Content = name, GroupName = "todo-view-" + GetHashCode(), IsChecked = i == 0 };
+            tab.SetResourceReference(StyleProperty, "Ui.Tab");
+            tab.Checked += (_, _) => SwitchView(name);
+            viewTabs[i] = tab; tabGroup.Children.Add(tab);
         }
-        var reload = new Button { Content = "새로 읽기",Padding=new Thickness(8,7,8,7) };
-        reload.Click += async (_, _) => { if ((!dirty && scheduleDrafts.Count == 0) || ConfirmReload(this)) await ReloadAsync(true); };
-        tabs.Children.Add(reload);
-        saveStatus.Margin=new Thickness(0,10,0,0);saveStatus.TextWrapping=TextWrapping.Wrap;
-        DockPanel.SetDock(saveStatus,Dock.Bottom);layout.Children.Add(saveStatus);
-        count.FontSize=12;count.Margin=new Thickness(0,0,0,12);
-        DockPanel.SetDock(count,Dock.Top);layout.Children.Add(count);
-        layout.Children.Add(new ScrollViewer { Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new Thickness(0,0,3,8) });
+        var remaining = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        var remainingLabel = new TextBlock { Text = "남은 할 일", FontSize = 12, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        remainingLabel.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted");
+        count.FontFamily = AppTheme.PixelMonoFont;
+        remaining.Children.Add(remainingLabel); remaining.Children.Add(count);
+        top.Children.Add(remaining);
+
+        // New item line: 32px input, Enter adds and selects.
+        newItem.SetResourceReference(StyleProperty, "Ui.Input");
+        System.Windows.Automation.AutomationProperties.SetName(newItem, "새 할 일");
+        var hint = new TextBlock { Text = "할 일 입력", FontSize = 13, Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted");
+        newItemLine.Children.Add(newItem); newItemLine.Children.Add(hint);
+        newItem.TextChanged += (_, _) => hint.Visibility = newItem.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        newItem.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; AddFromInput(); } };
+        DockPanel.SetDock(newItemLine, Dock.Top); layout.Children.Add(newItemLine);
+
+        // Rows. A click on empty space clears the selection.
+        var list = new Grid { Background = Brushes.Transparent };
+        list.Children.Add(rows);
+        list.MouseLeftButtonDown += (_, e) => { if (RowOf(e.OriginalSource as DependencyObject) is null) ClearSelection(); };
+        layout.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 0, 12) });
 
         saveTimer.Tick += async (_, _) => { saveTimer.Stop(); await PersistAsync(); };
-        Closing += OnClosing;
-        Closed += (_, _) => { saveTimer.Stop(); if (current == this) current = null; };
-        Deactivated += async (_, _) => { if (dirty && !reportingError) { saveTimer.Stop(); await PersistAsync(); } };
-        Activated += async (_, _) => { if (editor.IsLoaded && !dirty) await ReloadAsync(); };
+        current = this;
         Render();
         Ready = ReloadAsync();
     }
 
-    public static void OpenTodos()
+    // Host window events (same handlers the old window registered on itself).
+    internal void OnHostClosed() { saveTimer.Stop(); if (current == this) current = null; }
+    internal async void OnHostDeactivated() { if (dirty && !reportingError) { saveTimer.Stop(); await PersistAsync(); } }
+    /// <summary>Old window Activated: reload when nothing is pending. The planner calls it when this tab is shown or the window activates on it.</summary>
+    internal async void OnShown() { if (editor.IsLoaded && !dirty) await ReloadAsync(); }
+    /// <summary>Shows this tab's last status again (the planner clears the status line on other tabs).</summary>
+    internal void ReplayStatus() => StatusChanged?.Invoke(status.Kind, status.Text, status.Action, status.Run);
+
+    /// <summary>"추가 ▾ › 할 일 추가": show the list and put the caret in the new-item line.</summary>
+    internal void FocusNewItem()
     {
-        try
-        {
-            if (current is null) { current = new PersonalOrganizerWindow(); current.Show(); }
-            else { if (current.WindowState == WindowState.Minimized) current.WindowState = WindowState.Normal; current.Show(); current.Activate(); }
-        }
-        catch (Exception ex) { DesktopAgent.Appearance.ProductDialog.Show("할 일 목록을 열지 못했습니다: " + ex.Message); }
+        if (view != "목록") viewTabs[0].IsChecked = true;
+        if (view != "목록") return; // The unapplied-schedule confirmation was declined.
+        newItem.Focus();
     }
+
+    /// <summary>Esc on the 할 일 tab: clears the selection first. Returns false when nothing was selected.</summary>
+    internal bool HandleEscape()
+    {
+        if (selectedId is null) return false;
+        ClearSelection();
+        return true;
+    }
+
+    internal void ClearSelection()
+    {
+        if (selectedId is null) return;
+        selectedId = null;
+        DetailRequested?.Invoke(null);
+        RenderList();
+    }
+
+    private void SetStatus(StatusKind kind, string text, string? action = null, Action? run = null)
+    {
+        status = (kind, text, action, run);
+        StatusChanged?.Invoke(kind, text, action, run);
+    }
+
+    private void SwitchView(string name)
+    {
+        if (switchingView || view == name) return;
+        if (!ConfirmScheduleDiscard())
+        {
+            switchingView = true;
+            viewTabs[Array.IndexOf(new[] { "목록", "보관함", "휴지통" }, view)].IsChecked = true;
+            switchingView = false;
+            return;
+        }
+        view = name;
+        selectedId = null;
+        DetailRequested?.Invoke(null);
+        Render();
+    }
+
+    private void AddFromInput()
+    {
+        if (!editor.IsLoaded || view != "목록" || string.IsNullOrWhiteSpace(newItem.Text)) return;
+        var item = new TodoItem { Title = newItem.Text };
+        TodoTitleSchedule.ApplyIfUnchanged(item, string.Empty);
+        tasks.Add(item);
+        newItem.Clear();
+        ScheduleSave();
+        Select(item);
+    }
+
+    // ---- List -------------------------------------------------------------------------------------------
 
     private void Render()
     {
-        rendering = true;
-        rows.Children.Clear();
-        foreach (var item in tasks.Where(x => view == "휴지통" ? x.Deleted : view == "보관함" ? x.Archived && !x.Deleted : !x.Deleted && !x.Archived)) AddRow(item);
-        if (view == "목록" && editor.IsLoaded) AddRow(null);
-        UpdateCount();
-        rendering = false;
+        foreach (var id in detailPanels.Keys.ToArray())
+            if (!scheduleDrafts.Any(x => x.Id == id)) detailPanels.Remove(id);
+        newItemLine.Visibility = view == "목록" ? Visibility.Visible : Visibility.Collapsed;
+        RenderList();
+        RefreshDetail();
     }
 
-    private void AddRow(TodoItem? existing)
-    {
-        var item = existing;
-        var holder = new StackPanel { Margin = new Thickness(0, 0, 0, 7) };
-        rows.Children.Add(holder);
-        var line = new Grid { MinHeight = 42 };
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(35) });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(51) });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(29) });
-        holder.Children.Add(line);
-        var check = new Button { Width = 27, Height = 27, MinWidth=0, MinHeight=0, Padding=new Thickness(0), HorizontalContentAlignment=HorizontalAlignment.Center, BorderThickness = new Thickness(3), BorderBrush = Ink,
-            Background = Appearance.AppTheme.Brush("field"), FontSize = 20, FontWeight = FontWeights.Bold,
-            Foreground = Green, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
-        Grid.SetColumn(check, 0);
-        line.Children.Add(check);
-        var entry = new Grid { Margin = new Thickness(0, 2, 2, 2) };
-        Grid.SetColumn(entry, 1);
-        line.Children.Add(entry);
-        var hint = new TextBlock { Text = "새 할 일 바로 입력...", Foreground = Muted,
-            FontSize = 14, Margin = new Thickness(4, 5, 0, 0), IsHitTestVisible = false };
-        entry.Children.Add(hint);
-        var text = new TextBox { Text = item?.Title ?? "", MaxLength = 2000, AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap, MinHeight = 32, MaxHeight = 110,
-            Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            FontFamily = DesktopAgent.Appearance.AppTheme.Font, FontSize = 15, Foreground = Ink,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(3, 2, 3, 2) };
-        entry.Children.Add(text);
-        var date = new Button { Width = 47, Height = 27, Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0), Foreground = BlueDark, FontSize = 12,
-            FontFamily = DesktopAgent.Appearance.AppTheme.Font, ToolTip = "기한 설정" };
-        Grid.SetColumn(date, 2);
-        line.Children.Add(date);
-        var remove = new Button { Content = "×", Width = 25, Height = 27, FontSize = 19,
-            Foreground = Ink, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            ToolTip = "할 일 삭제" };
-        Grid.SetColumn(remove, 3);
-        line.Children.Add(remove);
-        var dateEditor = new StackPanel { Visibility = Visibility.Collapsed,
-            Margin = new Thickness(35, 0, 0, 5) };
-        holder.Children.Add(dateEditor);
-        var zone = item is null ? TimeZoneInfo.Local : TodoSchedule.Zone(item);
-        var localDue = item?.DueAt is DateTimeOffset instant ? TimeZoneInfo.ConvertTime(instant, zone).DateTime : item?.DueDate;
-        var dateLine = new StackPanel { Orientation = Orientation.Horizontal };
-        dateEditor.Children.Add(dateLine);
-        var picker = new Appearance.ThemedDatePicker { Width = 135, SelectedDate = localDue?.Date };
-        dateLine.Children.Add(picker);
-        var clearDate = new Button { Content = "기한 지우기", Margin = new Thickness(5, 0, 0, 0) };
-        dateLine.Children.Add(clearDate);
-        var timed = new CheckBox { Content = "시간 지정", IsChecked = item?.DueAt is not null, Margin = new Thickness(0, 5, 0, 3) };
-        dateEditor.Children.Add(timed);
-        var time = new TextBox { Text = item?.DueAt is not null ? localDue!.Value.ToString("HH:mm") : "09:00", Width = 65, HorizontalAlignment = HorizontalAlignment.Left,
-            ToolTip = "24시간제 HH:mm", MaxLength = 5, IsEnabled = timed.IsChecked == true };
-        dateEditor.Children.Add(time);
-        var zoneLabel = new TextBlock { Text = zone.DisplayName, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3) };
-        dateEditor.Children.Add(zoneLabel);
-        var remind = new CheckBox { Content = "알림", IsChecked = item?.ReminderEnabled == true, IsEnabled = timed.IsChecked == true };
-        dateEditor.Children.Add(remind);
-        var lead = new ComboBox { Width = 110, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4),
-            ItemsSource = new[] { "10분 전", "기한 시각" }, SelectedIndex = item?.DueAt is not null && item.RemindAt == item.DueAt ? 1 : 0 };
-        dateEditor.Children.Add(lead);
-        var scheduleStatus = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
-        var apply = new Button { Content = "시간·알림 적용", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 3, 6, 3) };
-        dateEditor.Children.Add(apply); dateEditor.Children.Add(scheduleStatus);
-        void ToggleTime() {
-            time.IsEnabled = timed.IsChecked == true; remind.IsEnabled = time.IsEnabled;
-            if (!time.IsEnabled) remind.IsChecked = false;
-        }
-        void MarkSchedule() {
-            if (item is null || rendering) return;
-            scheduleDrafts.Add(item);
-            scheduleStatus.Text = "적용 전";
-        }
-        timed.Checked += (_, _) => { ToggleTime(); MarkSchedule(); };
-        timed.Unchecked += (_, _) => { ToggleTime(); MarkSchedule(); };
-        time.TextChanged += (_, _) => MarkSchedule();
-        remind.Checked += (_, _) => MarkSchedule(); remind.Unchecked += (_, _) => MarkSchedule();
-        lead.SelectionChanged += (_, _) => MarkSchedule();
-        var divider = new Border { Height = 2, Background = Rule, Margin = new Thickness(35, 4, 0, 0) };
-        holder.Children.Add(divider);
-        void AddActions() {
-            if (item is null || holder.Children.Count > 3) return;
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(35, 1, 0, 2) };
-            var archive = new Button { Content = item.Deleted ? "목록으로 복원" : item.Archived ? "목록으로 이동" : "보관", Padding = new Thickness(6, 2, 6, 2) };
-            archive.Click += (_, _) => {
-                if (!ConfirmScheduleDiscard()) return;
-                if (item.Deleted || item.Archived) { item.Deleted = false; item.Archived = false; }
-                else item.Archived = true;
-                ScheduleSave(); Render();
-            };
-            actions.Children.Add(archive); holder.Children.Add(actions);
-            if (item.Body?.StartsWith("campus-announcement:v1\n", StringComparison.Ordinal) == true)
-            {
-                var source = new Button { Content = "원본 공지", Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(5, 0, 0, 0) };
-                source.Click += async (_, _) => await AnnouncementWindow.OpenSourceForTodoAsync(item.Id);
-                actions.Children.Add(source);
-            }
-        }
+    private IEnumerable<TodoItem> VisibleItems() => tasks.Where(x => view == "휴지통" ? x.Deleted : view == "보관함" ? x.Archived && !x.Deleted : !x.Deleted && !x.Archived);
 
-        void UpdateRow()
+    private void RenderList()
+    {
+        rows.Children.Clear();
+        UpdateCount();
+        if (!editor.IsLoaded) return;
+        var items = VisibleItems().ToList();
+        if (items.Count == 0)
         {
-            var complete = item?.Completed == true;
-            var tick=Appearance.ProductWindow.DrawIcon("M 2,9 L 7,14 L 17,3");tick.Stroke=Appearance.AppTheme.Brush("accent-text");
-            check.Content = complete ? tick : null;
-            check.Background=Appearance.AppTheme.Brush(complete?"selected":"field");
-            check.BorderBrush=Appearance.AppTheme.Brush(complete?"accent":"control-edge");
-            System.Windows.Automation.AutomationProperties.SetName(check,(complete?"완료 해제: ":"완료로 표시: ")+(item?.Title??"새 할 일"));
-            check.IsEnabled = item is not null;
-            remove.Visibility = item is null || item.Deleted ? Visibility.Hidden : Visibility.Visible;
-            remove.ToolTip = "휴지통으로 이동";
-            AddActions();
-            date.Visibility = item is null ? Visibility.Hidden : Visibility.Visible;
-            date.Content = item?.DueAt is DateTimeOffset at ? TimeZoneInfo.ConvertTime(at, zone).ToString("MM/dd\nHH:mm") : item?.DueDate is DateTime due ? due.ToString("MM/dd") : "기한";
-            date.Height = item?.DueAt is null ? 27 : 36;
-            date.ToolTip = item?.DueAt is null ? "기한 설정" : $"{zone.DisplayName}\n알림 {(item.ReminderEnabled ? "켜짐" : "꺼짐")}";
-            text.TextDecorations = complete ? TextDecorations.Strikethrough : null;
-            text.Foreground = complete ? Muted : Ink;
-            hint.Visibility = item is null && text.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            rows.Children.Add(view switch
+            {
+                "보관함" => new EmptyState { Icon = "inbox", Title = "보관한 할 일 없음", Text = "목록의 할 일을 보관하면 여기에 모임" },
+                "휴지통" => new EmptyState { Icon = "trash", Title = "휴지통 비어 있음", Text = "휴지통으로 옮긴 할 일은 여기서 되돌리기 가능" },
+                _ => new EmptyState { Icon = "list-todo", Title = "할 일 없음", Text = "위 입력 줄에 쓰고 Enter로 추가" }
+            });
+            return;
         }
-        UpdateRow();
-        text.TextChanged += (_, _) =>
+        if (view != "목록") { foreach (var item in items) rows.Children.Add(Row(item)); return; }
+
+        var now = DateTimeOffset.Now;
+        var today = DateTime.Today;
+        var weekEnd = today.AddDays(6 - (int)today.DayOfWeek);
+        string Group(TodoItem item)
         {
-            if (rendering) return;
-            if (item is null)
-            {
-                if (string.IsNullOrWhiteSpace(text.Text)) return;
-                item = new TodoItem { Title = text.Text };
-                TodoTitleSchedule.ApplyIfUnchanged(item, string.Empty);
-                tasks.Add(item);
-                UpdateRow();
-                AddRow(null);
-            }
-            else
-            {
-                string previousTitle = item.Title;
-                item.Title = text.Text;
-                TodoTitleSchedule.ApplyIfUnchanged(item, previousTitle);
-                UpdateRow();
-            }
-            UpdateCount();
-            ScheduleSave();
-        };
-        check.Click += (_, _) => { if (item is null) return; item.Completed = !item.Completed;
-            UpdateRow(); UpdateCount(); ScheduleSave(); };
-        remove.Click += (_, _) => { if (item is null || !ConfirmScheduleDiscard()) return; item.Deleted = true;
-            ScheduleSave(); Render(); };
-        date.Click += (_, _) => { if (item is not null) dateEditor.Visibility = dateEditor.Visibility == Visibility.Visible
-            ? Visibility.Collapsed : Visibility.Visible; };
-        apply.Click += (_, _) => {
-            if (item is null) return;
-            try {
-                TodoSchedule.Apply(item, picker.SelectedDate, timed.IsChecked == true ? time.Text : null,
-                    remind.IsChecked == true, lead.SelectedIndex == 1 ? 0 : 10, zone);
-                scheduleDrafts.Remove(item);
-                scheduleStatus.Text = "적용됨";
-                UpdateRow(); ScheduleSave();
-            } catch (ArgumentException ex) { scheduleStatus.Text = ex.Message; }
-        };
-        picker.SelectedDateChanged += (_, _) => { if (item is null || rendering) return;
-            if (timed.IsChecked == true || item.DueAt is not null) { MarkSchedule(); return; }
-            item.DueDate = picker.SelectedDate; UpdateRow(); ScheduleSave(); };
-        clearDate.Click += (_, _) => {
-            if (item is null) return;
-            TodoSchedule.Apply(item, null, null, false, 10, zone);
-            timed.IsChecked = false; remind.IsChecked = false; picker.SelectedDate = null;
-            scheduleDrafts.Remove(item);
-            scheduleStatus.Text = "기한·알림 해제됨"; UpdateRow(); ScheduleSave();
-        };
+            if (item.Completed) return "완료";
+            if (LocalDue(item) is not DateTime due) return "기한 없음";
+            if (item.DueAt is DateTimeOffset at ? at < now : due.Date < today) return "기한 지남";
+            if (due.Date == today) return "오늘";
+            return due.Date <= weekEnd ? "이번 주" : "나중";
+        }
+        foreach (string group in new[] { "기한 지남", "오늘", "이번 주", "나중", "기한 없음", "완료" })
+        {
+            var members = items.Where(x => Group(x) == group).OrderBy(x => LocalDue(x) ?? DateTime.MaxValue).ToList();
+            if (members.Count == 0) continue;
+            bool done = group == "완료";
+            rows.Children.Add(GroupHeader(group, members.Count, overdue: group == "기한 지남", toggle: done));
+            if (!done || completedOpen) foreach (var item in members) rows.Children.Add(Row(item));
+        }
+    }
+
+    private FrameworkElement GroupHeader(string label, int total, bool overdue, bool toggle)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 8, 8, 2), Background = Brushes.Transparent };
+        if (toggle)
+        {
+            var chevron = new LucideIcon { Kind = completedOpen ? "chevron-down" : "chevron-right", Margin = new Thickness(-2, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+            chevron.SetResourceReference(LucideIcon.ForegroundProperty, "Theme.muted");
+            line.Children.Add(chevron);
+        }
+        // Galmuri 12 heading + count. Overdue uses the danger colour on the text only.
+        var name = new TextBlock { Text = label, FontFamily = AppTheme.PixelFont, FontSize = 12, Tag = "ThemeTitle", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        name.SetResourceReference(TextBlock.ForegroundProperty, overdue ? "Theme.danger" : "Theme.muted");
+        var number = new TextBlock { Text = total.ToString(CultureInfo.InvariantCulture), FontFamily = AppTheme.PixelMonoFont, FontSize = 12, Tag = "ThemeTitle", VerticalAlignment = VerticalAlignment.Center };
+        number.SetResourceReference(TextBlock.ForegroundProperty, overdue ? "Theme.danger" : "Theme.muted");
+        line.Children.Add(name); line.Children.Add(number);
+        if (!toggle) return line;
+        // The 완료 group starts folded; its header toggles it (mouse, Enter, Space).
+        line.Cursor = Cursors.Hand; line.Focusable = true;
+        System.Windows.Automation.AutomationProperties.SetName(line, $"{label} {total}개 · {(completedOpen ? "접기" : "펼치기")}");
+        void Toggle() { completedOpen = !completedOpen; RenderList(); }
+        line.MouseLeftButtonUp += (_, e) => { e.Handled = true; Toggle(); };
+        line.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Toggle(); } };
+        return line;
+    }
+
+    // One 32px row: check · title (one line, …) · bell when reminding · short due. Click selects; the check works in place.
+    private FrameworkElement Row(TodoItem item)
+    {
+        bool selected = item.Id == selectedId;
+        var row = new Border { Height = 32, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(8, 0, 8, 0),
+            Margin = new Thickness(0, 0, 0, 1), Tag = item, Focusable = true, Cursor = Cursors.Hand, SnapsToDevicePixels = true };
+        // Selected: accent 1px border + selected fill (same as the menu and Ui.ListRow).
+        if (selected) { row.SetResourceReference(Border.BackgroundProperty, "Theme.selected"); row.SetResourceReference(Border.BorderBrushProperty, "Theme.accent"); }
+        else { row.Background = Brushes.Transparent; row.BorderBrush = Brushes.Transparent; }
+        var hover = new Border { CornerRadius = new CornerRadius(7), Margin = new Thickness(-8, 0, -8, 0), Opacity = 0, IsHitTestVisible = false };
+        hover.SetResourceReference(Border.BackgroundProperty, "Theme.hover");
+        var content = new DockPanel { LastChildFill = true };
+        var check = new CheckBox { IsChecked = item.Completed, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(check, (item.Completed ? "완료 해제: " : "완료로 표시: ") + item.Title);
+        check.Click += (_, _) => ToggleComplete(item);
+        DockPanel.SetDock(check, Dock.Left); content.Children.Add(check);
+        if (DueLabel(item) is string due)
+        {
+            var label = new TextBlock { Text = due, FontFamily = AppTheme.PixelMonoFont, FontSize = 12, Tag = "ThemeTitle", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            label.SetResourceReference(TextBlock.ForegroundProperty, IsOverdue(item) ? "Theme.danger" : "Theme.muted");
+            DockPanel.SetDock(label, Dock.Right); content.Children.Add(label);
+        }
+        if (item.ReminderEnabled && !item.Completed)
+        {
+            var bell = new LucideIcon { Kind = "bell", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), ToolTip = "알림 켜짐" };
+            bell.SetResourceReference(LucideIcon.ForegroundProperty, "Theme.muted");
+            DockPanel.SetDock(bell, Dock.Right); content.Children.Add(bell);
+        }
+        var title = new TextBlock { Text = string.IsNullOrWhiteSpace(item.Title) ? "제목 없음" : item.Title.ReplaceLineEndings(" "), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = item.Title };
+        title.SetResourceReference(TextBlock.ForegroundProperty, item.Completed ? "Theme.muted" : "Theme.ink");
+        if (item.Completed) title.TextDecorations = TextDecorations.Strikethrough;
+        content.Children.Add(title);
+        row.Child = new Grid { Children = { hover, content } };
+        System.Windows.Automation.AutomationProperties.SetName(row, item.Title);
+
+        void Hover(bool on)
+        {
+            if (AppTheme.ReducedMotion) { hover.BeginAnimation(OpacityProperty, null); hover.Opacity = on ? 1 : 0; return; }
+            hover.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, MotionTokens.Hover));
+        }
+        row.MouseEnter += (_, _) => Hover(true);
+        row.MouseLeave += (_, _) => Hover(false);
+        row.MouseLeftButtonUp += (_, e) => { if (!IsInButton(e.OriginalSource as DependencyObject, row)) { e.Handled = true; Select(item); } };
+        row.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space && e.OriginalSource == row) { e.Handled = true; Select(item); } };
+        return row;
+    }
+
+    private static Border? RowOf(DependencyObject? node)
+    {
+        for (; node is not null; node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+            if (node is Border { Tag: TodoItem } row) return row;
+        return null;
+    }
+
+    private static DateTime? LocalDue(TodoItem item) =>
+        item.DueAt is DateTimeOffset at ? TimeZoneInfo.ConvertTime(at, TodoSchedule.Zone(item)).DateTime : item.DueDate;
+
+    private static bool IsOverdue(TodoItem item) => !item.Completed &&
+        (item.DueAt is DateTimeOffset at ? at < DateTimeOffset.Now : item.DueDate is DateTime day && day.Date < DateTime.Today);
+
+    // Short due: "18:00" today, "11/18 14:00" or "11/18" otherwise.
+    private static string? DueLabel(TodoItem item)
+    {
+        if (LocalDue(item) is not DateTime due) return null;
+        bool timed = item.DueAt is not null;
+        if (due.Date == DateTime.Today) return timed ? due.ToString("HH:mm", CultureInfo.InvariantCulture) : null;
+        return due.ToString(timed ? "M/d HH:mm" : "M/d", CultureInfo.InvariantCulture);
     }
 
     private void UpdateCount()
     {
         var left = tasks.Count(x => !x.Deleted && !x.Archived && !x.Completed && !string.IsNullOrWhiteSpace(x.Title));
-        count.Text = $"남은 할 일  {left}개   ·   {view}";
+        count.Text = left.ToString(CultureInfo.InvariantCulture);
     }
+
+    private void ToggleComplete(TodoItem item)
+    {
+        item.Completed = !item.Completed;
+        ScheduleSave();
+        RenderList();
+        if (item.Id == selectedId && detailPanels.TryGetValue(item.Id, out var panel) && panel.Tag is Action sync) sync();
+    }
+
+    // ---- Detail panel -----------------------------------------------------------------------------------
+
+    private void Select(TodoItem item)
+    {
+        selectedId = item.Id;
+        RenderList();
+        ShowDetail(item, rebuild: false);
+    }
+
+    private TodoItem? SelectedItem => selectedId is Guid id ? VisibleItems().FirstOrDefault(x => x.Id == id) : null;
+
+    // After Render (reload, view change, archive…): keep the panel of an item with unapplied edits, rebuild others.
+    private void RefreshDetail()
+    {
+        if (selectedId is null) return;
+        if (SelectedItem is not TodoItem item) { selectedId = null; DetailRequested?.Invoke(null); return; }
+        ShowDetail(item, rebuild: !scheduleDrafts.Contains(item));
+    }
+
+    private void ShowDetail(TodoItem item, bool rebuild)
+    {
+        if (rebuild || !detailPanels.TryGetValue(item.Id, out var panel) || !scheduleDrafts.Contains(item))
+            detailPanels[item.Id] = panel = BuildDetail(item);
+        DetailRequested?.Invoke(panel);
+    }
+
+    private FrameworkElement BuildDetail(TodoItem item, TodoEditorContext? context = null)
+    {
+        var zone = TodoSchedule.Zone(item);
+        var localDue = LocalDue(item);
+        WorkItem Probe() => new() { Type = WorkItemType.Todo, Title = item.Title, Body = item.Body };
+        var root = new DockPanel();
+        var body = new StackPanel { Margin = new Thickness(16, 14, 16, 8) };
+
+        // From the calendar: "‹ 11월 18일" back to the day panel.
+        if (context is not null)
+        {
+            var back = new Button { Content = context.BackLabel, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 8) };
+            back.SetResourceReference(StyleProperty, "Ui.Button.Quiet");
+            UiPart.SetIcon(back, "chevron-left");
+            back.Click += (_, _) => context.Back();
+            body.Children.Add(back);
+        }
+
+        // Title (editable) with its check.
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var check = new CheckBox { IsChecked = item.Completed, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(check, "완료");
+        check.Click += (_, _) => ToggleComplete(item);
+        DockPanel.SetDock(check, Dock.Left); head.Children.Add(check);
+        var title = new TextBox { Text = item.Title, MaxLength = 2000 };
+        title.SetResourceReference(StyleProperty, "Ui.Input");
+        System.Windows.Automation.AutomationProperties.SetName(title, "제목");
+        head.Children.Add(title);
+        body.Children.Add(head);
+        root.Tag = (Action)(() => check.IsChecked = item.Completed);
+
+        // Due date and time. Fixed widths: the fields never get narrower than their content.
+        var schedule = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var picker = new ThemedDatePicker { Width = 150, SelectedDate = localDue?.Date };
+        var time = new TextBox { Width = 86, MaxLength = 5, ToolTip = "24시간제 HH:mm · 비우면 날짜만", Text = item.DueAt is not null ? localDue!.Value.ToString("HH:mm", CultureInfo.InvariantCulture) : "" };
+        time.SetResourceReference(StyleProperty, "Ui.Input");
+        System.Windows.Automation.AutomationProperties.SetName(picker, "기한");
+        System.Windows.Automation.AutomationProperties.SetName(time, "시각");
+        schedule.Children.Add(Field("기한", picker, new Thickness(0, 0, 8, 0)));
+        schedule.Children.Add(Field("시각", time, new Thickness(0)));
+        body.Children.Add(schedule);
+
+        // Start date and time (7-1c, from the old calendar to-do editor): the start of a calendar range bar.
+        // Kept in Body like the memo; a repeating to-do also keeps its series start (StartAt).
+        var startPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var startPicker = new ThemedDatePicker { Width = 150, SelectedDate = CalendarTodoBridge.StartDate(Probe())?.ToDateTime(TimeOnly.MinValue) };
+        var startTime = new TextBox { Width = 86, MaxLength = 5, ToolTip = "24시간제 HH:mm · 선택", Text = CalendarTodoBridge.StartTime(Probe()) ?? "" };
+        startTime.SetResourceReference(StyleProperty, "Ui.Input");
+        System.Windows.Automation.AutomationProperties.SetName(startPicker, "시작일");
+        System.Windows.Automation.AutomationProperties.SetName(startTime, "시작 시각");
+        startPanel.Children.Add(Field(string.IsNullOrWhiteSpace(item.RecurrenceRule) ? "시작일 · 선택" : "시작일 · 반복", startPicker, new Thickness(0, 0, 8, 0)));
+        startPanel.Children.Add(Field("시작 시각", startTime, new Thickness(0)));
+        body.Children.Add(startPanel);
+
+        // Reminder: toggle + lead time. A lead made elsewhere (not 0 or 10 minutes) is offered as is, so moving
+        // the due keeps it (the old calendar editor kept it too).
+        var reminderLine = new DockPanel { Margin = new Thickness(0, 4, 0, 8) };
+        var reminderLabel = new TextBlock { Text = "알림", VerticalAlignment = VerticalAlignment.Center };
+        reminderLabel.SetResourceReference(StyleProperty, "Ui.FieldLabel");
+        reminderLabel.Margin = new Thickness(0);
+        DockPanel.SetDock(reminderLabel, Dock.Left); reminderLine.Children.Add(reminderLabel);
+        var remind = new CheckBox { IsChecked = item.ReminderEnabled, VerticalAlignment = VerticalAlignment.Center };
+        remind.SetResourceReference(StyleProperty, "Ui.Toggle");
+        System.Windows.Automation.AutomationProperties.SetName(remind, "알림");
+        DockPanel.SetDock(remind, Dock.Right); reminderLine.Children.Add(remind);
+        var leads = new List<(string Label, int Minutes)> { ("10분 전", 10), ("기한 시각", 0) };
+        int currentLead = item.DueAt is DateTimeOffset due0 && item.RemindAt is DateTimeOffset remind0 ? (int)Math.Round((due0 - remind0).TotalMinutes) : 10;
+        if (currentLead is not (0 or 10) && currentLead > 0 && currentLead <= 60 * 24 * 7) leads.Add(($"{currentLead}분 전", currentLead));
+        var lead = new ComboBox { Width = 110, Margin = new Thickness(0, 0, 8, 0), HorizontalAlignment = HorizontalAlignment.Right,
+            ItemsSource = leads.Select(x => x.Label).ToArray(), SelectedIndex = Math.Max(0, leads.FindIndex(x => x.Minutes == currentLead)) };
+        lead.SetResourceReference(StyleProperty, "Ui.Select");
+        System.Windows.Automation.AutomationProperties.SetName(lead, "알림 시점");
+        DockPanel.SetDock(lead, Dock.Right); reminderLine.Children.Add(lead);
+        reminderLine.Children.Add(new Border());
+        body.Children.Add(reminderLine);
+        if (zone.Id != TimeZoneInfo.Local.Id)
+        {
+            var zoneLabel = new TextBlock { Text = zone.DisplayName, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            zoneLabel.SetResourceReference(StyleProperty, "Ui.RowCaption");
+            zoneLabel.TextTrimming = TextTrimming.None;
+            body.Children.Add(zoneLabel);
+        }
+
+        // Time/reminder/start edits wait for 적용 (unchanged flow: they count as unapplied until applied or discarded).
+        var applyLine = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var apply = new Button { Content = "적용", Margin = new Thickness(0, 0, 4, 0) };
+        apply.SetResourceReference(StyleProperty, "Ui.Button");
+        var clear = new Button { Content = "기한 지우기" };
+        clear.SetResourceReference(StyleProperty, "Ui.Button.Quiet");
+        applyLine.Children.Add(apply); applyLine.Children.Add(clear);
+        body.Children.Add(applyLine);
+        var scheduleStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 0, 0, 8) };
+        scheduleStatus.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted");
+        body.Children.Add(scheduleStatus);
+        void ShowScheduleStatus(string text, bool error)
+        {
+            scheduleStatus.Text = text;
+            scheduleStatus.SetResourceReference(TextBlock.ForegroundProperty, error ? "Theme.danger" : "Theme.muted");
+        }
+
+        // Location (7-1c, from the old calendar to-do editor), saved as typed.
+        var location = new TextBox { Text = item.Location ?? "", MaxLength = 500 };
+        location.SetResourceReference(StyleProperty, "Ui.Input");
+        System.Windows.Automation.AutomationProperties.SetName(location, "장소");
+        body.Children.Add(Field("장소 · 선택", location, new Thickness(0, 0, 0, 8)));
+
+        // Memo (multi-line), saved like the title. Body keeps its format: plain text, or the announcement /
+        // calendar JSON whose notes field CalendarTodoBridge rewrites (start date and other fields are kept).
+        var memoLabel = new TextBlock { Text = "메모" };
+        memoLabel.SetResourceReference(StyleProperty, "Ui.FieldLabel");
+        body.Children.Add(memoLabel);
+        var memo = new TextBox { Text = CalendarTodoBridge.Notes(Probe()) ?? "", MaxLength = 8000 };
+        memo.SetResourceReference(StyleProperty, "Ui.TextArea");
+        System.Windows.Automation.AutomationProperties.SetName(memo, "메모");
+        var memoHint = new TextBlock { Text = "메모 입력", FontSize = 13, Margin = new Thickness(11, 8, 0, 0), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top };
+        memoHint.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted");
+        memoHint.Visibility = memo.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        body.Children.Add(new Grid { Margin = new Thickness(0, 0, 0, 12), Children = { memo, memoHint } });
+        string? Notes() => string.IsNullOrWhiteSpace(memo.Text) ? null : memo.Text;
+        memo.TextChanged += (_, _) =>
+        {
+            memoHint.Visibility = memo.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var probe = Probe();
+            item.Body = CalendarTodoBridge.UpdateNotesAndStart(probe, CalendarTodoBridge.StartDate(probe), CalendarTodoBridge.StartTime(probe), Notes());
+            ScheduleSave();
+        };
+        if (item.Body?.StartsWith("campus-announcement:v1\n", StringComparison.Ordinal) == true)
+        {
+            var source = new Button { Content = "원본 공지", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
+            source.SetResourceReference(StyleProperty, "Ui.Button");
+            UiPart.SetIcon(source, "file-text");
+            source.Click += async (_, _) => await AnnouncementWindow.OpenSourceForTodoAsync(item.Id);
+            body.Children.Add(source);
+        }
+
+        // Bottom: 보관 · 휴지통으로 (list), 목록으로 되돌리기 (archive, trash), 완전히 삭제 (trash).
+        // From the calendar the panel returns to the day after any of them, and offers 할 일 탭에서 보기.
+        Action? after = context is null ? null : context.Back;
+        var actions = new WrapPanel { Margin = new Thickness(12, 8, 12, 12) };
+        if (item.Deleted || item.Archived)
+            actions.Children.Add(TextAction("목록으로 되돌리기", "inbox", "Ui.Button.Quiet", () => { item.Deleted = false; item.Archived = false; }, after));
+        if (item.Deleted)
+        {
+            var purge = new Button { Content = "완전히 삭제" };
+            purge.SetResourceReference(StyleProperty, "Ui.Button.Danger");
+            UiPart.SetIcon(purge, "trash");
+            purge.Click += (_, _) => { if (PurgeAsk(item)) after?.Invoke(); };
+            actions.Children.Add(purge);
+        }
+        else
+        {
+            actions.Children.Add(TextAction("보관", "archive", "Ui.Button.Quiet", () => item.Archived = true, after));
+            actions.Children.Add(TextAction("휴지통으로", "trash", "Ui.Button.Danger", () => item.Deleted = true, after));
+        }
+        if (context is not null)
+        {
+            var show = new Button { Content = "할 일 탭에서 보기" };
+            show.SetResourceReference(StyleProperty, "Ui.Button.Quiet");
+            show.Click += (_, _) => context.ShowInTodoTab();
+            actions.Children.Add(show);
+        }
+        DockPanel.SetDock(actions, Dock.Bottom); root.Children.Add(actions);
+        root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+
+        // ---- behaviour (same rules as the old in-row editor) ----
+        bool building = true;
+        void ToggleTime()
+        {
+            bool timed = time.Text.Trim().Length > 0;
+            remind.IsEnabled = timed; lead.IsEnabled = timed;
+            if (!timed) remind.IsChecked = false;
+        }
+        void MarkSchedule()
+        {
+            if (building) return;
+            scheduleDrafts.Add(item);
+            ShowScheduleStatus("적용 전", false);
+        }
+        ToggleTime();
+        title.TextChanged += (_, _) =>
+        {
+            string previousTitle = item.Title;
+            item.Title = title.Text;
+            TodoTitleSchedule.ApplyIfUnchanged(item, previousTitle);
+            UpdateCount();
+            ScheduleSave();
+            RenderList();
+        };
+        location.TextChanged += (_, _) => { item.Location = string.IsNullOrWhiteSpace(location.Text) ? null : location.Text.Trim(); ScheduleSave(); };
+        time.TextChanged += (_, _) => { ToggleTime(); MarkSchedule(); };
+        startTime.TextChanged += (_, _) => MarkSchedule();
+        startPicker.SelectedDateChanged += (_, _) => MarkSchedule();
+        remind.Checked += (_, _) => MarkSchedule(); remind.Unchecked += (_, _) => MarkSchedule();
+        lead.SelectionChanged += (_, _) => MarkSchedule();
+        picker.SelectedDateChanged += (_, _) =>
+        {
+            if (building) return;
+            if (time.Text.Trim().Length > 0 || item.DueAt is not null || scheduleDrafts.Contains(item)) { MarkSchedule(); return; }
+            item.DueDate = picker.SelectedDate; ScheduleSave(); RenderList();
+        };
+        apply.Click += (_, _) =>
+        {
+            string? clock = time.Text.Trim().Length > 0 ? time.Text : null;
+            // Start checks from the old calendar to-do editor.
+            DateOnly? start = startPicker.SelectedDate is DateTime first ? DateOnly.FromDateTime(first) : null;
+            TimeOnly? startClock = null;
+            if (startTime.Text.Trim().Length > 0)
+            {
+                if (!TimeOnly.TryParseExact(startTime.Text.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+                { ShowScheduleStatus("시작 시각은 09:30처럼 시:분으로 입력", true); return; }
+                if (start is null) { ShowScheduleStatus("시작 시각은 시작일을 정한 뒤 사용", true); return; }
+                startClock = parsed;
+            }
+            bool repeating = !string.IsNullOrWhiteSpace(item.RecurrenceRule);
+            if (repeating && start is null) { ShowScheduleStatus("반복 할 일은 시작일 필요", true); return; }
+            if (start is not null && picker.SelectedDate is null) { ShowScheduleStatus("시작일은 기한과 함께 사용", true); return; }
+            if (start is DateOnly s && picker.SelectedDate is DateTime d)
+            {
+                if (s > DateOnly.FromDateTime(d)) { ShowScheduleStatus("시작일은 기한보다 늦을 수 없음", true); return; }
+                if (s == DateOnly.FromDateTime(d) && startClock is TimeOnly sc && clock is not null &&
+                    TimeOnly.TryParseExact(clock.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var dc) && sc > dc)
+                { ShowScheduleStatus("시작 시각은 기한 시각보다 늦을 수 없음", true); return; }
+            }
+            DateTimeOffset? seriesStart = item.StartAt;
+            if (repeating && start is DateOnly seriesDay)
+            {
+                var local = DateTime.SpecifyKind(seriesDay.ToDateTime(startClock ?? TimeOnly.MinValue), DateTimeKind.Unspecified);
+                if (LocalTimeResolver.Resolve(local, TimeZoneInfo.Local, out var resolved) != LocalTimeResolution.Success)
+                { ShowScheduleStatus("시간대 전환으로 없거나 두 번 있는 시작 시각 · 다른 시각 선택", true); return; }
+                seriesStart = resolved.ToUniversalTime();
+            }
+            try
+            {
+                TodoSchedule.Apply(item, picker.SelectedDate, clock, remind.IsChecked == true, leads[Math.Max(0, lead.SelectedIndex)].Minutes, zone);
+                item.Body = CalendarTodoBridge.UpdateNotesAndStart(Probe(), start, startClock?.ToString("HH:mm", CultureInfo.InvariantCulture), Notes());
+                item.StartAt = seriesStart;
+                scheduleDrafts.Remove(item);
+                ShowScheduleStatus("적용됨", false);
+                ScheduleSave(); RenderList();
+            }
+            catch (ArgumentException ex) { ShowScheduleStatus(ex.Message, true); }
+        };
+        clear.Click += (_, _) =>
+        {
+            TodoSchedule.Apply(item, null, null, false, 10, zone);
+            // A start without a due is not allowed (old calendar editor); a repeating to-do keeps its series start.
+            item.Body = CalendarTodoBridge.UpdateNotesAndStart(Probe(), null, null, Notes());
+            building = true;
+            time.Text = ""; remind.IsChecked = false; picker.SelectedDate = null; startPicker.SelectedDate = null; startTime.Text = "";
+            building = false;
+            scheduleDrafts.Remove(item);
+            ShowScheduleStatus("기한·알림 해제됨", false);
+            ScheduleSave(); RenderList();
+        };
+        building = false;
+        return root;
+    }
+
+    private static FrameworkElement Field(string label, FrameworkElement input, Thickness margin)
+    {
+        var field = new StackPanel { Margin = margin };
+        var text = new TextBlock { Text = label };
+        text.SetResourceReference(StyleProperty, "Ui.FieldLabel");
+        field.Children.Add(text); field.Children.Add(input);
+        return field;
+    }
+
+    // Archive / trash / restore: same confirmation and save as the old row buttons. The item leaves this view.
+    private Button TextAction(string label, string icon, string style, Action change, Action? after = null)
+    {
+        var button = new Button { Content = label, Margin = new Thickness(0, 0, 4, 0) };
+        button.SetResourceReference(StyleProperty, style);
+        UiPart.SetIcon(button, icon);
+        button.Click += (_, _) =>
+        {
+            if (!ConfirmScheduleDiscard()) return;
+            change();
+            ScheduleSave(); Render();
+            after?.Invoke();
+        };
+        return button;
+    }
+
+    // 휴지통 › 완전히 삭제: confirm (same dialog as deleting a calendar event), then the item leaves the list and
+    // the next save removes it from the store (TodoStore only removes items that were already in the trash).
+    private bool PurgeAsk(TodoItem item)
+    {
+        if (!ConfirmScheduleDiscard()) return false;
+        var answer = ProductDialog.Show(Host, $"‘{item.Title}’ 할 일 완전히 삭제 · 되돌릴 수 없음", "완전히 삭제 확인",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return false;
+        tasks.Remove(item);
+        scheduleDrafts.Remove(item);
+        detailPanels.Remove(item.Id);
+        ScheduleSave(); Render();
+        return true;
+    }
+
+    // ---- Shared with the 캘린더 tab (7-1c): the same panel and the same session/saving ---------------------
+
+    /// <summary>Raised after the list was read again (items are new objects); an open calendar editor rebuilds.</summary>
+    internal event Action? ListReloaded;
+    internal bool IsListLoaded => editor.IsLoaded;
+    /// <summary>"할 일 탭에서 보기" from the calendar: show the to-do in its list and select it.</summary>
+    internal void SelectById(Guid id)
+    {
+        if (tasks.FirstOrDefault(x => x.Id == id) is not TodoItem item) return;
+        int target = item.Deleted ? 2 : item.Archived ? 1 : 0;
+        if (viewTabs[target].IsChecked != true) viewTabs[target].IsChecked = true;
+        if (VisibleItems().Contains(item)) { if (item.Completed) completedOpen = true; Select(item); }
+    }
+    internal bool HasUnapplied(Guid id) => scheduleDrafts.Any(x => x.Id == id);
+    /// <summary>The unapplied-schedule confirmation (버리기 / 계속 편집). True when nothing is pending or the user discards.</summary>
+    internal bool ConfirmDiscardUnapplied() => ConfirmScheduleDiscard();
+    internal FrameworkElement? BuildEditor(Guid id, TodoEditorContext context) =>
+        tasks.FirstOrDefault(x => x.Id == id) is TodoItem item ? BuildDetail(item, context) : null;
+    /// <summary>Check from the calendar day panel: same change and save as checking a row.</summary>
+    internal bool SetCompleted(Guid id, bool done)
+    {
+        if (tasks.FirstOrDefault(x => x.Id == id) is not TodoItem item) return false;
+        if (item.Completed != done) ToggleComplete(item);
+        return true;
+    }
+    /// <summary>"이 날에 추가 › 할 일": a new to-do due on <paramref name="date"/> unless its title names a date.</summary>
+    internal bool AddForDate(string title, DateOnly date)
+    {
+        if (!editor.IsLoaded || string.IsNullOrWhiteSpace(title)) return false;
+        var item = new TodoItem { Title = title };
+        TodoTitleSchedule.ApplyIfUnchanged(item, string.Empty);
+        if (item.DueDate is null && item.DueAt is null) item.DueDate = date.ToDateTime(TimeOnly.MinValue);
+        tasks.Add(item);
+        ScheduleSave(); RenderList();
+        return true;
+    }
+
+    // ---- Saving (unchanged) -----------------------------------------------------------------------------
 
     private void ScheduleSave()
     {
         editor.MarkEdited();
-        saveStatus.Text = "저장 대기 중";
+        SetStatus(StatusKind.Info, "저장 대기");
         saveTimer.Stop();
         saveTimer.Start();
     }
@@ -299,14 +718,21 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
     {
         try
         {
-            if (dirty) saveStatus.Text = "저장 중";
+            if (dirty) SetStatus(StatusKind.Info, "저장 중");
             if (await editor.SaveAsync()) Saved?.Invoke();
-            saveStatus.Text = dirty ? "저장 대기 중" : "저장됨";
+            if (dirty) SetStatus(StatusKind.Info, "저장 대기"); else SetStatus(StatusKind.Success, "저장됨");
             return true;
         }
-        catch (Exception ex) { saveStatus.Text = "저장 실패 · 편집 유지"; ShowError("할 일을 저장하지 못했습니다. 편집 내용은 창에 남아 있습니다.\n" + ex.Message); return false; }
+        catch (Exception ex)
+        {
+            // A list changed elsewhere can only be resolved by reading it again; other failures can be retried.
+            if (ex is TodoConflictException) SetStatus(StatusKind.Error, "저장 실패 · 편집 유지", "새로 읽기", () => _ = ReloadWithConfirmAsync());
+            else SetStatus(StatusKind.Error, "저장 실패 · 편집 유지", "다시 시도", () => _ = PersistAsync());
+            ShowError("할 일 저장 실패 · 편집 내용은 창에 남아 있음\n" + ex.Message);
+            return false;
+        }
     }
-    private async void OnClosing(object? sender, CancelEventArgs e)
+    internal async void OnHostClosing(object? sender, CancelEventArgs e)
     {
         if (!allowClose && !ConfirmScheduleDiscard()) { e.Cancel = true; return; }
         if (allowClose || (!dirty && !editor.IsBusy)) return;
@@ -315,7 +741,7 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         closing = true;
         saveTimer.Stop();
         rows.IsEnabled = false;
-        if (await PersistAsync() && !dirty) { allowClose = true; Close(); }
+        if (await PersistAsync() && !dirty) { allowClose = true; Host.Close(); }
         else { closing = false; rows.IsEnabled = true; }
     }
 
@@ -324,18 +750,28 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         try
         {
             if (!await editor.ReloadAsync(discard)) return;
-            saveStatus.Text = "저장됨";
+            SetStatus(StatusKind.Success, "저장됨");
             Render();
+            ListReloaded?.Invoke();
         }
-        catch (Exception ex) { saveStatus.Text = "불러오기 실패 · 새로 읽기로 재시도"; ShowError("할 일 목록을 다시 읽지 못했습니다.\n" + ex.Message); }
+        catch (Exception ex)
+        {
+            SetStatus(StatusKind.Error, "불러오기 실패", "다시 시도", () => _ = ReloadWithConfirmAsync());
+            ShowError("할 일 목록 다시 읽기 실패\n" + ex.Message);
+        }
+    }
+    // The former '새로 읽기' button, now reached from the status line after a failure.
+    private async Task ReloadWithConfirmAsync()
+    {
+        if ((!dirty && scheduleDrafts.Count == 0) || ConfirmReload(Host)) await ReloadAsync(true);
     }
     private static readonly HashSet<Task<bool>> pendingTransfers = new();
-    internal static Func<Window, bool> ConfirmUnappliedSchedule = owner => DesktopAgent.Appearance.ProductDialog.Show(owner,
-        "아직 적용하지 않은 시간·알림 변경이 있습니다. 이 변경을 버리고 계속할까요?", "적용 전 변경", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
+    internal static Func<Window, bool> ConfirmUnappliedSchedule = owner => ProductDialog.Show(owner,
+        "적용 전 시간·알림 변경을 버리고 계속", "적용 전 변경", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
     private bool ConfirmScheduleDiscard()
     {
         if (scheduleDrafts.Count == 0) return true;
-        if (!ConfirmUnappliedSchedule(this)) return false;
+        if (!ConfirmUnappliedSchedule(Host)) return false;
         scheduleDrafts.Clear();
         Render(); // A cancelled exit or failed save must not leave discarded draft values on screen.
         return true;
@@ -343,7 +779,7 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
     private void ShowError(string message)
     {
         reportingError = true;
-        try { ReportError(this, message); }
+        try { ReportError(Host, message); }
         finally { reportingError = false; }
     }
     internal static Task<bool> AppendNoteAsync(string content, Guid id)
@@ -352,9 +788,9 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         pendingTransfers.Add(transfer);
         return FinishTransferAsync(transfer);
     }
-    internal static async Task SaveChatTodoAsync(DesktopAgent.Common.Events.LocalProvider provider, DesktopAgent.Common.Events.WorkItem item)
+    internal static async Task SaveChatTodoAsync(LocalProvider provider, WorkItem item)
     {
-        if (item.Type != DesktopAgent.Common.Events.WorkItemType.Todo) throw new ArgumentException("할 일만 저장할 수 있어요.");
+        if (item.Type != WorkItemType.Todo) throw new ArgumentException("할 일만 저장 가능");
         var window = current;
         if (window is not null)
         {
@@ -374,13 +810,14 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
             var result = await editor.AddExternalAsync(write, rejectScheduleDrafts, () => Saved?.Invoke());
             if (result.Reloaded)
             {
-                saveStatus.Text = "저장됨";
+                SetStatus(StatusKind.Success, "저장됨");
                 Render();
+                ListReloaded?.Invoke();
             }
             if (result.ReloadError is not null)
             {
-                saveStatus.Text = "불러오기 실패 · 새로 읽기로 재시도";
-                ShowError("할 일 목록을 다시 읽지 못했습니다.\n" + result.ReloadError.Message);
+                SetStatus(StatusKind.Error, "불러오기 실패", "다시 시도", () => _ = ReloadWithConfirmAsync());
+                ShowError("할 일 목록 다시 읽기 실패\n" + result.ReloadError.Message);
             }
             Saved?.Invoke();
         }
@@ -394,10 +831,10 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         if (window is not null)
         {
             if (window.scheduleDrafts.Count > 0)
-                throw new System.IO.IOException("할 일 창의 적용 전 기한/알림 변경을 먼저 적용하거나 취소해 주세요.");
+                throw new System.IO.IOException("할 일 탭의 적용 전 기한·알림 변경을 먼저 적용하거나 취소");
             window.saveTimer.Stop();
             if (!await window.PersistAsync())
-                throw new System.IO.IOException("열린 할 일 창의 편집을 저장하지 못했어요.");
+                throw new System.IO.IOException("열린 할 일 탭의 편집 저장 실패");
         }
         bool enabled = window?.IsEnabled ?? true;
         if (window is not null) window.IsEnabled = false;
@@ -453,7 +890,7 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         var todos = JsonSerializer.Deserialize<List<TodoItem>>(JsonSerializer.Serialize(snapshot.Items))!;
         var existing = todos.SingleOrDefault(x => x.Id == id);
         if (existing is not null && existing.Title != content)
-            throw new System.IO.IOException("이미 옮긴 메모와 내용이 다릅니다. 할 일 목록을 확인하세요.");
+            throw new System.IO.IOException("이미 옮긴 메모와 내용이 다름 · 할 일 목록 확인");
         if (existing is null) {
             todos.Add(new TodoItem { Id = id, Title = content });
             await store.SaveAsync(snapshot, todos);
@@ -475,13 +912,6 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
         return saved && !window.dirty;
     }
 
-    private void TogglePin()
-    {
-        Topmost = !Topmost;
-        pin.Content = Topmost ? "◆" : "◇";
-        pin.ToolTip = Topmost ? "항상 위 해제" : "항상 위에 표시";
-    }
-
     private static bool IsInButton(DependencyObject? source, DependencyObject stop)
     {
         for (var node = source; node is not null && node != stop;
@@ -489,22 +919,4 @@ internal sealed class PersonalOrganizerWindow : DesktopAgent.Appearance.ProductW
             if (node is ButtonBase) return true;
         return false;
     }
-
-    private static Button HeaderButton(string label, string tip, Action action)
-    {
-        var button = new Button { Content = label, Width = 31, Height = 29, FontSize = 20,
-            FontFamily = DesktopAgent.Appearance.AppTheme.Font, FontWeight = FontWeights.Bold,
-            Foreground = Ink, Background = Brushes.Transparent, BorderThickness = new Thickness(0), ToolTip = tip };
-        button.Click += (_, _) => action();
-        return button;
-    }
-
-    private static readonly Brush Ink = Appearance.AppTheme.Brush("ink");
-    private static readonly Brush Blue = Appearance.AppTheme.Brush("hover");
-    private static readonly Brush BlueDark = Appearance.AppTheme.Brush("accent-text");
-    private static readonly Brush Paper = Appearance.AppTheme.Brush("field");
-    private static readonly Brush ClipGray = Appearance.AppTheme.Brush("muted");
-    private static readonly Brush Green = Appearance.AppTheme.Brush("accent");
-    private static readonly Brush Muted = Appearance.AppTheme.Brush("muted");
-    private static readonly Brush Rule = Appearance.AppTheme.Brush("rule");
 }

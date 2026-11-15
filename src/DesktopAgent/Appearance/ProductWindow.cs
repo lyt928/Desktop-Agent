@@ -17,6 +17,8 @@ public class ProductWindow : Window
     /// <summary>Title bar height without its 1px bottom rule (rule 2-1).</summary>
     public const double TitlebarHeight=48;
     public bool Headerless { get; set; }
+    /// <summary>Adds the "always on top" pin button left of the window buttons. Set before the window is shown.</summary>
+    public bool ShowPinButton { get; set; }
     public bool PreserveSurface { get; set; }
     internal bool SkipEntrance { get; set; }
     internal bool LocalMotion { get; set; }
@@ -68,6 +70,16 @@ public class ProductWindow : Window
                 void ShowState() {if(WindowState==WindowState.Maximized)Label(maximize,"이전 크기","window-restore");else Label(maximize,"최대화","window-maximize");}
                 ShowState();StateChanged+=(_,_)=>ShowState();
                 WindowButton("최소화","minus",()=>WindowState=WindowState.Minimized);
+            }
+            if(ShowPinButton) {
+                // Common "always on top" button (7-1a): Lucide pin, marked with the selected fill while pinned.
+                var pin=WindowButton("항상 위에 표시","pin",()=>Topmost=!Topmost);
+                void ShowPin() {
+                    Label(pin,Topmost?"항상 위 해제":"항상 위에 표시","pin");
+                    if(Topmost)pin.SetResourceReference(Control.BackgroundProperty,"Theme.selected");else pin.ClearValue(Control.BackgroundProperty);
+                }
+                ShowPin();
+                DependencyPropertyDescriptor.FromProperty(TopmostProperty,typeof(Window)).AddValueChanged(this,(_,_)=>ShowPin());
             }
             // Window title: Galmuri11 24px (pixel grid). Tagged so the shared typography pass keeps it.
             var label=new TextBlock { Text=Title,Tag="ThemeTitle",FontFamily=AppTheme.PixelFont,FontSize=24,FontWeight=FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis };
@@ -210,7 +222,8 @@ internal static class ThemeElements
             }
         }
         if(element is TextBlock text) {
-            text.FontFamily=AppTheme.Font;text.FontSize=Math.Max(12,text.FontSize);
+            // Rule 2: nothing under 11px. 11px is allowed (calendar lines, captions); older text below 11 still becomes 12 as before.
+            text.FontFamily=AppTheme.Font;if(text.FontSize<11)text.FontSize=12;
         }
     }
 }

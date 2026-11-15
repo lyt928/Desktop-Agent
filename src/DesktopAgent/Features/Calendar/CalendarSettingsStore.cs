@@ -15,23 +15,30 @@ internal sealed class CalendarSettingsStore
 
     internal CalendarSettingsStore(string? path = null) => this.path = path ?? DefaultPath;
 
+    /// <summary>Raised after a successful save (settings window), so an open calendar applies it right away.</summary>
+    internal static event Action<CalendarPreferences>? Changed;
+
     internal async Task<CalendarPreferences> LoadAsync() => await Task.Run(() =>
     {
         if (!File.Exists(path)) return new CalendarPreferences();
         return JsonSerializer.Deserialize<CalendarPreferences>(File.ReadAllText(path))
-            ?? throw new InvalidDataException("캘린더 설정을 읽지 못했어요.");
+            ?? throw new InvalidDataException("캘린더 설정을 읽지 못함");
     });
 
-    internal async Task SaveAsync(CalendarPreferences preferences) => await Task.Run(() =>
+    internal async Task SaveAsync(CalendarPreferences preferences)
     {
-        string directory = Path.GetDirectoryName(path) ?? throw new InvalidOperationException("설정 경로가 잘못됐어요.");
-        Directory.CreateDirectory(directory);
-        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        await Task.Run(() =>
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(preferences));
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
-    });
+            string directory = Path.GetDirectoryName(path) ?? throw new InvalidOperationException("설정 경로가 잘못됨");
+            Directory.CreateDirectory(directory);
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, JsonSerializer.Serialize(preferences));
+                File.Move(temporary, path, overwrite: true);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        });
+        Changed?.Invoke(preferences);
+    }
 }

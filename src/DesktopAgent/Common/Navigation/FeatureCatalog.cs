@@ -7,6 +7,7 @@ using DesktopAgent.Features.Campus;
 using DesktopAgent.Features.ClipboardShelf;
 using DesktopAgent.Features.Search;
 using DesktopAgent.Features.Calendar;
+using DesktopAgent.Features.Planner;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -84,8 +85,8 @@ public static class FeatureCatalog
             calendarOpen is null
                 ? new FeatureEntry("Calendar", "캘린더")
                 : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
-            new FeatureEntry("Todos", "할 일", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
-            new FeatureEntry("Gantt", "간트 차트", FeatureAvailability.Available, GanttWindow.Open),
+            new FeatureEntry("Todos", "할 일", FeatureAvailability.Available, () => PlannerWindow.Open(PlannerTab.Todo)),
+            new FeatureEntry("Gantt", "간트 차트", FeatureAvailability.Available, () => PlannerWindow.Open(PlannerTab.Timeline)),
             new FeatureEntry("CampusAnnouncement", "공지에서 일정 찾기", FeatureAvailability.Available, AnnouncementWindow.Open) })),
 
         new FeatureGroup("Recording", "기록", Array.AsReadOnly(new[] {

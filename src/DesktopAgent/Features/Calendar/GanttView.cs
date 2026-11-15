@@ -6,15 +6,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using DesktopAgent.Common.Events;
-using DesktopAgent.Common.Navigation;
 
 namespace DesktopAgent.Features.Calendar;
 
-internal sealed class GanttWindow : Appearance.ProductWindow
+// 7-1a: formerly GanttWindow; it is now the 타임라인 tab of the planner window. The host forwards Activated.
+internal sealed class GanttView : UserControl
 {
     private const int DayWidth = 29;
     private const int LabelWidth = 235;
-    private static GanttWindow? current;
     private readonly IWorkItemProvider provider;
     private readonly TextBlock monthLabel = new() { FontSize = 18, FontWeight = FontWeights.SemiBold,
         VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
@@ -23,19 +22,17 @@ internal sealed class GanttWindow : Appearance.ProductWindow
     private DateOnly month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private bool loading;
 
-    private GanttWindow()
+    /// <summary>A bar click shows that date in the planner's 캘린더 tab.</summary>
+    internal Func<DateOnly, Task>? ShowInCalendar { get; set; }
+
+    internal GanttView()
     {
         provider = ((App)Application.Current).WorkItems;
-        Title = "간트 차트";
-        Width = 1060; Height = 610; MinWidth = 600; MinHeight = 390;
-        ShowInTaskbar = true; WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        ResizeMode = ResizeMode.CanResize;
         var root = new DockPanel { Margin = new Thickness(18) };
         Content = root;
 
+        // The "간트 차트" heading moved to the planner window's title bar.
         var header = new StackPanel(); DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
-        header.Children.Add(new TextBlock { Text = "간트 차트", FontSize = 23, FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 0, 0, 5) });
         var controls = new WrapPanel { Margin = new Thickness(0, 0, 0, 9) };
         header.Children.Add(controls);
         AddButton(controls, "‹ 이전 달", async () => { month = month.AddMonths(-1); await RefreshAsync(); });
@@ -49,19 +46,10 @@ internal sealed class GanttWindow : Appearance.ProductWindow
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = rows };
         root.Children.Add(scroll);
         Loaded += async (_, _) => await RefreshAsync();
-        Activated += async (_, _) => { if (IsLoaded && !loading) await RefreshAsync(); };
-        Closed += (_, _) => { if (ReferenceEquals(current, this)) current = null; };
     }
 
-    internal static void Open()
-    {
-        if (current is null) { current = new GanttWindow(); current.Show(); }
-        else
-        {
-            if (current.WindowState == WindowState.Minimized) current.WindowState = WindowState.Normal;
-            current.Show(); current.Activate();
-        }
-    }
+    /// <summary>Old window Activated: the planner calls it when this tab is shown or the window activates on it.</summary>
+    internal async void OnShown() { if (IsLoaded && !loading) await RefreshAsync(); }
 
     private static void AddButton(Panel panel, string label, Func<Task> action)
     {
@@ -145,10 +133,8 @@ internal sealed class GanttWindow : Appearance.ProductWindow
         return line;
     }
 
-    private static async Task OpenCalendarAsync(GanttPeriod period)
+    private async Task OpenCalendarAsync(GanttPeriod period)
     {
-        FeatureCatalog.Groups.SelectMany(group => group.Entries).First(entry => entry.Id == "Calendar").Open?.Invoke();
-        if (Application.Current.Windows.OfType<CalendarWindow>().FirstOrDefault() is { } calendar)
-            await calendar.NavigateToAsync(period.DeadlineOnly ? period.End : period.Start);
+        if (ShowInCalendar is not null) await ShowInCalendar(period.DeadlineOnly ? period.End : period.Start);
     }
 }

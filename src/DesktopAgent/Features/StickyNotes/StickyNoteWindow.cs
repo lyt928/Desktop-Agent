@@ -155,7 +155,7 @@ internal sealed class StickyNoteWindow : DesktopAgent.Appearance.ProductWindow
         try
         {
             transferring = true; IsEnabled = false;
-            if (await PersonalOrganizerWindow.AppendNoteAsync(content, transferId)) Close();
+            if (await TodoView.AppendNoteAsync(content, transferId)) Close();
         }
         catch (Exception ex)
         {

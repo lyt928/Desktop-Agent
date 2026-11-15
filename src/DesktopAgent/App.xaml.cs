@@ -40,7 +40,6 @@ public partial class App : Application
         WorkItems = workItems ?? new LocalProvider();
     }
     private LocalProvider? workItems;
-    private CalendarWindow? calendar;
     private CharacterWindow? character;
     private LocalNotificationService? notifications;
     private Features.Timer.PomodoroSession? timerSession;
@@ -85,7 +84,7 @@ public partial class App : Application
         mainCharacter.ConnectStorageFeedback(Storage.Feedback);
         var localWorkItems = WorkItems;
         workItems = localWorkItems;
-        FeatureCatalog.ConfigureCalendar(() => OpenCalendar(mainCharacter));
+        FeatureCatalog.ConfigureCalendar(OpenCalendar);
         FeatureCatalog.ConfigureChat(OpenChat);
         chatCleanup.Tick += async (_,_)=>await StartMaintenanceAsync();
         chatCleanup.Start();
@@ -181,7 +180,7 @@ public partial class App : Application
                 new Features.Chat.LocalTaskStore(System.IO.Path.Combine(ChatRoot,"confirmed-tasks.db")), Storage.Session)
             {
                 OpenMemo = async (id, text) => { await Dispatcher.InvokeAsync(() => Features.StickyNotes.StickyNoteWindow.OpenDraft(id, text)); },
-                SaveTodo = item => Features.PersonalOrganizerWindow.SaveChatTodoAsync(WorkItems, item),
+                SaveTodo = item => Features.Todos.TodoView.SaveChatTodoAsync(WorkItems, item),
                 OpenTimer = async seconds => {
                     if (timerSession is null) throw new InvalidOperationException("타이머가 아직 준비되지 않았어요.");
                     await timerSession.LoadCountdownDraftAsync(seconds);
@@ -193,7 +192,7 @@ public partial class App : Application
             chat.AiSend = (request, stop) => (chatAi ??= new Features.Chat.ChatAiConnection()).SendAsync(request, stop);
             chat.CanForgetDrafts=()=>scheduleRegistration?.Busy!=true;
             chat.ForgetDrafts=()=> { scheduleReview?.Close(); scheduleRegistration=null; };
-            chat.ManualCalendarRequested=()=>OpenCalendar(character!);
+            chat.ManualCalendarRequested=OpenCalendar;
             chat.RegisterRequested=async extraction=> {
                 if(extraction.Draft is not { } draft) return (false,"일정 초안을 찾지 못했어요.");
                 if(scheduleRegistration?.Draft.SourceRef!=draft.SourceRef || scheduleRegistration.Cancelled)
@@ -259,18 +258,11 @@ public partial class App : Application
             notifications?.RequestImmediateCheck();
     }
 
-    private void OpenCalendar(CharacterWindow character)
+    // 7-1a: the calendar is the 캘린더 tab of the single planner window.
+    private void OpenCalendar()
     {
         if (IsStopping) return;
-        if (calendar?.IsVisible == true)
-        {
-            calendar.Activate();
-            return;
-        }
-
-        calendar = new CalendarWindow(workItems!, character);
-        calendar.Closed += (_, _) => calendar = null;
-        calendar.Open();
+        Features.Planner.PlannerWindow.Open(Features.Planner.PlannerTab.Calendar);
     }
 
     private void OpenNews() => OpenNews(false);

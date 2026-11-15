@@ -154,10 +154,8 @@ internal sealed class UnifiedSearchWindow : Appearance.ProductWindow
         if (Selected?.WorkItem is not WorkItem item) return;
         if (UnifiedSearchIndex.CalendarDate(item) is DateOnly date)
         {
-            FeatureCatalog.Groups.SelectMany(group => group.Entries).First(entry => entry.Id == "Calendar").Open?.Invoke();
-            if (Application.Current.Windows.OfType<CalendarWindow>().FirstOrDefault() is { } calendar)
-                await calendar.NavigateToAsync(date);
+            await Planner.PlannerWindow.OpenCalendarAtAsync(date);
         }
-        else if (item.Type == WorkItemType.Todo) PersonalOrganizerWindow.OpenTodos();
+        else if (item.Type == WorkItemType.Todo) Planner.PlannerWindow.Open(Planner.PlannerTab.Todo);
     }
 }

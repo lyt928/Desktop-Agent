@@ -36,7 +36,7 @@ public sealed partial class SettingsWindow
         void RefreshFocus(){focus.Content=character.Mode==Character.CompanionMode.Focus?"집중 모드 켜짐":"집중 모드";ThemeControls.SetSelected(focus,character.Mode==Character.CompanionMode.Focus);}
         focus.Click += (_, _) => {character.ToggleMode(Character.CompanionMode.Focus);RefreshFocus();};RefreshFocus();
         var pages = new Grid();root.Children.Add(pages);
-        var appearance = new StackPanel();AddThemePreview(appearance);AddThemes(appearance);
+        var appearance = new StackPanel();AddThemePreview(appearance);AddThemes(appearance);AddCalendarSettings(appearance);
         var menus = new StackPanel();AddMenuSettings(menus);
         var companion = new StackPanel();companion.Children.Add(Heading("캐릭터와 집중", 21));
         AutomationProperties.SetHelpText(companion, "캐릭터 클릭으로 인사, 방향키로 직접 이동, Esc로 종료합니다.");
@@ -57,6 +57,31 @@ public sealed partial class SettingsWindow
         tabs[0].Page.Visibility=Visibility.Visible;ThemeControls.SetSelected(tabs[0].Button,true);
         PreviewKeyDown += (_, e) => {if(e.Key==Key.Escape){e.Handled=true;Close();}};
         Closed += (_,_) => character.SetMenuOpen(false);Loaded += (_,_) => close.Focus();
+    }
+
+    // 7-1c: the Korean holiday switch moved here from the calendar tab (모양 page: it only changes what the calendar shows).
+    // Saved with CalendarSettingsStore as before; an open calendar applies it at once (CalendarSettingsStore.Changed).
+    private void AddCalendarSettings(Panel parent)
+    {
+        parent.Children.Add(new TextBlock {Text="캘린더",FontSize=15,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,18,0,0)});
+        var toggle=new CheckBox {Name="CalendarHolidays",Style=(Style)FindResource("SettingsSwitch"),IsChecked=true,IsEnabled=false};
+        RegisterName(toggle.Name,toggle);AutomationProperties.SetName(toggle,"한국 공휴일 표시");
+        parent.Children.Add(SwitchRow("한국 공휴일 표시",toggle));
+        var notice=Description("");AutomationProperties.SetLiveSetting(notice,AutomationLiveSetting.Polite);parent.Children.Add(notice);
+        var store=new Features.Calendar.CalendarSettingsStore();bool updating=false;
+        Loaded+=async(_,_)=>{
+            try {updating=true;toggle.IsChecked=(await store.LoadAsync()).ShowKoreanHolidays;}
+            catch {notice.Text="공휴일 설정을 읽지 못함 · 기본값 사용";}
+            finally {updating=false;toggle.IsEnabled=true;}
+        };
+        async void Save(object? sender,RoutedEventArgs args)
+        {
+            if(updating)return;bool enabled=toggle.IsChecked==true;toggle.IsEnabled=false;
+            try {await store.SaveAsync(new Features.Calendar.CalendarPreferences(enabled));notice.Text="";}
+            catch {updating=true;toggle.IsChecked=!enabled;updating=false;notice.Text="공휴일 설정 저장 실패 · 이전 설정 유지";}
+            finally {toggle.IsEnabled=true;}
+        }
+        toggle.Checked+=Save;toggle.Unchecked+=Save;
     }
 
     private static TextBlock Heading(string text, double size) => new() {Text=text,FontSize=size,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,6),TextWrapping=TextWrapping.Wrap};

@@ -41,7 +41,7 @@ internal static class AnnouncementImport
             DueAt = todo.DueAt, RemindAt = todo.RemindAt, TimeZoneId = todo.TimeZoneId,
             Status = todo.ReminderEnabled ? WorkItemStatus.Confirmed : WorkItemStatus.Pending,
             Source = WorkItemSource.Clipboard, Body = Prefix + JsonSerializer.Serialize(source) };
-        try { await PersonalOrganizerWindow.SaveChatTodoAsync(provider, item); }
+        try { await TodoView.SaveChatTodoAsync(provider, item); }
         catch
         {
             // The database may have committed before the open Todo window failed to refresh.

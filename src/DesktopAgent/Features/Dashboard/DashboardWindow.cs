@@ -237,7 +237,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
         {
             try
             {
-                var store = PersonalOrganizerWindow.CreateStore();
+                var store = Features.Todos.TodoView.CreateStore();
                 var baseline = await store.LoadAsync();
                 var edited = baseline.Items.Select(i => JsonSerializer.Deserialize<Todos.TodoItem>(JsonSerializer.Serialize(i))!).ToList();
                 var target = edited.FirstOrDefault(i => i.Id == id);

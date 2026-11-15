@@ -47,7 +47,7 @@ public partial class App
             await StartupCompletion;
             await FeatureCatalog.StopTranslationAsync();
             while (scheduleRegistration?.Busy == true) await Task.Delay(25);
-            if (!await Features.PersonalOrganizerWindow.FlushForShutdownAsync()) return;
+            if (!await Features.Todos.TodoView.FlushForShutdownAsync()) return;
             shutdownCommitted = true;
             await ReleaseAsync("sources", () => { StopSources(); return Task.CompletedTask; });
             // Every release is observed independently: one failure must not strand later owners.
@@ -69,7 +69,7 @@ public partial class App
             await ReleaseAsync("ai-connection", () => { chatAi?.Dispose(); return Task.CompletedTask; });
             await ReleaseAsync("storage", () => Storage.ShutdownAsync());
             await ReleaseAsync("schedule-window", () => { scheduleReview?.Close(); return Task.CompletedTask; });
-            await ReleaseAsync("calendar-window", () => { calendar?.Close(); return Task.CompletedTask; });
+            await ReleaseAsync("planner-window", () => { Features.Planner.PlannerWindow.CloseForShutdown(); return Task.CompletedTask; });
             await ReleaseAsync("news-window", () => { newsWindow?.Close(); return Task.CompletedTask; });
             await ReleaseAsync("weather-window", () => { weatherWindow?.Close(); return Task.CompletedTask; });
             await ReleaseAsync("dashboard-window", () => { dashboard?.Close(); return Task.CompletedTask; });
