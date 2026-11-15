@@ -51,15 +51,22 @@ public class ProductWindow : Window
             // Window frame (rule 2-1): 48px title bar, 1px rule below, 32px quiet icon buttons (Lucide).
             // Minimize/maximize only on resizable windows; small fixed windows get close only.
             var header=new DockPanel { Height=TitlebarHeight,Margin=new Thickness(16,0,8,0),LastChildFill=true,Background=Brushes.Transparent };
-            void WindowButton(string name,string icon,Action action) {
-                var button=new Button {Margin=new Thickness(8,0,0,0),ToolTip=name};
-                button.SetResourceReference(StyleProperty,"Ui.Button.Icon");UiPart.SetIcon(button,icon);
-                System.Windows.Automation.AutomationProperties.SetName(button,name);button.Click+=(_,_)=>action();DockPanel.SetDock(button,Dock.Right);header.Children.Add(button);
+            Button WindowButton(string name,string icon,Action action) {
+                var button=new Button {Margin=new Thickness(8,0,0,0)};
+                button.SetResourceReference(StyleProperty,"Ui.Button.Icon");Label(button,name,icon);
+                button.Click+=(_,_)=>action();DockPanel.SetDock(button,Dock.Right);header.Children.Add(button);
+                return button;
+            }
+            static void Label(Button button,string name,string icon) {
+                button.ToolTip=name;UiPart.SetIcon(button,icon);System.Windows.Automation.AutomationProperties.SetName(button,name);
             }
             WindowButton("닫기","x",Close);
             bool resizable=ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
             if(resizable) {
-                WindowButton("최대화 / 이전 크기","square",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
+                // Rule 2-1 exception: 12-wide window-maximize / window-restore instead of Lucide square, swapped with the state.
+                var maximize=WindowButton("최대화","window-maximize",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
+                void ShowState() {if(WindowState==WindowState.Maximized)Label(maximize,"이전 크기","window-restore");else Label(maximize,"최대화","window-maximize");}
+                ShowState();StateChanged+=(_,_)=>ShowState();
                 WindowButton("최소화","minus",()=>WindowState=WindowState.Minimized);
             }
             // Window title: Galmuri11 24px (pixel grid). Tagged so the shared typography pass keeps it.
