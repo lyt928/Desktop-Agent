@@ -5,7 +5,6 @@ using DesktopAgent.Features;
 using DesktopAgent.Features.StickyNotes;
 using DesktopAgent.Features.Campus;
 using DesktopAgent.Features.ClipboardShelf;
-using DesktopAgent.Features.Search;
 using DesktopAgent.Features.Calendar;
 using DesktopAgent.Features.Planner;
 using System.Net.Http;
@@ -98,8 +97,9 @@ public static class FeatureCatalog
             new FeatureEntry("Timer", "포모도로·타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
             // 7-4a: the former window is now 펫 창고's 글 tab; the entry keeps its id, name and group (도구).
             new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available,
-                () => ((App)System.Windows.Application.Current).Storage.Show(DesktopAgent.Features.FileOrganization.StorageTab.Text)),
-            new FeatureEntry("UnifiedSearch", "통합 검색", FeatureAvailability.Available, UnifiedSearchWindow.Open) }))
+                () => ((App)System.Windows.Application.Current).Storage.Show(DesktopAgent.Features.FileOrganization.StorageTab.Text)) }))
+            // 7-4c: '통합 검색' was removed (planner search · 펫 창고 글 search). A stored hidden id 'UnifiedSearch' is
+            // skipped on load by MenuVisibility (unknown ids are ignored), so old settings still load.
     });
 
 }

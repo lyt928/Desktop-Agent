@@ -45,6 +45,7 @@ public sealed class CalendarView : UserControl
     private bool busy;
     private bool switchingMode;
     private DateOnly? pendingNavigation;
+    private Guid? pendingEvent;
     private IReadOnlyList<WorkItem> visibleItems = Array.Empty<WorkItem>();
     private DateOnly? selectedDate;
     private PanelMode panel = PanelMode.None;
@@ -138,6 +139,28 @@ public sealed class CalendarView : UserControl
         UpdatePeriodLabel();
         await RefreshAsync();
         ShowDay(date);
+        Host.Activate();
+    }
+
+    /// <summary>
+    /// Planner search (7-4c): show <paramref name="date"/>, select it and open that event's editor panel (the day
+    /// panel when the event is no longer there). Unsaved editor values ask first, as for another day.
+    /// </summary>
+    internal async Task OpenEventAsync(Guid id, DateOnly date)
+    {
+        if (busy)
+        {
+            pendingNavigation = date; pendingEvent = id;
+            Host.Activate();
+            return;
+        }
+        if (!TryLeaveEditor()) return;
+        visibleDate = date;
+        selectedDate = date;
+        UpdatePeriodLabel();
+        await RefreshAsync();
+        if (visibleItems.FirstOrDefault(item => item.Id == id && item.Type == WorkItemType.Event) is { } found) ShowEventEditor(found, date);
+        else ShowDay(date);
         Host.Activate();
     }
 
@@ -314,7 +337,8 @@ public sealed class CalendarView : UserControl
             if (pendingNavigation is DateOnly target)
             {
                 pendingNavigation = null;
-                await NavigateToAsync(target);
+                if (pendingEvent is Guid eventId) { pendingEvent = null; await OpenEventAsync(eventId, target); }
+                else await NavigateToAsync(target);
             }
         }
     }

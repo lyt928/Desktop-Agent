@@ -8,7 +8,6 @@ using System.Windows.Input;
 using DesktopAgent.Appearance;
 using DesktopAgent.Features.Calendar;
 using DesktopAgent.Features.Campus;
-using DesktopAgent.Features.Search;
 using DesktopAgent.Features.Todos;
 
 namespace DesktopAgent.Features.Planner;
@@ -22,7 +21,7 @@ public enum PlannerTab { Todo, Calendar, Timeline }
 /// The three tab views are the former TodoView/CalendarView/GanttView windows moved in unchanged; this window forwards
 /// the window events each used to receive itself. Only one planner window exists.
 /// </summary>
-internal sealed class PlannerWindow : ProductWindow
+internal sealed partial class PlannerWindow : ProductWindow
 {
     private static PlannerWindow? current;
     private readonly TodoView todo;
@@ -64,13 +63,13 @@ internal sealed class PlannerWindow : ProductWindow
         add.SetResourceReference(StyleProperty, "Ui.Button.Primary");
         add.ContextMenu = AddMenu();
         add.Click += (_, _) => { add.ContextMenu.PlacementTarget = add; add.ContextMenu.Placement = PlacementMode.Bottom; add.ContextMenu.IsOpen = true; };
-        // Search slot: for now the existing unified search window (decided in 7-4).
-        var search = new Button { ToolTip = "검색" };
+        // Search (7-4c): the button opens the planner's own search box in its place (PlannerWindow.Search.cs).
+        var search = new Button { ToolTip = "일정·할 일 검색 (Ctrl+F)" };
         search.SetResourceReference(StyleProperty, "Ui.Button.Icon");
         UiPart.SetIcon(search, "search");
         System.Windows.Automation.AutomationProperties.SetName(search, "검색");
-        search.Click += (_, _) => UnifiedSearchWindow.Open();
-        frame.SetActions(new StackPanel { Orientation = Orientation.Horizontal, Children = { search, add } });
+        var searchBoxHost = BuildSearch(search);
+        frame.SetActions(new StackPanel { Orientation = Orientation.Horizontal, Children = { searchBoxHost, search, add } });
 
         // All three views stay in the tree (only one visible) so each keeps its state and save timers like the old windows.
         frame.Body = new Grid { Children = { todo, calendar, timeline } };
