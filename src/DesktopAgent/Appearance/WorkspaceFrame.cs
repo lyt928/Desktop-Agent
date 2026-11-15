@@ -128,6 +128,9 @@ public sealed class WorkspaceFrame : DockPanel
         UpdateStatusBar();
     }
 
+    /// <summary>Details behind the one-line status (numbers, reasons), shown on hover.</summary>
+    public void SetStatusToolTip(object? tip) => statusLine.ToolTip = tip;
+
     /// <summary>Left part of the status line: a muted label and Galmuri Mono counts, e.g. "11월" "일정 6 · 할 일 4".</summary>
     public void SetSummary(string? label, string? text)
     {

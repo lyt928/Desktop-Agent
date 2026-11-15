@@ -8,8 +8,7 @@ namespace DesktopAgent.Features.FileOrganization;
 public enum StorageTab { Files, Text }
 
 // 펫 창고 frame (docs/features/menu-redesign.md 7-4a): the shared tabbed-window frame with 파일 | 글.
-// 파일 is the existing web page unchanged except for its hidden header (7-4b redraws it in WPF);
-// 글 is the former 클립보드 서랍 window (ClipboardShelfView).
+// 파일 is drawn in WPF (StorageWindow.Files.cs, 7-4b); 글 is the former 클립보드 서랍 window (ClipboardShelfView).
 public sealed partial class StorageWindow
 {
     private readonly WorkspaceFrame frame = new([("파일", "archive"), ("글", "inbox")]);
@@ -24,7 +23,7 @@ public sealed partial class StorageWindow
         addFiles.SetResourceReference(StyleProperty, "Ui.Button.Primary");
         UiPart.SetIcon(addFiles, "plus");
         System.Windows.Automation.AutomationProperties.SetName(addFiles, "자료 추가");
-        // Same guard as the page's former '자료 추가' (no scan or preview running).
+        // Enabled only while no scan, result or relink check is open (the former page's '자료 추가' rule).
         addFiles.Click += (_, _) => { if (files.IsEnabled) PickFiles(); };
 
         textView.Owner = () => this;
@@ -56,15 +55,15 @@ public sealed partial class StorageWindow
         bool text = tab == StorageTab.Text;
         fileSurface.Visibility = text ? Visibility.Collapsed : Visibility.Visible;
         textView.Visibility = text ? Visibility.Visible : Visibility.Collapsed;
-        frame.SetTools(text ? textView.Tools : null);
+        frame.SetTools(text ? textView.Tools : filesTools);
         frame.SetActions(text ? textView.Primary : addFiles);
-        // The 파일 page shows its own status and selection; the frame's panel and status line belong to 글.
-        frame.ShowDetail(null); frame.SetStatus(null, null); frame.SetNote(null);
+        // Each tab owns the detail panel and status line while it is shown.
+        frame.ShowDetail(null); frame.SetStatus(null, null); frame.SetNote(null); frame.SetStatusToolTip(null);
         if (text)
         {
             textView.Replay();
             if (changed && IsLoaded) _ = textView.OnShownAsync();
         }
-        else if (webPrepared && IsVisible) storageWeb.Focus();
+        else { renderedDetailKey = null; RenderFilesNow(); }
     }
 }

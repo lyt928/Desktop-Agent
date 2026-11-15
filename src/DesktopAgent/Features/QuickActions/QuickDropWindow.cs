@@ -328,7 +328,7 @@ internal sealed class QuickDropWindow : ProductWindow
                 MenuRow("글자 복사", "copy", () => { Clipboard.SetText(imageText); actionResult = (StatusKind.Success, "글자 복사됨"); RenderStatus(); return Task.CompletedTask; }, closeOnSuccess: false);
                 MenuRow("펫 창고에 글로 보관", "inbox", async () =>
                 {
-                    if (imageText.Length > 10000) { actionResult = (StatusKind.Warning, "서랍은 10,000자까지 · 글자 복사 사용"); RenderStatus(); return; }
+                    if (imageText.Length > 10000) { actionResult = (StatusKind.Warning, "글은 10,000자까지 · 글자 복사 사용"); RenderStatus(); return; }
                     ShowResult(await ClipboardShelfView.SaveDroppedTextAsync(imageText));
                 }, closeOnSuccess: false);
             }
@@ -341,7 +341,7 @@ internal sealed class QuickDropWindow : ProductWindow
 
     private void ShowResult(bool added)
     {
-        actionResult = added ? (StatusKind.Success, "서랍에 보관됨") : (StatusKind.Info, "이미 보관한 내용");
+        actionResult = added ? (StatusKind.Success, "펫 창고 글에 보관됨") : (StatusKind.Info, "이미 보관한 내용");
         RenderStatus();
     }
 

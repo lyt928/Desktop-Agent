@@ -332,7 +332,7 @@ let prepared=false;
 window.addEventListener('error',e=>send('page-error',{message:`${e.message} @${e.lineno}`}));
 window.chrome.webview.addEventListener('message',e=>{
   const data=e.data;
-  // 'prepared' after the first full render lets the host snapshot and reveal the page (same handshake as storage.js).
+  // 'prepared' after the first full render lets the host snapshot and reveal the page.
   if(data.type==='model'){model=data;render();if(!prepared){prepared=true;send('prepared');}}
   if(data.type==='shortcut-result'){$('shortcut-save').disabled=false;if(data.ok)closeForm();else $('shortcut-error').textContent=data.message||'저장하지 못했습니다.';}
   if(data.type==='timer'){timer=data.timer;renderTimer();}

@@ -62,6 +62,10 @@ ICONS = {
     "text-align-start": "텍스트",
     "clipboard-paste": "붙여 보관",
     "external-link": "링크 열기",
+    "file": "파일",
+    "file-headphone": "음성",
+    "folder-open": "폴더 위치",
+    "tag": "분류",
 }
 
 # App-drawn icons (rule 2-1 exception, 2026-11-15): Lucide "square" (18 wide) looks larger than the
