@@ -15,6 +15,14 @@ namespace DesktopAgent.Features.Campus;
 // '공지에서 찾기' in the planner window's detail panel (docs/features/menu-redesign.md 7-1e; replaces AnnouncementWindow).
 // Tabs 새 공지 | 등록한 공지, and the original-notice view with ‹ 뒤로. Parsing (AnnouncementParser), saving
 // (AnnouncementImport) and the checks before saving are the same as the old window.
+/// <summary>
+/// Where the text came from when it is not a pasted notice (7-3b: a sentence from the recording window).
+/// The reference date resolves '다음 주 화요일' against the meeting; Source/SourceRef go into the saved items as the
+/// chat registration did (stable ids from the reference, so the same sentence cannot be registered twice), and
+/// Revalidate runs right before saving (the transcript or summary must not have changed or expired).
+/// </summary>
+internal sealed record NoticeOrigin(DateOnly ReferenceDate, WorkItemSource Source, string SourceRef, Func<Task>? Revalidate);
+
 internal sealed class NoticePanel : UserControl
 {
     private enum Mode { New, Registered, Source }
@@ -35,6 +43,7 @@ internal sealed class NoticePanel : UserControl
     private readonly ContentControl sourcePage = new() { Focusable = false };
     private readonly List<DraftCard> editors = new();
     private string analyzedText = "";
+    private NoticeOrigin? origin;
     private bool busy;
     private bool switching;
     private Mode mode = Mode.New;
@@ -170,7 +179,7 @@ internal sealed class NoticePanel : UserControl
     /// <summary>Back to an empty 새 공지 tab (after the panel closed).</summary>
     internal void Reset()
     {
-        notice.Clear(); analyzedText = "";
+        notice.Clear(); analyzedText = ""; origin = null;
         editors.Clear(); cards.Children.Clear();
         sourcePage.Content = null;
         UpdateSaveButton();
@@ -178,9 +187,10 @@ internal sealed class NoticePanel : UserControl
     }
 
     /// <summary>The drop window's text: into the original box and analysed.</summary>
-    internal void LoadText(string text)
+    internal void LoadText(string text, NoticeOrigin? from = null)
     {
         ShowMode(Mode.New);
+        origin = from;
         notice.Text = text;
         ParseText();
     }
@@ -192,6 +202,7 @@ internal sealed class NoticePanel : UserControl
     internal void LoadDrafts(IReadOnlyList<AnnouncementDraft> drafts, string sourceNote)
     {
         ShowMode(Mode.New);
+        origin = null;
         notice.Text = sourceNote;
         analyzedText = sourceNote;
         SetCards(drafts.Select(draft => draft with { OriginalText = sourceNote }));
@@ -205,6 +216,7 @@ internal sealed class NoticePanel : UserControl
         if (!Clipboard.ContainsText()) { SetStatus(StatusKind.Warning, "클립보드에 글 없음"); return; }
         string text = Clipboard.GetText();
         if (text.Length > 8000) { SetStatus(StatusKind.Error, "공지는 8,000자 이내로 붙여넣기"); return; }
+        origin = null; // a pasted notice is no longer the meeting sentence
         notice.Text = text;
         ParseText();
     }
@@ -213,7 +225,8 @@ internal sealed class NoticePanel : UserControl
     {
         try
         {
-            AnnouncementDraft[] drafts = AnnouncementParser.ParseAll(notice.Text).ToArray();
+            AnnouncementDraft[] drafts = (origin is null ? AnnouncementParser.ParseAll(notice.Text)
+                : AnnouncementParser.ParseAll(notice.Text, origin.ReferenceDate)).ToArray();
             analyzedText = notice.Text;
             SetCards(drafts);
             if (drafts.Length == 0) SetStatus(StatusKind.Info, "찾은 항목 없음 · 원문 확인");
@@ -231,9 +244,10 @@ internal sealed class NoticePanel : UserControl
     private void SetCards(IEnumerable<AnnouncementDraft> drafts)
     {
         editors.Clear(); cards.Children.Clear();
+        int index = 0;
         foreach (var draft in drafts)
         {
-            var card = new DraftCard(draft, UpdateSaveButton);
+            var card = new DraftCard(draft, UpdateSaveButton) { Index = index++ };
             editors.Add(card); cards.Children.Add(card.Root);
         }
         UpdateSaveButton();
@@ -273,7 +287,15 @@ internal sealed class NoticePanel : UserControl
             foreach (var editor in selected)
             {
                 var draft = editor.ToDraft(notice.Text);
-                await AnnouncementImport.SaveAnyAsync(provider, draft);
+                if (origin is null) await AnnouncementImport.SaveAnyAsync(provider, draft);
+                else
+                {
+                    // Same rules as the chat registration: source still valid, one stable id per item.
+                    if (origin.Revalidate is not null) await origin.Revalidate();
+                    var id = OriginId(origin, editor.Index);
+                    if (await provider.GetAsync(id) is not null) throw new DuplicateOriginException();
+                    await AnnouncementImport.SaveAnyAsync(provider, draft, origin.Source, id);
+                }
                 if (draft.Kind == AnnouncementKind.Event) events++; else todos++;
                 editors.Remove(editor); cards.Children.Remove(editor.Root);
             }
@@ -292,10 +314,18 @@ internal sealed class NoticePanel : UserControl
             // Cards already registered left the list; the failed one and the rest stay for another try.
             System.Diagnostics.Trace.WriteLine("Notice save failed: " + ex);
             string done = todos + events > 0 ? $" · {todos + events}개는 등록됨" : "";
-            SetStatus(StatusKind.Error, ex is ArgumentException ? $"등록 실패 · 카드 내용 확인{done}" : $"등록 실패{done}", "다시 시도", () => _ = SaveAsync());
+            if (ex is DuplicateOriginException) SetStatus(StatusKind.Warning, $"이미 등록한 회의록 문장{done}");
+            else if (origin is not null && ex is InvalidOperationException) SetStatus(StatusKind.Error, $"회의록 결과가 바뀜 · 회의록에서 다시 보내기{done}");
+            else SetStatus(StatusKind.Error, ex is ArgumentException ? $"등록 실패 · 카드 내용 확인{done}" : $"등록 실패{done}", "다시 시도", () => _ = SaveAsync());
         }
         finally { busy = false; UpdateSaveButton(); }
     }
+
+    // The chat registration's id rule (source + "-schedule:" + reference), one per found card.
+    private static Guid OriginId(NoticeOrigin from, int index) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+        from.Source.ToString().ToLowerInvariant() + "-schedule:" + from.SourceRef + (index == 0 ? "" : ":" + index.ToString(CultureInfo.InvariantCulture)))).AsSpan(0, 16));
+
+    private sealed class DuplicateOriginException : Exception;
 
     private static string? Check(AnnouncementDraft draft)
     {
@@ -413,6 +443,8 @@ internal sealed class NoticePanel : UserControl
     private sealed class DraftCard
     {
         public readonly Border Root;
+        /// <summary>Position in the analysis result (stable ids for meeting sentences).</summary>
+        public int Index { get; init; }
         private readonly CheckBox selected = new() { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
         private readonly TextBlock heading = new() { FontSize = 13, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         // Order matches AnnouncementKind.

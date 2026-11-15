@@ -55,6 +55,7 @@ ICONS = {
     "info": "정보",
     "triangle-exclamation-point": "주의",
     "circle-x": "오류",
+    "eraser": "지우기",
 }
 
 # App-drawn icons (rule 2-1 exception, 2026-11-15): Lucide "square" (18 wide) looks larger than the

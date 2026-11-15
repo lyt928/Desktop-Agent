@@ -14,7 +14,7 @@ public sealed partial class RecordingStore
         using var gate = ManagementLock();
         var info = Read(id);
         if (info.Id != id || info.State != "Recording" || info.Sha256 is not null || info.DeletedAt is not null || info.Synthetic)
-            throw new InvalidOperationException("현재 진행 중인 녹음만 저장하지 않고 중단할 수 있습니다.");
+            throw new InvalidOperationException("진행 중인 녹음만 버릴 수 있음");
         string path = Path.Combine(Folder(id), "recording.json"), temporary = path + ".tmp";
         CheckLocalPath(Path.GetFullPath(path)); CheckLocalPath(Path.GetFullPath(temporary));
         using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -39,7 +39,7 @@ public sealed partial class RecordingStore
         {
             var info = Read(id);
             if (info.Id != id || info.State != "Discarding" || info.Sha256 is not null || info.Synthetic)
-                throw new InvalidOperationException("저장된 녹음은 이 방식으로 폐기할 수 없습니다.");
+                throw new InvalidOperationException("저장된 녹음은 버릴 수 없음 · 휴지통 사용");
             Directory.CreateDirectory(DiscardFolder);
             // Move only the app-created, explicitly discarded capture. Saved recordings never enter this folder.
             Directory.Move(source, target);

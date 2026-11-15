@@ -31,7 +31,7 @@ public static class Program
             await using var host = RelayHost.Build(directory, token, new OpenAiTextProvider(http, secrets.ReadKey, tasks), allowChatTasks: tasks,
                 recordingProvider: args[0] == "serve-desktop-trial" ? new OpenAiRecordingProvider(http, secrets.ReadKey) : null);
             Console.WriteLine("로컬 승인 시험 중계: 127.0.0.1:47831 · 채팅 최대 10건/$0.10" +
-                (args[0] == "serve-desktop-trial" ? " · 별도 T13 최대 10건/$0.10" : "") + " · 본문 로그 없음");
+                (args[0] == "serve-desktop-trial" ? " · 회의록 " + RecordingAiPolicy.GrantSummary : "") + " · 본문 로그 없음");
             await host.RunAsync();
             return 0;
         }

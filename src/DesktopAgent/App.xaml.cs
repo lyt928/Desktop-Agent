@@ -166,7 +166,16 @@ public partial class App : Application
             var recordingStore = new Features.Recording.RecordingStore(RecordingStoreRoot);
             recording = new Features.Recording.RecordingWindow(recordingStore,processor:new Features.Recording.RecordingProcessor(recordingStore,
                 (request,stop)=>(chatAi??=new Features.Chat.ChatAiConnection()).SendRecordingAsync(request,stop)));
-            recording.ScheduleRequested = async input => { OpenChat(); var target = chat!; await target.ImportScheduleAsync(input); };
+            // 7-3b: a meeting sentence goes to the planner's 공지에서 찾기 panel (the chat import stays for its other callers).
+            // The meeting time resolves relative dates, the source and its reference go into the saved items, and the
+            // result is checked again right before saving.
+            recording.ScheduleRequested = async input =>
+            {
+                input.Validate();
+                if (input.RevalidateSource is not null) await input.RevalidateSource();
+                Features.Planner.PlannerWindow.OpenNoticeText(input.Text, new Features.Campus.NoticeOrigin(
+                    DateOnly.FromDateTime(input.ReferenceTime.ToLocalTime().DateTime), input.Source, input.SourceRef, input.RevalidateSource));
+            };
             recording.Show(); await recording.InitializeAsync();
         } else { recording.Show(); recording.Activate(); }
         if (selectId is not null) await recording.ShowRecordingAsync(selectId);

@@ -4,226 +4,284 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using DesktopAgent.Appearance;
 
 namespace DesktopAgent.Features.Recording;
 
+// Layout of 회의록 (7-3b): tool row (녹음 시작 · microphone · AI usage, or the live recording row), list 260px
+// (목록 | 휴지통), detail (title · info · 재생 · ⋯ · 요약 | 전사), and the plan-B status line at the bottom.
 public sealed partial class RecordingWindow
 {
-    private readonly TextBlock recordClock = new(), recordingCount = new(), detailTitle = new(), detailMeta = new(), retention = new();
-    private readonly TextBlock emptyTitle = new(), emptyHint = new();
-    private readonly StackPanel emptyContent = new(), diagnostics = new(), consentContent = new();
-    private readonly StackPanel resultNavigation = new() { Orientation = Orientation.Horizontal };
-    private readonly ScrollViewer resultScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-    private readonly Border consent = new(), captureNotice = new();
-    private readonly TextBlock captureClock = new();
-    private Button play = null!, copy = null!, summaryTab = null!, transcriptTab = null!, process = null!, cancelAi = null!, cancelFile = null!;
-    private readonly ContextMenu moreMenu = new(), libraryMenu = new();
-    private bool showingSummary = true, loadingResult, wasRecording;
+    private readonly TextBlock usageText = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Tag = "ThemeTitle" };
+    private readonly TextBlock liveClock = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Tag = "ThemeTitle" };
+    private readonly TextBlock liveDevice = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Tag = "ThemeTitle", Margin = new Thickness(6, 0, 12, 0) };
+    private readonly TextBlock recordingCount = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Tag = "ThemeTitle" };
+    private readonly TextBlock detailTitle = new() { FontSize = 15, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock detailMeta = new() { FontSize = 12, Tag = "ThemeTitle", Margin = new Thickness(0, 3, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly ScrollViewer resultScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly ContentControl detailBody = new() { Focusable = false };
+    private readonly DockPanel idleTools = new() { LastChildFill = false }, liveTools = new() { LastChildFill = false };
+    private readonly StackPanel diagnostics = new() { Visibility = Visibility.Collapsed };
+    private readonly ContextMenu moreMenu = new();
+    private readonly StatusLine statusLine = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border statusBar = new() { BorderThickness = new Thickness(0, 1, 0, 0), MinHeight = 32, Padding = new Thickness(16, 0, 16, 0), Visibility = Visibility.Collapsed };
+    private readonly Border detailHead = new(), detailTabs = new();
+    private readonly EmptyState listEmpty = new() { Icon = "mic" };
+    private RadioButton listTab = null!, trashTab = null!, summaryTab = null!, transcriptTab = null!;
+    private Button play = null!, more = null!;
+    private Action? statusAction;
+    private (StatusKind? Kind, string? Text) status;
+    private bool showingSummary = true, loadingResult, wasRecording, switchingTabs;
     private int selectionVersion;
     private Task selectionLoad = Task.CompletedTask;
     private RecordingProcessingState? processingState;
-    private readonly StackPanel recordActions = new() { Orientation = Orientation.Horizontal };
-    private readonly Grid workspace = new();
-    private readonly Border library = new();
-    private readonly Grid detail = new();
-    private readonly DockPanel readingFooter = new(), navigation = new(), detailHead = new();
-    private readonly StackPanel detailTools = new() { Orientation = Orientation.Horizontal };
-    private readonly Expander recordingSettings = new();
-    private readonly TextBlock recordingHint = new();
-    private Button discardRecording = null!, confirmDiscard = null!;
-    private readonly StackPanel discardPrompt = new() { Visibility = Visibility.Collapsed };
-    private readonly TextBlock discardHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
-    private readonly ContextMenu recordingMenu = new();
-    private string? contextRecordingId;
-    private bool contextPointerTarget;
 
-    private static TextBlock Text(string value, double size = 14, string role = "ink")
+    /// <summary>Bottom status line (plan B). Null text hides it.</summary>
+    private void SetStatus(StatusKind? kind, string? text, string? actionText = null, Action? action = null)
     {
-        var text = new TextBlock { Text = value, FontSize = size, TextWrapping = TextWrapping.Wrap, LineHeight = size * 1.55 };
-        text.SetResourceReference(TextBlock.ForegroundProperty, "Theme." + role); return text;
+        status = (kind, text);
+        statusLine.Kind = kind ?? StatusKind.Info; statusLine.Text = text;
+        statusLine.ActionText = action is null ? null : actionText; statusAction = action;
+        statusBar.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
-    private static void Label(FrameworkElement control, string name) => AutomationProperties.SetName(control, name);
-    private static void Accent(Button button)
+
+    private static Button StyledButton(string? label, string style, string? icon = null)
     {
-        button.FontWeight = FontWeights.SemiBold;
-        button.SetResourceReference(Control.BorderBrushProperty, "Theme.accent");
-        button.SetResourceReference(Control.BackgroundProperty, "Theme.selected");
+        var button = new Button { Content = label };
+        button.SetResourceReference(StyleProperty, style);
+        if (icon is not null) UiPart.SetIcon(button, icon);
+        if (label is not null) AutomationProperties.SetName(button, label);
+        return button;
     }
-    private Button Action(Panel parent, string label, Func<Task> action)
+
+    private Button GuardedButton(string? label, string style, string? icon, Func<Task> action, string? success = null)
     {
-        var button = Add(parent, label, action); button.MinHeight = 36; button.Margin = new Thickness(0, 0, 8, 0);
-        Label(button, label); return button;
+        var button = StyledButton(label, style, icon);
+        button.Click += async (_, _) => await RunAsync(action, success);
+        return button;
     }
-    private Button MenuAction(ContextMenu menu, string title, Func<Task> action)
-    {
-        // The same guarded action serves mouse, keyboard and the overflow entry.
-        var host = new StackPanel(); var command = Add(host, title, action);
-        var item = new MenuItem { Header = title }; Label(item, title);
-        item.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(IsEnabled)) { Source = command });
-        item.Click += (_, _) => command.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        menu.Items.Add(item); return command;
-    }
+
+    private static TextBlock Muted(TextBlock text) { text.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted"); return text; }
+
     private void BuildWorkspace(Func<RecordingDevice, IRecordingInput> createInput)
     {
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/DesktopAgent;component/Features/Recording/RecordingStyles.xaml", UriKind.Relative) });
-        Title = "회의록"; Width = 960; Height = 690; MinWidth = 620; MinHeight = 540;
-        var root = new DockPanel { Margin = new Thickness(22, 8, 22, 18), LastChildFill = true };
+        Title = "회의록"; Width = 1000; Height = 680; MinWidth = 720; MinHeight = 480;
+        ResizeMode = ResizeMode.CanResize; ShowPinButton = true;
+        var root = new DockPanel();
         Content = root;
-        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 18), LastChildFill = true };
-        DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
-        DockPanel.SetDock(recordActions, Dock.Right); top.Children.Add(recordActions);
-        recordClock.FontSize = 18; recordClock.VerticalAlignment = VerticalAlignment.Center; recordClock.Margin = new Thickness(0, 0, 12, 0);
-        recordActions.Children.Add(recordClock);
-        start = Action(recordActions, "녹음 시작", async () => {
-            if (devices.SelectedItem is not RecordingDevice device) { recordingSettings.IsExpanded = true; throw new InvalidOperationException("녹음 설정에서 사용할 마이크를 선택해 주세요."); }
-            if (trashView.IsChecked == true) { trashView.IsChecked = false; await LoadRowsAsync(); }
-            discardPrompt.Visibility = Visibility.Collapsed;
+
+        // ---- Tool row (48px) ----
+        var toolbar = new Border { Height = 48, Padding = new Thickness(16, 0, 12, 0), BorderThickness = new Thickness(0, 0, 0, 1) };
+        toolbar.SetResourceReference(Border.BorderBrushProperty, "Theme.rule");
+        var toolGrid = new Grid { Children = { idleTools, liveTools } };
+        toolbar.Child = toolGrid;
+        DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
+
+        start = GuardedButton("녹음 시작", "Ui.Button.Primary", "mic", async () =>
+        {
+            if (devices.SelectedItem is not RecordingDevice device) throw new InvalidOperationException("마이크 없음");
+            if (trashView) { SetTrashView(false); await LoadRowsAsync(); }
             StopPlayback(); await Task.Run(() => Session.Start(createInput(device), device.Name)); badge.Show();
-        }); Accent(start);
-        stop = Action(recordActions, "중지·저장", async () => { await Session.StopAsync(); await LoadRowsAsync(Session.CurrentId); }); Accent(stop);
-        var heading = new StackPanel(); heading.Children.Add(Text("회의 기록", 23));
-        recordingHint.FontSize = 12; recordingHint.TextWrapping = TextWrapping.Wrap; recordingHint.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted"); heading.Children.Add(recordingHint); top.Children.Add(heading);
-
-        var footer = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
-        status.FontSize = 12; status.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted"); footer.Children.Add(status);
-        managementStatus.FontSize = 12; footer.Children.Add(managementStatus);
-        cancelFile = Action(footer, "파일 작업 취소", () => { operationCancellation?.Cancel(); return Task.CompletedTask; });
-        // Cancellation must remain available while the normal action guard is busy.
-        cancelFile.Click += (_, _) => operationCancellation?.Cancel();
-
-        workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
-        workspace.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); root.Children.Add(workspace);
-        library.BorderThickness = new Thickness(0, 0, 1, 0); library.Padding = new Thickness(0, 0, 18, 0);
-        library.SetResourceReference(Border.BorderBrushProperty, "Theme.rule"); workspace.Children.Add(library);
-        var libraryLayout = new DockPanel(); library.Child = libraryLayout;
-        var libraryHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        DockPanel.SetDock(libraryHeader, Dock.Top); libraryLayout.Children.Add(libraryHeader);
-        var libraryTools = new StackPanel { Orientation = Orientation.Horizontal };
-        DockPanel.SetDock(libraryTools, Dock.Right); libraryHeader.Children.Add(libraryTools);
-        var libraryMore = Action(libraryTools, "목록", () => { libraryMenu.PlacementTarget = libraryTools; libraryMenu.IsOpen = true; return Task.CompletedTask; });
-        libraryMore.ContextMenu = libraryMenu;
-        recordingCount.FontSize = 14; recordingCount.VerticalAlignment = VerticalAlignment.Center; libraryHeader.Children.Add(recordingCount);
-        refresh = MenuAction(libraryMenu, "마이크·녹음 목록 새로고침", ReloadAsync);
-        var trashToggle = new MenuItem { Header = "휴지통 보기 / 돌아가기" };
-        trashToggle.Click += (_, _) => { if (!busy && !Session.Active) trashView.IsChecked = !trashView.IsChecked; }; libraryMenu.Items.Add(trashToggle);
-        var settings = recordingSettings; settings.Header = "녹음 설정"; settings.Margin = new Thickness(0, 14, 0, 0); settings.Style = (Style)FindResource("RecordingDisclosure");
-        DockPanel.SetDock(settings, Dock.Bottom); libraryLayout.Children.Add(settings);
-        var settingsBody = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; settings.Content = settingsBody;
-        settingsBody.Children.Add(Text("마이크", 12, "muted")); devices.MinHeight = 34; Label(devices, "녹음 마이크"); settingsBody.Children.Add(devices);
-        start.ToolTip = "최대 60분 · 창을 숨겨도 녹음은 계속됩니다.";
-        MenuAction(libraryMenu, "개발용 시험 도구", () => { diagnostics.Visibility = diagnostics.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; return Task.CompletedTask; });
-        diagnostics.Visibility = Visibility.Collapsed; diagnostics.Margin = new Thickness(0, 10, 0, 0);
-        DockPanel.SetDock(diagnostics, Dock.Bottom); libraryLayout.Children.Add(diagnostics);
-        diagnostics.Children.Add(Text("개발용 합성 자료 · 실제 회의와 무관", 12, "muted"));
-        fixture = Add(diagnostics, "합성 시험 자료 만들기", async () => { var item = await Task.Run(store.CreateFixture); await LoadRowsAsync(item.Id); });
-        transcribe = Add(diagnostics, "합성 자료 전사 (모형)", async () => { var item = Selected(); transcript = await Task.Run(() => store.TranscribeFixture(item.Id)); showingSummary = false; RenderResult(); });
-        summarize = Add(diagnostics, "합성 전사의 요약 (모형)", async () => { var current = transcript ?? throw new InvalidOperationException("먼저 합성 자료를 전사해 주세요."); transcript = await Task.Run(() => store.SummarizeFixture(current)); showingSummary = true; RenderResult(); });
-        var audit = new Expander { Header = "최근 파일 작업", Content = new ScrollViewer { Content = history, MaxHeight = 150, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
-        audit.Style = (Style)FindResource("RecordingDisclosure");
-        DockPanel.SetDock(audit, Dock.Bottom); libraryLayout.Children.Add(audit);
-        MenuAction(libraryMenu, "최근 파일 작업", () => { audit.Visibility = audit.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; audit.IsExpanded = true; return Task.CompletedTask; });
-        history.FontSize = 12;
-        trashView.Content = "휴지통 보기"; DockPanel.SetDock(trashView, Dock.Bottom); libraryLayout.Children.Add(trashView);
-        trashView.Checked += async (_, _) => await ChangeListAsync(); trashView.Unchecked += async (_, _) => await ChangeListAsync();
-        recordings.Style = (Style)FindResource("RecordingList");
-        ScrollViewer.SetHorizontalScrollBarVisibility(recordings, ScrollBarVisibility.Disabled);
-        var rowStyle = new Style(typeof(ListBoxItem), (Style)FindResource("RecordingListItem")); rowStyle.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-        rowStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 12, 10, 12))); rowStyle.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 5)));
-        recordings.ItemContainerStyle = rowStyle; Label(recordings, "저장된 회의 기록"); libraryLayout.Children.Add(recordings);
-        recordings.SelectionChanged += (_, _) => selectionLoad = LoadSelectionAsync();
-
-        Grid.SetColumn(detail, 1); detail.Margin = new Thickness(24, 0, 0, 0); workspace.Children.Add(detail);
-        detail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        detail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        detail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        detail.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        detail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        detailHead.Margin = new Thickness(0, 0, 0, 18); detail.Children.Add(detailHead);
-        DockPanel.SetDock(detailTools, Dock.Right); detailHead.Children.Add(detailTools);
-        play = Action(detailTools, "원본 재생", async () => { if (playbackRequested) StopPlayback(); else await PlayAsync(Selected().Id, 0); });
-        var more = Action(detailTools, "더보기", () => { moreMenu.PlacementTarget = detailTools; moreMenu.IsOpen = true; return Task.CompletedTask; }); more.ContextMenu = moreMenu;
-        export = MenuAction(moreMenu, "원본 WAV 내보내기", () => ManageAsync("Export"));
-        trash = MenuAction(moreMenu, "휴지통으로 보내기", () => ManageAsync("Trash"));
-        restore = MenuAction(moreMenu, "선택 녹음 복원", () => ManageAsync("Restore"));
-        if (processor is not null) MenuAction(moreMenu, "저장된 전사·요약 다시 열기", ReopenAiAsync);
-        var detailLabels = new StackPanel(); detailTitle.FontSize = 20; detailTitle.TextWrapping = TextWrapping.Wrap; detailTitle.FontWeight = FontWeights.SemiBold;
-        detailMeta.FontSize = 12; detailMeta.TextWrapping = TextWrapping.Wrap; detailMeta.Margin = new Thickness(0, 5, 0, 0); detailMeta.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted");
-        detailLabels.Children.Add(detailTitle); detailLabels.Children.Add(detailMeta); detailHead.Children.Add(detailLabels);
-
-        navigation.Margin = new Thickness(0, 0, 0, 12); Grid.SetRow(navigation, 1); detail.Children.Add(navigation);
-        var processPanel = new StackPanel(); DockPanel.SetDock(processPanel, Dock.Right); navigation.Children.Add(processPanel);
-        process = Action(processPanel, "전사 만들기", () => HasProcessingRequest() ? ReopenAiAsync() : PrepareAiAsync(transcript is not null)); Accent(process);
-        summaryTab = Action(resultNavigation, "요약", () => { showingSummary = true; RenderResult(); return Task.CompletedTask; });
-        transcriptTab = Action(resultNavigation, "전사", () => { showingSummary = false; RenderResult(); return Task.CompletedTask; }); navigation.Children.Add(resultNavigation);
-
-        var aiLayout = new StackPanel(); Grid.SetRow(aiLayout, 2); detail.Children.Add(aiLayout); aiLayout.Children.Add(aiPanel);
-        aiStatus.FontSize = 12; aiStatus.Margin = new Thickness(0, 0, 0, 8); aiPanel.Children.Add(aiStatus);
-        consent.Padding = new Thickness(14); consent.Margin = new Thickness(0, 0, 0, 12); consent.CornerRadius = new CornerRadius(10);
-        consent.SetResourceReference(Border.BackgroundProperty, "Theme.hover"); consent.Child = consentContent; consent.Visibility = Visibility.Collapsed; aiPanel.Children.Add(consent);
-        consentContent.Children.Add(Text("전송 내용 확인", 16)); aiPreview.FontSize = 12; aiPreview.Margin = new Thickness(0, 8, 0, 12);
-        consentContent.Children.Add(new ScrollViewer { Content = aiPreview, MaxHeight = 150, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        var consentActions = new WrapPanel(); consentContent.Children.Add(consentActions);
-        aiConfirm = Action(consentActions, "내용·비용 확인 후 전송", ConfirmAiAsync); Accent(aiConfirm);
-        Action(consentActions, "돌아가기", () => { approvedRecording = null; consent.Visibility = Visibility.Collapsed; aiPreview.Text = ""; aiStatus.Text = "전송하지 않았습니다."; return Task.CompletedTask; });
-        cancelAi = new Button { Content = "처리 중단", MinHeight = 34, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
-        cancelAi.Click += (_, _) => { aiCancellation?.Cancel(); approvedRecording = null; consent.Visibility = Visibility.Collapsed; aiStatus.Text = "중단 요청 중 · 원본은 보존됩니다. 전송·비용 결과를 확인하고 있습니다."; }; aiPanel.Children.Add(cancelAi);
-        aiPanel.Visibility = processor is null ? Visibility.Collapsed : Visibility.Visible;
-
-        var reading = new Grid(); Grid.SetRow(reading, 3); detail.Children.Add(reading);
-        resultScroll.Content = results; resultScroll.Padding = new Thickness(0, 4, 12, 12); Label(resultScroll, "회의록 본문"); reading.Children.Add(resultScroll);
-        emptyContent.VerticalAlignment = VerticalAlignment.Center; emptyContent.Margin = new Thickness(8, 24, 20, 24);
-        emptyTitle.FontSize = 23; emptyTitle.TextWrapping = TextWrapping.Wrap; emptyHint.FontSize = 14; emptyHint.LineHeight = 23; emptyHint.TextWrapping = TextWrapping.Wrap;
-        emptyHint.Margin = new Thickness(0, 10, 0, 0); emptyHint.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted");
-        emptyContent.Children.Add(emptyTitle); emptyContent.Children.Add(emptyHint); reading.Children.Add(emptyContent);
-        captureNotice.SetResourceReference(Border.BackgroundProperty, "Theme.solid"); captureNotice.Visibility = Visibility.Collapsed;
-        var capture = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(28) };
-        capture.Children.Add(Text("녹음 중", 23)); captureClock.FontSize = 48; captureClock.Margin = new Thickness(0, 12, 0, 12); capture.Children.Add(captureClock);
-        discardRecording = Action(capture, "저장하지 않고 중단", () => {
-            discardHint.Text = "현재 녹음을 버릴까요? 저장되지 않으며 되돌릴 수 없습니다.\n확인 전까지 녹음은 계속됩니다.";
-            discardPrompt.Visibility = Visibility.Visible;
-            Dispatcher.InvokeAsync(() => confirmDiscard.BringIntoView()); return Task.CompletedTask;
+            await LoadRowsAsync();
         });
-        discardRecording.HorizontalAlignment = HorizontalAlignment.Left; discardRecording.Margin = new Thickness(0, 20, 0, 0);
-        discardPrompt.Margin = new Thickness(0, 12, 0, 0); discardHint.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted"); discardPrompt.Children.Add(discardHint);
-        var discardActions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) }; discardPrompt.Children.Add(discardActions);
-        confirmDiscard = Action(discardActions, "녹음 버리기", async () => {
-            try { await Session.DiscardAsync(); }
-            catch { discardHint.Text = "녹음을 중단하지 못했습니다. 아직 녹음 중입니다. 다시 시도하거나 ‘중지·저장’을 이용해 주세요."; throw; }
-            discardPrompt.Visibility = Visibility.Collapsed;
-            await LoadRowsAsync(); badge.Hide();
-        });
-        confirmDiscard.SetResourceReference(Control.ForegroundProperty, "Theme.danger");
-        Action(discardActions, "계속 녹음", () => { discardPrompt.Visibility = Visibility.Collapsed; return Task.CompletedTask; });
-        capture.Children.Add(discardPrompt);
-        captureNotice.Child = new ScrollViewer { Content = capture, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }; reading.Children.Add(captureNotice);
-        readingFooter.Margin = new Thickness(0, 8, 0, 0); Grid.SetRow(readingFooter, 4); detail.Children.Add(readingFooter);
-        var copyPanel = new StackPanel(); DockPanel.SetDock(copyPanel, Dock.Right); readingFooter.Children.Add(copyPanel);
-        copy = Action(copyPanel, "본문 복사", () => { CopyCurrent(); return Task.CompletedTask; });
-        retention.FontSize = 12; retention.TextWrapping = TextWrapping.Wrap; retention.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted"); readingFooter.Children.Add(retention);
-        SizeChanged += (_, _) => { workspace.ColumnDefinitions[0].Width = new GridLength(ActualWidth < 800 ? 180 : 230); detail.Margin = new Thickness(ActualWidth < 800 ? 16 : 24, 0, 0, 0); };
-        ConfigureRecordingContextMenu();
+        start.ToolTip = "최대 60분 · 창을 숨겨도 녹음 계속";
+        start.VerticalAlignment = VerticalAlignment.Center;
+        idleTools.Children.Add(start);
+        devices.SetResourceReference(StyleProperty, "Ui.Select");
+        devices.Width = 220; devices.Margin = new Thickness(8, 0, 0, 0); devices.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetName(devices, "녹음 마이크");
+        idleTools.Children.Add(devices);
+        Muted(usageText).FontFamily = AppTheme.PixelMonoFont;
+        DockPanel.SetDock(usageText, Dock.Right); idleTools.Children.Add(usageText);
+
+        // Recording: ● 녹음 중 12:34 / 60:00 · microphone [중지·저장] 버리기 … 창을 숨겨도 녹음 계속
+        var dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        dot.SetResourceReference(Shape.FillProperty, "Theme.danger");
+        liveTools.Children.Add(dot);
+        liveTools.Children.Add(new TextBlock { Text = "녹음 중", FontSize = 13, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        liveClock.FontFamily = AppTheme.PixelMonoFont; liveTools.Children.Add(liveClock);
+        Muted(liveDevice).FontFamily = AppTheme.PixelMonoFont; liveTools.Children.Add(liveDevice);
+        stop = GuardedButton("중지·저장", "Ui.Button.Primary", "square", async () => { await Session.StopAsync(); await LoadRowsAsync(Session.CurrentId); });
+        stop.VerticalAlignment = VerticalAlignment.Center; liveTools.Children.Add(stop);
+        var discard = StyledButton("버리기", "Ui.Button.Danger");
+        discard.Margin = new Thickness(4, 0, 0, 0); discard.VerticalAlignment = VerticalAlignment.Center;
+        discard.Click += async (_, _) =>
+        {
+            // Same rule as before: nothing is discarded until confirmed, and recording continues meanwhile.
+            if (!Session.Active || busy) return;
+            var answer = ProductDialog.Show(this, "지금 녹음 버리기 · 저장 안 됨 · 되돌릴 수 없음\n확인 전까지 녹음 계속", "녹음 버리기",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+            await RunAsync(async () =>
+            {
+                try { await Session.DiscardAsync(); }
+                catch { throw new InvalidOperationException("녹음 버리기 실패 · 아직 녹음 중 · 다시 시도하거나 중지·저장"); }
+                await LoadRowsAsync(); badge.Hide();
+            });
+        };
+        liveTools.Children.Add(discard);
+        var keepOn = Muted(new TextBlock { Text = "창을 숨겨도 녹음 계속 · 최대 60분", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        DockPanel.SetDock(keepOn, Dock.Right); liveTools.Children.Add(keepOn);
+
+        // ---- Status line (bottom) ----
+        statusLine.ActionClick += (_, _) => statusAction?.Invoke();
+        statusBar.SetResourceReference(Border.BorderBrushProperty, "Theme.rule");
+        statusBar.Child = statusLine;
+        DockPanel.SetDock(statusBar, Dock.Bottom); root.Children.Add(statusBar);
+
+        // ---- Body: list 260px | detail ----
+        var body = new Grid();
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
+        body.ColumnDefinitions.Add(new ColumnDefinition());
+        root.Children.Add(body);
+        body.Children.Add(BuildLibrary());
+        var detail = BuildDetail();
+        Grid.SetColumn(detail, 1); body.Children.Add(detail);
         RenderResult();
+    }
+
+    private FrameworkElement BuildLibrary()
+    {
+        var library = new Border { BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(12) };
+        library.SetResourceReference(Border.BorderBrushProperty, "Theme.rule");
+        var layout = new DockPanel();
+        library.Child = layout;
+
+        // 목록 | 휴지통 + '녹음 N'
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var group = new StackPanel { Orientation = Orientation.Horizontal };
+        var tabs = new Border { Child = group };
+        tabs.SetResourceReference(StyleProperty, "Ui.TabGroup");
+        listTab = new RadioButton { Content = "목록", GroupName = "recording-list-" + GetHashCode(), IsChecked = true };
+        trashTab = new RadioButton { Content = "휴지통", GroupName = listTab.GroupName };
+        foreach (var tab in new[] { listTab, trashTab }) { tab.SetResourceReference(StyleProperty, "Ui.Tab"); group.Children.Add(tab); }
+        listTab.Checked += async (_, _) => { if (!switchingTabs) await ChangeListAsync(false); };
+        trashTab.Checked += async (_, _) => { if (!switchingTabs) await ChangeListAsync(true); };
+        DockPanel.SetDock(tabs, Dock.Left); head.Children.Add(tabs);
+        var count = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        count.Children.Add(Muted(new TextBlock { Text = "녹음", FontSize = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center }));
+        recordingCount.FontFamily = AppTheme.PixelMonoFont; count.Children.Add(recordingCount);
+        head.Children.Add(count);
+        DockPanel.SetDock(head, Dock.Top); layout.Children.Add(head);
+
+#if DEBUG
+        // Synthetic fixtures for development only (debug builds): at the bottom of the list.
+        var tools = StyledButton("개발용 시험 도구", "Ui.Button.Quiet", "settings");
+        tools.HorizontalAlignment = HorizontalAlignment.Stretch; tools.HorizontalContentAlignment = HorizontalAlignment.Left;
+        tools.Click += (_, _) => diagnostics.Visibility = diagnostics.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        DockPanel.SetDock(diagnostics, Dock.Bottom); layout.Children.Add(diagnostics);
+        DockPanel.SetDock(tools, Dock.Bottom); layout.Children.Add(tools);
+        diagnostics.Children.Add(Muted(new TextBlock { Text = "합성 자료 · 실제 회의와 무관", FontSize = 12, Margin = new Thickness(0, 4, 0, 4) }));
+#endif
+        fixture = GuardedButton("합성 시험 자료 만들기", "Ui.Button.Quiet", null, async () => { var item = await Task.Run(store.CreateFixture); await LoadRowsAsync(item.Id); });
+        transcribe = GuardedButton("합성 자료 전사 (모형)", "Ui.Button.Quiet", null, async () => { var item = Selected(); transcript = await Task.Run(() => store.TranscribeFixture(item.Id)); showingSummary = false; RenderResult(); });
+        summarize = GuardedButton("합성 전사의 요약 (모형)", "Ui.Button.Quiet", null, async () => { var current = transcript ?? throw new InvalidOperationException("합성 자료 전사 먼저"); transcript = await Task.Run(() => store.SummarizeFixture(current)); showingSummary = true; RenderResult(); });
+        foreach (var button in new[] { fixture, transcribe, summarize }) { button.HorizontalAlignment = HorizontalAlignment.Stretch; button.HorizontalContentAlignment = HorizontalAlignment.Left; diagnostics.Children.Add(button); }
+
+        // Rows: 48px, two lines and a result mark (Ui.List / Ui.ListRow.Two).
+        recordings.SetResourceReference(StyleProperty, "Ui.List");
+        var rowStyle = new Style(typeof(ListBoxItem), (Style)FindResource("Ui.ListRow.Two"));
+        rowStyle.Setters.Add(new Setter(MinHeightProperty, 48d));
+        recordings.ItemContainerStyle = rowStyle;
+        recordings.ItemTemplate = (DataTemplate)XamlReader.Parse("""
+            <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+              <DockPanel LastChildFill="True">
+                <Ellipse DockPanel.Dock="Right" Width="8" Height="8" Margin="8,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource Theme.danger}" Visibility="{Binding DotVisibility}"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Result}" Tag="ThemeTitle" FontFamily="{DynamicResource Theme.PixelMonoFont}" FontSize="12" Foreground="{DynamicResource Theme.muted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Meta}" Tag="ThemeTitle" FontFamily="{DynamicResource Theme.PixelMonoFont}" FontSize="12" Foreground="{DynamicResource Theme.muted}" Margin="0,3,0,0"/>
+                </StackPanel>
+              </DockPanel>
+            </DataTemplate>
+            """);
+        AutomationProperties.SetName(recordings, "회의 녹음 목록");
+        recordings.SelectionChanged += (_, _) => selectionLoad = LoadSelectionAsync();
+        layout.Children.Add(new Grid { Children = { recordings, listEmpty } });
+        return library;
+    }
+
+    private FrameworkElement BuildDetail()
+    {
+        var detail = new DockPanel { Margin = new Thickness(20, 14, 20, 12) };
+        // Head: title (15 Bold) + Galmuri Mono info, then 재생 and ⋯.
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        more = StyledButton(null, "Ui.Button.Icon", "ellipsis");
+        more.Width = 28; more.Height = 28; more.ToolTip = "더보기"; AutomationProperties.SetName(more, "더보기");
+        more.ContextMenu = moreMenu;
+        more.Click += (_, _) => { moreMenu.PlacementTarget = more; moreMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; moreMenu.IsOpen = true; };
+        DockPanel.SetDock(more, Dock.Right); head.Children.Add(more);
+        play = StyledButton("재생", "Ui.Button", "play");
+        play.Height = 28; play.FontSize = 12; play.Padding = new Thickness(10, 0, 10, 0); play.Margin = new Thickness(0, 0, 4, 0);
+        play.Click += async (_, _) => { if (playbackRequested) { StopPlayback(); UpdateWorkspaceState(); } else await RunAsync(() => PlayAsync(Selected().Id, 0)); };
+        DockPanel.SetDock(play, Dock.Right); head.Children.Add(play);
+        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        Muted(detailMeta).FontFamily = AppTheme.PixelMonoFont;
+        labels.Children.Add(detailTitle); labels.Children.Add(detailMeta);
+        head.Children.Add(labels);
+        detailHead.Child = head;
+        DockPanel.SetDock(detailHead, Dock.Top); detail.Children.Add(detailHead);
+
+        export = MoreItem("원본 WAV 내보내기", () => ManageAsync("Export"));
+        trash = MoreItem("휴지통으로", () => ManageAsync("Trash"));
+        restore = MoreItem("복원", () => ManageAsync("Restore"));
+        if (processor is not null) MoreItem("저장된 결과 다시 열기", ReopenAiAsync);
+        MoreItem("전체 복사", () => { CopyCurrent(); return Task.CompletedTask; }, "복사됨");
+        MoreItem("최근 파일 작업", () =>
+        {
+            ProductDialog.Show(this, history.Text.Length == 0 ? "최근 파일 작업 없음" : history.Text, "최근 파일 작업");
+            return Task.CompletedTask;
+        });
+
+        // 요약 | 전사 + hint.
+        var tabsRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var group = new StackPanel { Orientation = Orientation.Horizontal };
+        var tabs = new Border { Child = group };
+        tabs.SetResourceReference(StyleProperty, "Ui.TabGroup");
+        summaryTab = new RadioButton { Content = "요약", GroupName = "recording-view-" + GetHashCode(), IsChecked = true };
+        transcriptTab = new RadioButton { Content = "전사", GroupName = summaryTab.GroupName };
+        foreach (var tab in new[] { summaryTab, transcriptTab }) { tab.SetResourceReference(StyleProperty, "Ui.Tab"); group.Children.Add(tab); }
+        summaryTab.Checked += (_, _) => { if (!switchingTabs) { showingSummary = true; RenderResult(); } };
+        transcriptTab.Checked += (_, _) => { if (!switchingTabs) { showingSummary = false; RenderResult(); } };
+        DockPanel.SetDock(tabs, Dock.Left); tabsRow.Children.Add(tabs);
+        var hint = Muted(new TextBlock { Text = "문장을 누르면 복사 · 일정으로", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center });
+        tabsRow.Children.Add(hint);
+        detailTabs.Child = tabsRow;
+        DockPanel.SetDock(detailTabs, Dock.Top); detail.Children.Add(detailTabs);
+
+        resultScroll.Content = results;
+        AutomationProperties.SetName(resultScroll, "회의록 본문");
+        detail.Children.Add(new Grid { Children = { resultScroll, detailBody } });
+        return detail;
+    }
+
+    private MenuItem MoreItem(string title, Func<Task> action, string? success = null)
+    {
+        var item = new MenuItem { Header = title };
+        AutomationProperties.SetName(item, title);
+        item.Click += async (_, _) => await RunAsync(action, success);
+        moreMenu.Items.Add(item);
+        return item;
     }
 
     private async Task LoadSelectionAsync()
     {
         int version = ++selectionVersion; var info = (recordings.SelectedItem as Row)?.Info;
-        transcript = null; persistedTranscript = null; resultExpiresAt = null; processingState = null; approvedRecording = null; aiPreview.Text = ""; aiStatus.Text = "";
-        consent.Visibility = Visibility.Collapsed; StopPlayback(); loadingResult = false; showingSummary = true; RenderResult();
+        transcript = null; persistedTranscript = null; resultExpiresAt = null; processingState = null; approvedRecording = null;
+        StopPlayback(); loadingResult = false; showingSummary = true; RenderResult();
         if (info is null || processor is null || info.DeletedAt is not null || info.DurationSeconds <= 0 || info.DurationSeconds > 300) { UpdateWorkspaceState(); return; }
-        loadingResult = true; aiStatus.Text = "저장된 결과를 불러오는 중…"; UpdateWorkspaceState();
+        loadingResult = true; RenderResult();
         try
         {
             var state = await processor.ReopenAsync(info.Id);
             if (!shuttingDown && version == selectionVersion) ShowProcessing(state);
         }
-        catch { if (!shuttingDown && version == selectionVersion) aiStatus.Text = "저장된 결과를 열지 못했습니다. 더보기에서 다시 열어 주세요. 원본은 보존됩니다."; }
-        finally { if (version == selectionVersion && !shuttingDown) { loadingResult = false; UpdateWorkspaceState(); } }
+        catch { if (!shuttingDown && version == selectionVersion) SetStatus(StatusKind.Error, "저장된 결과 열기 실패 · 원본 보존", "다시 열기", () => _ = RunAsync(ReopenAiAsync)); }
+        finally { if (version == selectionVersion && !shuttingDown) { loadingResult = false; RenderResult(); } }
     }
 
     private void UpdateWorkspaceState()
@@ -231,84 +289,35 @@ public sealed partial class RecordingWindow
         if (play is null) return;
         bool active = Session.Active, available = !busy && !active && !loadingResult && aiCancellation is null;
         var info = (recordings.SelectedItem as Row)?.Info;
-        start.Visibility = active ? Visibility.Collapsed : Visibility.Visible; stop.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        recordClock.Text = active ? Clock(Session.Seconds) : ""; captureClock.Text = Clock(Session.Seconds);
-        captureNotice.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        discardRecording.IsEnabled = confirmDiscard.IsEnabled = active && !busy;
-        discardRecording.Visibility = discardPrompt.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        if (!active) discardPrompt.Visibility = Visibility.Collapsed;
-        detailTools.Visibility = navigation.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
-        aiPanel.Visibility = active || processor is null ? Visibility.Collapsed : Visibility.Visible;
-        readingFooter.Visibility = active || approvedRecording is not null ? Visibility.Collapsed : Visibility.Visible;
-        if (active) { detailTitle.Text = "새 회의 녹음 중"; detailMeta.Text = Session.DeviceName; }
-        recordingHint.Text = devices.SelectedItem is RecordingDevice ? "" : "마이크 없음 · 녹음 설정 확인";
-        recordingHint.Visibility = recordingHint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        idleTools.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        liveTools.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        liveClock.Text = $"{Clock(Session.Seconds)} / 60:00";
+        liveDevice.Text = "· " + Session.DeviceName;
         play.IsEnabled = available && info is { DeletedAt: null };
-        play.Content = playbackRequested ? "재생 중지" : "원본 재생";
+        play.Content = playbackRequested ? "정지" : "재생";
+        UiPart.SetIcon(play, playbackRequested ? "square" : "play");
+        more.IsEnabled = available && info is not null;
+        export.Visibility = trash.Visibility = info?.DeletedAt is null ? Visibility.Visible : Visibility.Collapsed;
+        restore.Visibility = info?.DeletedAt is not null ? Visibility.Visible : Visibility.Collapsed;
         export.IsEnabled = trash.IsEnabled = available && info is { DeletedAt: null };
         restore.IsEnabled = available && info?.DeletedAt is not null;
         summaryTab.IsEnabled = transcriptTab.IsEnabled = available;
-        process.Visibility = processor is not null && info is { DeletedAt: null } && transcript?.Summary.Length is not > 0 ? Visibility.Visible : Visibility.Collapsed;
-        process.Content = HasProcessingRequest() ? "처리 상태 확인" : transcript is null ? "전사 만들기" : "요약 만들기";
-        process.IsEnabled = available && info is { DurationSeconds: > 0 and <= 300 } && approvedRecording is null;
-        cancelAi.Visibility = aiCancellation is null ? Visibility.Collapsed : Visibility.Visible;
-        cancelFile.Visibility = operationCancellation is null ? Visibility.Collapsed : Visibility.Visible;
-        copy.Visibility = (showingSummary ? transcript?.Summary.Length is > 0 : transcript?.Segments.Length is > 0) ? Visibility.Visible : Visibility.Collapsed; copy.IsEnabled = available;
-        if (aiConfirm is not null) aiConfirm.IsEnabled = available && approvedRecording is not null;
-        // ConfirmAiCore clears approval before making a request; only that state may expose consent.
-        consent.Visibility = approvedRecording is null ? Visibility.Collapsed : Visibility.Visible;
-        recordingCount.Text = (trashView.IsChecked == true ? "휴지통" : "저장된 기록") + "  " + recordings.Items.Count;
+        int items = recordings.Items.Count;
+        recordingCount.Text = items.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        listEmpty.Title = trashView ? "휴지통 비어 있음" : "녹음 없음";
+        listEmpty.Icon = trashView ? "trash" : "mic";
+        listEmpty.Text = trashView ? null : "녹음 시작으로 회의 녹음";
+        listEmpty.Visibility = items == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateUsageText();
     }
 
     private bool HasProcessingRequest() => (transcript is null ? processingState?.TranscriptionId : processingState?.SummaryId) is not null;
-
-    private void ConfigureRecordingContextMenu()
-    {
-        recordings.ContextMenu = recordingMenu;
-        var delete = new MenuItem { Header = "삭제", ToolTip = "휴지통으로 이동합니다. 원본을 보존하며 복원할 수 있습니다." };
-        var recover = new MenuItem { Header = "복원" };
-        delete.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(IsEnabled)) { Source = trash });
-        recover.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(IsEnabled)) { Source = restore });
-        delete.Click += (_, _) => RunContextCommand(trash); recover.Click += (_, _) => RunContextCommand(restore);
-        recordingMenu.Items.Add(delete); recordingMenu.Items.Add(recover);
-        recordings.PreviewMouseRightButtonDown += (_, e) => contextPointerTarget = PrepareRecordingContext(e.OriginalSource as DependencyObject, false);
-        recordings.ContextMenuOpening += (_, e) => {
-            bool keyboard = e.CursorLeft < 0 && e.CursorTop < 0;
-            bool valid = keyboard ? PrepareRecordingContext(Keyboard.FocusedElement as DependencyObject, true)
-                : contextPointerTarget && !busy && !Session.Active && contextRecordingId == (recordings.SelectedItem as Row)?.Info.Id;
-            contextPointerTarget = false;
-            if (!valid)
-            { e.Handled = true; return; }
-        };
-        recordingMenu.Opened += (_, _) => {
-            bool deleted = (recordings.SelectedItem as Row)?.Info.DeletedAt is not null;
-            delete.Visibility = deleted ? Visibility.Collapsed : Visibility.Visible;
-            recover.Visibility = deleted ? Visibility.Visible : Visibility.Collapsed;
-        };
-    }
-
-    internal bool PrepareRecordingContext(DependencyObject? source, bool keyboard)
-    {
-        contextRecordingId = null;
-        if (busy || Session.Active || shuttingDown) return false;
-        var item = source is null ? null : ItemsControl.ContainerFromElement(recordings, source) as ListBoxItem;
-        var row = item?.Content as Row ?? (keyboard ? recordings.SelectedItem as Row : null);
-        if (row is null) return false;
-        recordings.SelectedItem = row; contextRecordingId = row.Info.Id;
-        return true;
-    }
-
-    private void RunContextCommand(Button command)
-    {
-        if (contextRecordingId is null || contextRecordingId != (recordings.SelectedItem as Row)?.Info.Id || !command.IsEnabled) return;
-        command.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-    }
 
     private async Task CaptureFinishedAsync()
     {
         busy = true;
         try { await LoadRowsAsync(Session.CurrentId); }
-        catch { if (!shuttingDown) status.Text = "녹음이 끝났습니다. 목록을 새로고침해 저장 상태를 확인해 주세요."; }
+        catch { if (!shuttingDown) SetStatus(StatusKind.Error, "목록 읽기 실패", "다시 시도", () => _ = RefreshListAsync()); }
         finally { busy = false; if (!shuttingDown) UpdateState(); }
     }
 

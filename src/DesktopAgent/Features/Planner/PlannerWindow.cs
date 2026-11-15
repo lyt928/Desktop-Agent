@@ -293,13 +293,16 @@ internal sealed class PlannerWindow : ProductWindow
     internal static void OpenNoticePanel() => NoticeWindow();
 
     /// <summary>The drop window: the text goes into the original box and is analysed.</summary>
-    internal static void OpenNoticeText(string text)
+    internal static void OpenNoticeText(string text) => OpenNoticeText(text, null);
+
+    /// <summary>7-3b: a sentence from the recording window, with its meeting date and source.</summary>
+    internal static void OpenNoticeText(string text, NoticeOrigin? origin)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 8000)
             throw new ArgumentException("공지 문장은 8,000자 이내");
         if (NoticeWindow() is not { } window) return;
         if (window.notice.IsDirty && !window.notice.TryLeave()) return;
-        window.notice.LoadText(text);
+        window.notice.LoadText(text, origin);
     }
 
     /// <summary>The dashboard's waiting list: cards filled in, the source note in the original box.</summary>

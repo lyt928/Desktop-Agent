@@ -37,16 +37,25 @@ public interface IRecordingAiClient
 
 public static class RecordingAiPolicy
 {
-    public const string Scope = "selected-recording-2026-10-19-v1";
+    // Grant of 2026-11-15 (menu-redesign 7-3a, user-approved resumption of real charges). New names so that
+    // consent and request ids of the expired 2026-10-19 trial never pass under this grant.
+    public const string Scope = "selected-recording-2026-11-15-v1";
     public const string AudioModel = "whisper-1", SummaryModel = "gpt-4.1-mini";
     public const int MaximumSeconds = 300, MaximumAudioBytes = 9_600_256, MaximumSummaryInputTokens = 16_000;
-    public const int RequestLimit = 10;
-    public const long TotalMicroUsd = 100_000;
-    public static readonly DateTimeOffset ExpiresAt = new(2026,10,26,0,0,0,TimeSpan.FromHours(9));
+    public const int RequestLimit = 30;
+    public const long TotalMicroUsd = 500_000;
+    /// <summary>Exclusive end: requests are allowed before 2027-01-01 00:00 KST, i.e. through 2026-12-31 23:59:59 KST.</summary>
+    public static readonly DateTimeOffset ExpiresAt = new(2027,1,1,0,0,0,TimeSpan.FromHours(9));
     internal static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-    public const string Version = "recording-grant-2026-10-19-v1";
-    // Additional explicitly approved USD .10 grant; the existing chat grant remains untouched.
-    // Their combined lifetime maximum $.20 is below T11's $1/day and $10/month ceilings.
+    public const string Version = "recording-grant-2026-11-15-v1";
+    // Explicitly approved USD .50 recording grant (30 requests, until 2026-12-31 KST); the chat grant (LiveTrial,
+    // USD .10, expired 2026-10-26) is untouched. Their combined lifetime maximum $.60 is below T11's $1/day and
+    // $10/month ceilings (MockPolicy.DayLimit 1_000_000 / MonthLimit 10_000_000 micro-USD).
+    /// <summary>Last allowed day in the grant's own offset (KST).</summary>
+    public static DateTimeOffset LastDay => ExpiresAt.AddSeconds(-1);
+    /// <summary>"총 $0.50 · 30회 · 12월 31일까지" — built from the values above so screens never repeat them by hand.</summary>
+    public static string GrantSummary => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"총 ${TotalMicroUsd / 1_000_000m:0.00} · {RequestLimit}회 · {LastDay.Month}월 {LastDay.Day}일까지");
     public static string? Validate(RecordingAiRequest r, DateTimeOffset now)
     {
         if (now >= ExpiresAt || r.Scope != Scope || r.Operation is not ("recording.transcribe" or "recording.summary")) return "scope_or_trial_expired";

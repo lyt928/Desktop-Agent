@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,32 +7,27 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using DesktopAgent.Appearance;
 using DesktopAgent.Features.ScheduleAutomation;
 using DesktopAgent.Common.Services;
 
 namespace DesktopAgent.Features.Recording;
 
-public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWindow
+// 회의록 (docs/features/menu-redesign.md 7-3b). Only the screen changed: recording, storage, recovery, playback,
+// export, trash and AI processing (RecordingSession, RecordingStore, RecordingManagement, RecordingProcessing,
+// RecordingAiPolicy, RecordingUsageLedger) follow the same rules as before.
+public sealed partial class RecordingWindow : ProductWindow
 {
     private readonly RecordingStore store;
     private readonly Func<RecordingDevice[]> enumerateDevices;
     public RecordingSession Session { get; }
-    private readonly ComboBox devices = new() { DisplayMemberPath = "Name", Margin = new Thickness(0, 8, 0, 8) };
-    private readonly ListBox recordings = new() { DisplayMemberPath = "Label" };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly ComboBox devices = new() { DisplayMemberPath = "Name" };
+    private readonly ListBox recordings = new();
     private readonly StackPanel results = new();
-    private Button start = null!;
-    private Button stop = null!;
-    private Button fixture = null!;
-    private Button transcribe = null!;
-    private Button summarize = null!;
-    private Button refresh = null!;
-    private readonly CheckBox trashView = new() { Content = "휴지통 보기 · 원본 보존, 자동 비움 없음", Margin = new Thickness(0, 8, 0, 8) };
-    private Button export = null!;
-    private Button trash = null!;
-    private Button restore = null!;
-    private readonly TextBlock managementStatus = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock history = new() { TextWrapping = TextWrapping.Wrap };
+    private Button start = null!, stop = null!, fixture = null!, transcribe = null!, summarize = null!;
+    private bool trashView;
+    private MenuItem export = null!, trash = null!, restore = null!;
+    private readonly TextBlock history = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     private readonly Func<RecordingInfo, string?> chooseExport;
     private readonly Func<RecordingChange, bool> confirmChange;
     private CancellationTokenSource? operationCancellation;
@@ -44,260 +40,372 @@ public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWin
     private RecordingResult? persistedTranscript;
     private double pendingSeek;
     private bool playbackRequested;
-    private string previousStatus = "";
+    private string previousSessionStatus = "";
     private bool busy;
     private bool shuttingDown;
     public Func<ScheduleInput, Task>? ScheduleRequested { get; set; }
     private readonly RecordingProcessor? processor;
-    private readonly StackPanel aiPanel = new();
-    private readonly TextBlock aiStatus = new() { TextWrapping=TextWrapping.Wrap };
-    private readonly TextBlock aiPreview = new() { TextWrapping=TextWrapping.Wrap };
-    private Button? aiConfirm;
     private RecordingInfo? approvedRecording;
     private bool approvedSummary;
+    private long approvedReserve;
     private CancellationTokenSource? aiCancellation;
     private Task aiTask = Task.CompletedTask;
-    private sealed record Row(RecordingInfo Info)
+    private UsageSnapshot? usage;
+
+    // A list row: two lines (title / Galmuri Mono time · length) and a result mark on the right.
+    private sealed record Row(RecordingInfo Info, string Result, bool Live)
     {
-        public string Label => $"{Info.Created.ToLocalTime():MM월 dd일  HH:mm}\n{Clock(Info.DurationSeconds)} · {(Info.Synthetic ? "합성 시험" : StateLabel)}" +
-            (Info.Device.StartsWith(RecordingStore.ImportedPrefix, StringComparison.Ordinal) ? "\n" + Info.Device : "");
-        private string StateLabel => Info.DeletedAt != null ? "휴지통 · 복원 가능" : Info.State switch { "Saved" => "저장됨", "Interrupted" => "중단 · 원본 보존", "Recording" => "녹음 중", _ => "복구 확인 필요" };
+        public string Title => Live ? "새 회의 녹음 중" : $"{Info.Created.ToLocalTime():M월 d일} 회의";
+        public string Meta => $"{Info.Created.ToLocalTime():HH:mm} · {Clock(Info.DurationSeconds)}" + (Info.Synthetic ? " · 합성" : "");
+        public Visibility DotVisibility => Live ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>Recording AI usage under the current grant, read from the relay's ledger (null when unreadable).</summary>
+    private sealed record UsageSnapshot(int Requests, long MicroUsd);
+
+    private static readonly object NoMicrophone = new { Name = "마이크 없음" };
+
     public RecordingWindow(RecordingStore store, Func<RecordingDevice, IRecordingInput>? createInput = null, Func<RecordingDevice[]>? enumerateDevices = null,
         Func<RecordingInfo, string?>? chooseExport = null, Func<RecordingChange, bool>? confirmChange = null, MediaPlayer? playback = null,
         RecordingProcessor? processor = null)
     {
-        this.store = store; Session = new(store); this.processor=processor;
+        this.store = store; Session = new(store); this.processor = processor;
         player = playback ?? new MediaPlayer();
         this.enumerateDevices = enumerateDevices ?? WasapiRecordingInput.Devices;
         this.chooseExport = chooseExport ?? ChooseExport;
         this.confirmChange = confirmChange ?? ConfirmChange;
         createInput ??= device => new WasapiRecordingInput(device.Id);
         BuildWorkspace(createInput);
-        var badgePanel = new StackPanel { Margin = new Thickness(10) };
+        // Small always-on-top badge while recording with the window hidden (unchanged behaviour).
+        var badgePanel = new StackPanel { Margin = new Thickness(12) };
         badgePanel.Children.Add(badgeText);
-        Add(badgePanel, "녹음 창 열기", () => { Show(); Activate(); return Task.CompletedTask; });
-        Add(badgePanel, "중지·저장", async () => { await Session.StopAsync(); await LoadRowsAsync(Session.CurrentId); });
-        badge = new DesktopAgent.Appearance.ProductWindow { Title = "녹음 상태", Width = 280, Height = 185, Topmost = true, ShowInTaskbar = true, Content = badgePanel, ResizeMode = ResizeMode.NoResize };
+        BadgeButton(badgePanel, "회의록 열기", () => { Show(); Activate(); return Task.CompletedTask; });
+        BadgeButton(badgePanel, "중지·저장", async () => { await Session.StopAsync(); await LoadRowsAsync(Session.CurrentId); });
+        badge = new ProductWindow { Title = "녹음 중", Width = 280, Height = 190, Topmost = true, ShowInTaskbar = true, Content = badgePanel, ResizeMode = ResizeMode.NoResize };
         badge.Closing += (_, e) => { if (!shuttingDown && Session.Active) { e.Cancel = true; Show(); } else if (!shuttingDown) { e.Cancel = true; badge.Hide(); } };
         Closing += (_, e) => { if (!shuttingDown) { e.Cancel = true; Hide(); StopPlayback(); } };
+        Activated += async (_, _) => { if (!busy && !Session.Active && !shuttingDown && IsLoaded) await RefreshListAsync(); };
         ticker.Tick += (_, _) => UpdateState(); ticker.Start();
         player.MediaOpened += (_, _) => { if (playbackRequested && !shuttingDown) { player.Position = TimeSpan.FromSeconds(pendingSeek); player.Play(); } };
-        player.MediaFailed += (_, _) => { StopPlayback(); status.Text = "원본 재생 실패 · 파일/출력 장치를 확인해 주세요."; UpdateWorkspaceState(); };
+        player.MediaFailed += (_, _) => { StopPlayback(); SetStatus(StatusKind.Error, "원본 재생 실패 · 파일·출력 장치 확인"); UpdateWorkspaceState(); };
         player.MediaEnded += (_, _) => { StopPlayback(); UpdateWorkspaceState(); };
         UpdateState();
     }
+
     public async Task InitializeAsync()
     {
         busy = true; UpdateState();
-        try { await Task.Run(()=>{store.Recover();store.PruneProcessing(DateTimeOffset.UtcNow);}); await ReloadAsync(); }
-        catch { status.Text = "녹음 저장소 확인 실패 · 기존 원본은 보존됩니다."; }
+        try { await Task.Run(() => { store.Recover(); store.PruneProcessing(DateTimeOffset.UtcNow); }); await ReloadAsync(); }
+        catch { SetStatus(StatusKind.Error, "녹음 저장소 확인 실패 · 원본 보존", "다시 시도", () => _ = InitializeAsync()); }
         finally { busy = false; UpdateState(); }
+        await RefreshUsageAsync();
     }
+
     // Shows a recording imported from a dropped file. Selecting it sends nothing; the user still presses
-    // 전사/요약 and confirms the transfer preview.
+    // 전사 만들기 and confirms the transfer card.
     public async Task ShowRecordingAsync(string id)
     {
         Show(); Activate();
         if (busy || Session.Active || aiCancellation is not null)
         {
-            status.Text = "가져온 음성을 목록에 추가했어요. 지금 작업이 끝나면 목록에서 선택해 주세요.";
+            SetStatus(StatusKind.Info, "가져온 음성 목록에 추가됨 · 지금 작업이 끝나면 선택");
             return;
         }
         busy = true; UpdateState();
         try
         {
-            trashView.IsChecked = false;
+            SetTrashView(false);
             await LoadRowsAsync(id);
-            status.Text = "가져온 음성을 선택했어요. ‘전사 만들기’를 누르면 보낼 내용과 예상 비용을 먼저 보여 드려요. 아직 아무것도 보내지 않았어요.";
+            SetStatus(StatusKind.Info, "가져온 음성 선택됨 · 전사 전 보낼 내용 확인");
         }
-        catch { status.Text = "녹음 목록을 읽지 못했습니다. 다시 새로고침해 주세요."; }
+        catch { SetStatus(StatusKind.Error, "목록 읽기 실패", "다시 시도", () => _ = RefreshListAsync()); }
         finally { busy = false; UpdateState(); }
     }
 
-    private Button Add(Panel panel, string title, Func<Task> action, string? successNotice = null)
+    // Guarded action: one at a time, and exceptions become one status line (rule 2-2; short texts are shown as is).
+    private async Task RunAsync(Func<Task> action, string? success = null)
     {
-        var button = new Button { Content = title, Margin = new Thickness(0, 3, 0, 3), Padding = new Thickness(6) };
-        button.Click += async (_, _) => {
-            if (busy || aiCancellation is not null) return;
-            busy = true; UpdateState();
-            try { await action(); status.Text = successNotice ?? (Session.Status == "대기" ? "" : Session.Status); }
-            catch (OperationCanceledException) { managementStatus.Text = "작업을 취소했습니다. 원본은 보존됩니다."; }
-            catch (Exception e) { status.Text = e is InvalidOperationException ? e.Message : "작업 실패 · 원본은 보존됩니다. 장치와 저장 공간을 확인해 주세요."; }
-            finally { busy = false; UpdateState(); }
-        };
-        panel.Children.Add(button); return button;
+        if (busy || aiCancellation is not null) return;
+        busy = true; UpdateState();
+        try { await action(); if (success is not null) SetStatus(StatusKind.Success, success); }
+        catch (OperationCanceledException) { SetStatus(StatusKind.Info, "작업 취소됨 · 원본 보존"); }
+        catch (Exception e)
+        {
+            if (e is not InvalidOperationException) System.Diagnostics.Trace.WriteLine("Recording action failed: " + e);
+            SetStatus(StatusKind.Error, e is InvalidOperationException ? e.Message : "작업 실패 · 원본 보존 · 장치·저장 공간 확인");
+        }
+        finally { busy = false; UpdateState(); }
     }
+
+    private void BadgeButton(Panel panel, string title, Func<Task> action)
+    {
+        var button = new Button { Content = title, Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+        button.SetResourceReference(StyleProperty, "Ui.Button");
+        button.Click += async (_, _) => await RunAsync(action);
+        panel.Children.Add(button);
+    }
+
     private async Task ReloadAsync()
     {
         await Task.Run(store.RecoverOperations);
         string? selectedDevice = (devices.SelectedItem as RecordingDevice)?.Id;
-        devices.ItemsSource = await Task.Run(enumerateDevices);
-        devices.SelectedItem = devices.Items.OfType<RecordingDevice>().FirstOrDefault(d => d.Id == selectedDevice) ?? devices.Items.OfType<RecordingDevice>().FirstOrDefault();
+        var found = await Task.Run(enumerateDevices);
+        // No microphone: the selector shows '마이크 없음' (disabled) and the status line warns.
+        devices.ItemsSource = found.Length == 0 ? new object[] { NoMicrophone } : found;
+        devices.SelectedItem = found.FirstOrDefault(d => d.Id == selectedDevice) ?? found.FirstOrDefault() ?? (object)NoMicrophone;
+        if (found.Length == 0) SetStatus(StatusKind.Warning, "마이크 없음");
+        else if (status.Text == "마이크 없음") SetStatus(null, null);
         await LoadRowsAsync();
     }
+
     private async Task LoadRowsAsync(string? preferredId = null)
     {
-        bool deleted = trashView.IsChecked == true;
+        bool deleted = trashView;
         string? previous = preferredId ?? (recordings.SelectedItem as Row)?.Info.Id;
-        recordings.ItemsSource = (await Task.Run(store.List)).Where(x => (x.DeletedAt != null) == deleted).Select(x => new Row(x)).ToArray();
-        recordings.SelectedItem = recordings.Items.OfType<Row>().FirstOrDefault(r => r.Info.Id == previous) ?? recordings.Items.OfType<Row>().FirstOrDefault();
+        bool live = Session.Active; string? liveId = Session.CurrentId;
+        var rows = await Task.Run(() => store.List().Where(x => (x.DeletedAt != null) == deleted)
+            .Select(x => new Row(x, x.DeletedAt != null ? "복원 가능" : store.ResultLabel(x.Id), live && x.Id == liveId))
+            .OrderByDescending(x => x.Live).ToArray());
+        recordings.ItemsSource = rows;
+        recordings.SelectedItem = rows.FirstOrDefault(r => r.Info.Id == previous && !r.Live) ?? rows.FirstOrDefault(r => !r.Live);
         await selectionLoad;
         var operations = await Task.Run(store.Operations);
-        history.Text = string.Join("\n", operations.Take(3).Select(x => $"{x.Change.Created.ToLocalTime():MM-dd HH:mm} · {KindLabel(x.Change.Kind)} · {OperationLabel(x.State)}"
+        history.Text = operations.Length == 0 ? "최근 파일 작업 없음" : string.Join("\n", operations.Take(3).Select(x => $"{x.Change.Created.ToLocalTime():MM-dd HH:mm} · {KindLabel(x.Change.Kind)} · {OperationLabel(x.State)}"
             + (x.Change.Destination == null ? "" : "\n" + x.Change.Destination)
             + (x.State == "ReviewRequired" && x.Change.Kind == "Export" ? "\n확인할 임시 파일: " + x.Change.Destination + "." + x.Change.Id + ".partial" : "")));
         UpdateWorkspaceState();
     }
-    private async Task ChangeListAsync()
+
+    // The former 목록 button: the window coming forward or a recording ending reads the list again.
+    private async Task RefreshListAsync()
     {
         if (busy || shuttingDown) return;
-        busy = true; UpdateState(); StopPlayback();
-        try { await LoadRowsAsync(); }
-        catch { status.Text = "녹음 목록을 읽지 못했습니다. 다시 새로고침해 주세요."; }
+        busy = true; UpdateState();
+        try
+        {
+            await LoadRowsAsync();
+            if (status.Kind == StatusKind.Error && status.Text == "목록 읽기 실패") SetStatus(null, null);
+        }
+        catch { SetStatus(StatusKind.Error, "목록 읽기 실패", "다시 시도", () => _ = RefreshListAsync()); }
         finally { busy = false; UpdateState(); }
     }
-    private RecordingInfo Selected() => (recordings.SelectedItem as Row)?.Info ?? throw new InvalidOperationException("저장된 녹음을 선택해 주세요.");
+
+    private void SetTrashView(bool value)
+    {
+        trashView = value;
+        switchingTabs = true; (value ? trashTab : listTab).IsChecked = true; switchingTabs = false;
+    }
+
+    private async Task ChangeListAsync(bool deleted)
+    {
+        if (busy || shuttingDown || trashView == deleted) { SetTrashView(trashView); return; }
+        trashView = deleted;
+        busy = true; UpdateState(); StopPlayback();
+        try { await LoadRowsAsync(); }
+        catch { SetStatus(StatusKind.Error, "목록 읽기 실패", "다시 시도", () => _ = RefreshListAsync()); }
+        finally { busy = false; UpdateState(); }
+    }
+
+    private RecordingInfo Selected() => (recordings.SelectedItem as Row)?.Info ?? throw new InvalidOperationException("녹음 선택 필요");
+
     private void UpdateState()
     {
         bool active = Session.Active;
         bool blocked = busy || aiCancellation is not null;
-        start.IsEnabled = !blocked && !active; stop.IsEnabled = !blocked && active;
-        devices.IsEnabled = refresh.IsEnabled = fixture.IsEnabled = transcribe.IsEnabled = summarize.IsEnabled = !blocked && !active;
+        start.IsEnabled = !blocked && !active && devices.SelectedItem is RecordingDevice; stop.IsEnabled = !blocked && active;
+        devices.IsEnabled = !blocked && !active && devices.Items.OfType<RecordingDevice>().Any();
+        fixture.IsEnabled = transcribe.IsEnabled = summarize.IsEnabled = !blocked && !active;
         recordings.IsEnabled = !blocked && !active;
-        trashView.IsEnabled = !blocked && !active;
-        export.IsEnabled = trash.IsEnabled = !busy && !active && trashView.IsChecked != true;
-        restore.IsEnabled = !busy && !active && trashView.IsChecked == true;
-        if(aiConfirm is not null)aiConfirm.IsEnabled=!busy&&!active&&approvedRecording is not null;
-        badgeText.Text = $"{Session.Status} · {Session.Seconds:F1}초\n{Session.DeviceName}";
-        if (active || previousStatus != Session.Status) status.Text = active ? badgeText.Text : Session.Status == "대기" ? "" : Session.Status;
-        previousStatus = Session.Status;
+        listTab.IsEnabled = trashTab.IsEnabled = !blocked && !active;
+        badgeText.Text = $"{SessionText(Session.Status).Text} · {Clock(Session.Seconds)}\n{Session.DeviceName}";
+        if (!active && previousSessionStatus != Session.Status && Session.Status != "대기")
+        {
+            var (kind, text) = SessionText(Session.Status);
+            SetStatus(kind, text);
+        }
+        previousSessionStatus = Session.Status;
         UpdateWorkspaceState();
         if (wasRecording && !active && !busy && !shuttingDown) _ = CaptureFinishedAsync();
         wasRecording = active;
-        // Keep an interrupted/completed status visible in the badge until explicitly hidden.
     }
+
+    // RecordingSession's own wording, shown in the plan-B form.
+    private static (StatusKind Kind, string Text) SessionText(string value) => value switch
+    {
+        "녹음 중" => (StatusKind.Info, "녹음 중"),
+        "녹음 종료 · 원본 저장 중" => (StatusKind.Info, "원본 저장 중"),
+        "녹음 중단 · 임시 파일 정리 중" => (StatusKind.Info, "녹음 버리는 중"),
+        "녹음을 저장하지 않고 중단했습니다." => (StatusKind.Success, "녹음 버림 · 저장 안 함"),
+        "로컬 저장 완료" => (StatusKind.Success, "녹음 저장됨"),
+        "녹음 중단 · 저장 구간 보존" => (StatusKind.Warning, "녹음 중단 · 저장 구간 보존"),
+        "시작 실패 · 저장된 원본 확인 필요" => (StatusKind.Error, "녹음 시작 실패 · 저장된 원본 확인"),
+        "저장 오류 · 원본 복구 확인 필요" => (StatusKind.Error, "저장 오류 · 원본 복구 확인"),
+        _ when value.Contains("임시 파일", StringComparison.Ordinal) => (StatusKind.Warning, "녹음 중단 · 임시 파일은 다음 실행 때 정리"),
+        _ => (StatusKind.Info, value)
+    };
+
     private async Task PlayAsync(string id, double seconds)
     {
-        if (Session.Active) throw new InvalidOperationException("녹음을 중지한 뒤 재생해 주세요.");
+        if (Session.Active) throw new InvalidOperationException("녹음 중지 후 재생");
         var path = await Task.Run(() => store.PlaybackPath(id, seconds));
         StopPlayback(); pendingSeek = seconds; playbackRequested = true; player.Open(new Uri(path));
+        UpdateWorkspaceState();
     }
+
     private void StopPlayback()
     {
         playbackRequested = false;
         bool muted = player.IsMuted; double volume = player.Volume;
         player.Close(); player.IsMuted = muted; player.Volume = volume;
-        if (play is not null) play.Content = "원본 재생";
     }
+
     private string? ChooseExport(RecordingInfo info)
     {
         var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "WAV 녹음|*.wav", DefaultExt = ".wav", AddExtension = true,
             FileName = $"녹음-{info.Created.ToLocalTime():yyyyMMdd-HHmmss}.wav", OverwritePrompt = false };
         return dialog.ShowDialog(this) == true ? dialog.FileName : null;
     }
+
     private bool ConfirmChange(RecordingChange change)
     {
-        string detail = change.Kind == "Export" ? $"저장 위치: {change.Destination}\n크기: {change.Bytes:N0} 바이트\n원본은 그대로 보존하며 기존 파일을 덮어쓰지 않습니다."
-            : change.Kind == "Trash" ? "목록에서 휴지통으로 보냅니다. 원본은 보존되고 복원할 수 있습니다.\n자동 비움은 없으며 디스크 용량은 줄어들지 않습니다."
-            : "휴지통의 녹음을 원래 목록으로 복원합니다. 원본과 근거 시간은 유지됩니다.";
-        detail = $"녹음: {change.RecordingCreated.ToLocalTime():yyyy-MM-dd HH:mm:ss} · {change.DurationSeconds:F1}초\n\n" + detail;
-        return DesktopAgent.Appearance.ProductDialog.Show(this, detail, KindLabel(change.Kind) + " 확인", MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.OK;
+        string detail = change.Kind == "Export" ? $"저장 위치 · {change.Destination}\n크기 · {change.Bytes:N0} 바이트\n원본 그대로 · 기존 파일 덮어쓰지 않음"
+            : change.Kind == "Trash" ? "휴지통으로 이동 · 원본 보존 · 복원 가능\n자동 비움 없음 · 디스크 용량은 그대로"
+            : "휴지통의 녹음을 목록으로 복원 · 원본과 근거 시각 유지";
+        detail = $"녹음 · {change.RecordingCreated.ToLocalTime():yyyy-MM-dd HH:mm:ss} · {Clock(change.DurationSeconds)}\n\n" + detail;
+        return ProductDialog.Show(this, detail, KindLabel(change.Kind) + " 확인", MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.OK;
     }
+
     private async Task ManageAsync(string kind)
     {
-        if (Session.Active) throw new InvalidOperationException("녹음을 중지한 뒤 관리해 주세요.");
+        if (Session.Active) throw new InvalidOperationException("녹음 중지 후 관리");
         var info = Selected();
         string? destination = kind == "Export" ? chooseExport(info) : null;
-        if (kind == "Export" && destination == null) { managementStatus.Text = "내보내기를 취소했습니다."; return; }
+        if (kind == "Export" && destination == null) { SetStatus(StatusKind.Info, "내보내기 취소됨"); return; }
         var preview = await Task.Run(() => store.PreviewChange(info.Id, kind, destination));
-        if (!confirmChange(preview)) { managementStatus.Text = "변경하지 않았습니다."; return; }
+        if (!confirmChange(preview)) { SetStatus(StatusKind.Info, "변경 안 함"); return; }
         StopPlayback();
         operationCancellation = new CancellationTokenSource();
         try
         {
-            managementStatus.Text = KindLabel(kind) + " 진행 중…";
+            // The status line's [취소] replaces the old '파일 작업 취소' button.
+            SetStatus(StatusKind.Info, KindLabel(kind) + " 진행 중", "취소", () => operationCancellation?.Cancel());
             var token = operationCancellation.Token;
             managementTask = Task.Run(() => store.ApplyChange(preview, token));
             await managementTask;
-            managementStatus.Text = KindLabel(kind) + " 완료";
+            SetStatus(StatusKind.Success, KindLabel(kind) + " 완료");
             await LoadRowsAsync();
         }
-        catch
+        catch (OperationCanceledException) { SetStatus(StatusKind.Info, KindLabel(kind) + " 취소됨 · 원본 보존"); }
+        catch (Exception e)
         {
-            managementStatus.Text = "작업이 완료되지 않았거나 결과 확인이 필요합니다. 새로고침 후 기록을 확인해 주세요.";
-            throw;
+            System.Diagnostics.Trace.WriteLine("Recording change failed: " + e);
+            SetStatus(StatusKind.Error, KindLabel(kind) + " 결과 확인 필요 · ⋯ › 최근 파일 작업");
         }
-        finally { operationCancellation.Dispose(); operationCancellation = null; managementTask = null; }
+        finally { operationCancellation.Dispose(); operationCancellation = null; managementTask = null; UpdateWorkspaceState(); }
     }
+
     private static string KindLabel(string kind) => kind switch { "Export" => "내보내기", "Trash" => "휴지통 이동", "Restore" => "복원", _ => "녹음 관리" };
     private static string OperationLabel(string state) => state switch { "Completed" => "완료", "NotApplied" => "적용 안 됨", _ => "결과 확인 필요" };
+
+    // ---- AI (transfer card; same reservation and policy values as before) ------------------------------
+
     internal async Task PrepareAiAsync(bool summary)
     {
         await selectionLoad;
-        if(processor is null||Session.Active||shuttingDown)throw new InvalidOperationException("녹음을 중지한 뒤 사용해 주세요.");
-        var info=Selected();await Task.Run(()=>store.CheckProcessingSource(info));
-        var state=await processor.ReopenAsync(info.Id);
-        if((summary?state.SummaryId:state.TranscriptionId) is not null)
-        {ShowProcessing(state);approvedRecording=null;aiPreview.Text="";aiConfirm!.Visibility=Visibility.Collapsed;return;}
-        if(summary&&state.Result is null)throw new InvalidOperationException("먼저 실제 전사 결과를 저장해 주세요.");
-        var now=DateTimeOffset.UtcNow;
-        var estimateRequest=new RecordingAiRequest(AiRequestIds.Create(now),summary?"recording.summary":"recording.transcribe",info.Id,info.Sha256!,info.DurationSeconds,now.AddSeconds(110),Segments:summary?state.Result!.Segments:null);
-        long reserve=RecordingAiPolicy.Reserve(estimateRequest);
-        approvedRecording=info;approvedSummary=summary;
-        aiPreview.Text=$"{info.Created.ToLocalTime():yyyy-MM-dd HH:mm} · {info.DurationSeconds:F1}초\n"+
-            (summary?"이 녹음의 저장된 전사문만 OpenAI로 보냅니다. 녹음·대화·파일 목록은 보내지 않습니다.\n모델: gpt-4.1-mini":"선택한 녹음만 OpenAI로 보냅니다. 다른 녹음·대화·파일 목록은 보내지 않습니다.\n모델: whisper-1")+
-            $"\n이번 요청 최대 예약: ${reserve/1_000_000m:F6} · 실제 사용량으로 정산\nT13 총 $0.10 / 10회 · 10월 26일 00:00까지 · 기본 공급자 보관 허용\n결과는 이 PC에 30일 보관합니다. 원본은 그대로 보존합니다.";
-        aiConfirm!.Visibility=Visibility.Visible;aiStatus.Text="전송 내용을 확인해 주세요. 아직 보내지 않았습니다.";
-        UpdateWorkspaceState();
+        if (processor is null || Session.Active || shuttingDown) throw new InvalidOperationException("녹음 중지 후 사용");
+        var info = Selected(); await Task.Run(() => store.CheckProcessingSource(info));
+        var state = await processor.ReopenAsync(info.Id);
+        if ((summary ? state.SummaryId : state.TranscriptionId) is not null) { ShowProcessing(state); approvedRecording = null; RenderResult(); return; }
+        if (summary && state.Result is null) throw new InvalidOperationException("전사 먼저 만들기");
+        var now = DateTimeOffset.UtcNow;
+        var estimateRequest = new RecordingAiRequest(AiRequestIds.Create(now), summary ? "recording.summary" : "recording.transcribe", info.Id, info.Sha256!, info.DurationSeconds, now.AddSeconds(110), Segments: summary ? state.Result!.Segments : null);
+        approvedReserve = RecordingAiPolicy.Reserve(estimateRequest);
+        approvedRecording = info; approvedSummary = summary;
+        await RefreshUsageAsync();
+        SetStatus(StatusKind.Info, "보낼 내용 확인 · 아직 보내지 않음");
+        RenderResult();
     }
+
     internal Task ConfirmAiAsync() => aiTask = ConfirmAiCoreAsync();
     private async Task ConfirmAiCoreAsync()
     {
-        var info=approvedRecording??throw new InvalidOperationException("현재 녹음의 전송 내용을 다시 확인해 주세요.");
-        if(processor is null||Session.Active||shuttingDown||Selected()!=info)throw new InvalidOperationException("선택한 녹음이 바뀌었습니다.");
-        approvedRecording=null;aiConfirm!.Visibility=Visibility.Collapsed;
-        using var cancel=new CancellationTokenSource();aiCancellation=cancel;aiStatus.Text="처리 중 · 중단해도 원본은 보존됩니다.";
-        aiPreview.Text=""; UpdateWorkspaceState();
-        try{var state=await processor.ProcessAsync(info.Id,approvedSummary,cancel.Token,info);if(!shuttingDown&&Selected().Id==info.Id)ShowProcessing(state);}
-        catch(Exception){if(!shuttingDown)aiStatus.Text="처리·저장 상태를 확인하지 못했습니다. 다시 열기로 확인해 주세요. 원본은 보존되며 자동 재전송하지 않습니다.";}
-        finally{aiCancellation=null;if(!shuttingDown)UpdateWorkspaceState();}
+        var info = approvedRecording ?? throw new InvalidOperationException("보낼 내용 다시 확인");
+        if (processor is null || Session.Active || shuttingDown || Selected() != info) throw new InvalidOperationException("선택한 녹음이 바뀜 · 다시 확인");
+        approvedRecording = null;
+        using var cancel = new CancellationTokenSource(); aiCancellation = cancel;
+        RenderResult(); UpdateWorkspaceState();
+        try { var state = await processor.ProcessAsync(info.Id, approvedSummary, cancel.Token, info); if (!shuttingDown && Selected().Id == info.Id) ShowProcessing(state); }
+        catch (Exception e)
+        {
+            System.Diagnostics.Trace.WriteLine("Recording AI failed: " + e);
+            if (!shuttingDown) SetStatus(StatusKind.Error, "처리 상태 확인 실패 · 원본 보존 · 자동 재전송 안 함", "다시 열기", () => _ = RunAsync(ReopenAiAsync));
+        }
+        finally { aiCancellation = null; if (!shuttingDown) { RenderResult(); UpdateWorkspaceState(); await RefreshUsageAsync(); await RefreshListAsync(); } }
     }
+
     internal async Task ReopenAiAsync()
     {
         await selectionLoad;
-        var id=Selected().Id; int version=selectionVersion; var state=await processor!.ReopenAsync(id);
-        if(!shuttingDown&&version==selectionVersion)ShowProcessing(state);
+        var id = Selected().Id; int version = selectionVersion; var state = await processor!.ReopenAsync(id);
+        if (!shuttingDown && version == selectionVersion) ShowProcessing(state);
     }
+
     private void ShowProcessing(RecordingProcessingState state)
     {
-        processingState=state;
-        transcript=state.Result;persistedTranscript=transcript;resultExpiresAt=state.ResultExpiresAt;
-        showingSummary=transcript?.Summary.Length is >0;RenderResult();
-        aiStatus.Text=state.State switch
+        processingState = state;
+        transcript = state.Result; persistedTranscript = transcript; resultExpiresAt = state.ResultExpiresAt;
+        showingSummary = transcript?.Summary.Length is > 0 || (showingSummary && transcript is not null);
+        var (kind, text) = state.State switch
         {
-            "transcribed"=>"전사 저장됨",
-            "summarized"=>"요약 저장됨",
-            "ready"=>state.LastOutcome?.Status==AiStatus.NotSent?"전송되지 않았습니다. 연결 상태를 확인한 뒤 다시 선택해 주세요.":"저장된 AI 결과가 없습니다.",
-            "expired"=>"결과의 30일 보관 기간이 끝났습니다. 원본은 보존되며 재전송하지 않습니다.",
-            "cancelled"=>"처리를 중단했습니다. 비용·전송 결과 확인이 필요할 수 있습니다. 자동 재시도하지 않습니다.",
-            _=>"처리 또는 비용 확인이 필요합니다. 같은 요청을 다시 보내지 않습니다. 원본과 저장된 전사는 보존됩니다."
+            "transcribed" => (StatusKind.Success, "전사 저장됨"),
+            "summarized" => (StatusKind.Success, "요약 저장됨"),
+            "ready" => state.LastOutcome?.Status == AiStatus.NotSent ? (StatusKind.Warning, "보내지 않음 · 연결 확인 후 다시") : (StatusKind.Info, ""),
+            "expired" => (StatusKind.Info, "결과 보관 30일 끝남 · 원본 보존 · 다시 보내지 않음"),
+            "cancelled" => (StatusKind.Warning, "처리 중단됨 · 비용·전송 결과 확인 필요 · 자동 재시도 안 함"),
+            _ => (StatusKind.Warning, "처리 또는 비용 확인 필요 · 같은 요청 다시 보내지 않음 · 원본 보존")
         };
-        if(state.LastOutcome?.SettledMicroUsd is long cost)aiStatus.Text+=$"\n이번 요청 추정 비용: ${cost/1_000_000m:F6}";
-        if(state.LastOutcome?.Status==AiStatus.NotSent)aiStatus.Text="이번 요청은 전송되지 않았습니다. 연결을 확인한 뒤 전송 내용을 다시 확인해 주세요. 기존 결과는 보존됩니다.";
-        UpdateWorkspaceState();
+        if (state.LastOutcome?.SettledMicroUsd is long cost && text.Length > 0) text += $" · 이번 요청 ${cost / 1_000_000m:0.0000}";
+        if (state.LastOutcome?.Status == AiStatus.NotSent) { kind = StatusKind.Warning; text = "이번 요청 보내지 않음 · 연결 확인 후 다시 · 기존 결과 보존"; }
+        if (text.Length > 0) SetStatus(kind, text);
+        RenderResult();
     }
-    private void AddScheduleAction(Panel target, RecordingResult result, string? segmentId, int? summaryIndex, string label)
+
+    // ---- Usage (toolbar text and the card's remaining grant) ---------------------------------------------
+
+    private static string LedgerPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent", "AiRelay", "live-usage.db");
+
+    private async Task RefreshUsageAsync()
     {
-        if (ScheduleRequested is null) return;
-        var button = Add(target, label, () => SendScheduleAsync(result, segmentId, summaryIndex),
-            "선택 문장을 일정 확인 화면에 전달했습니다. 아직 등록하지 않았습니다.");
-        System.Windows.Automation.AutomationProperties.SetName(button, label);
+        try
+        {
+            usage = await Task.Run(() =>
+            {
+                // No ledger yet: nothing used under this grant. Reading never creates the relay's file from here.
+                if (!File.Exists(LedgerPath)) return new UsageSnapshot(0, 0);
+                var rows = new RecordingUsageLedger(LedgerPath).Read();
+                return new UsageSnapshot(rows.Length, rows.Sum(x => x.CommittedMicroUsd));
+            });
+        }
+        catch (Exception e) { System.Diagnostics.Trace.WriteLine("Recording usage read failed: " + e); usage = null; }
+        UpdateUsageText();
+        if (approvedRecording is not null) RenderResult();
     }
+
+    private void UpdateUsageText()
+    {
+        usageText.Text = DateTimeOffset.UtcNow >= RecordingAiPolicy.ExpiresAt ? "AI 사용 기간 끝남"
+            : usage is not { } u ? "AI 사용량 확인 불가"
+            : $"AI {u.Requests}/{RecordingAiPolicy.RequestLimit} · {Dollars(u.MicroUsd)}/{Dollars(RecordingAiPolicy.TotalMicroUsd)} · {RecordingAiPolicy.LastDay:MM.dd}까지";
+    }
+
+    private static string Dollars(long micro) => "$" + (micro / 1_000_000m).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+
+    // ---- Sentence → schedule (decision (2): the planner's 공지에서 찾기 panel) --------------------------
+
     internal async Task SendScheduleAsync(RecordingResult result, string? segmentId, int? summaryIndex)
     {
         if (ScheduleRequested is null || shuttingDown || !ReferenceEquals(transcript, result) || Selected().Id != result.RecordingId)
-            throw new InvalidOperationException("현재 선택한 전사·요약에서 다시 시도해 주세요.");
+            throw new InvalidOperationException("지금 선택한 전사·요약에서 다시");
         var input = segmentId is not null ? await RecordingScheduleAdapter.FromSegmentAsync(store, result, segmentId)
             : await RecordingScheduleAdapter.FromSummaryAsync(store, result, summaryIndex ?? -1);
         var validate = input.RevalidateSource!;
@@ -311,18 +419,20 @@ public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWin
                 // A window snapshot cannot authorize saving an expired or replaced result.
                 var latest = await processor!.ReopenAsync(result.RecordingId);
                 if (latest.Result is null || !RecordingScheduleAdapter.SameResult(latest.Result, result))
-                    throw new InvalidOperationException("저장된 전사·요약이 만료되거나 바뀌었습니다. 현재 결과를 다시 열어 주세요.");
+                    throw new InvalidOperationException("저장된 전사·요약이 만료되거나 바뀜 · 결과 다시 열기");
             }
             CheckCurrentSelection();
         } };
         await ScheduleRequested(input);
+        SetStatus(StatusKind.Info, "문장을 공지에서 찾기로 보냄 · 아직 등록 안 함");
 
         void CheckCurrentSelection()
         {
             if (shuttingDown || !ReferenceEquals(transcript, result) || Selected().Id != result.RecordingId)
-                throw new InvalidOperationException("선택한 전사·요약이 바뀌었습니다. 현재 항목에서 다시 가져와 주세요.");
+                throw new InvalidOperationException("선택한 전사·요약이 바뀜 · 지금 항목에서 다시");
         }
     }
+
     public void Shutdown()
     {
         shuttingDown = true; ticker.Stop();
@@ -333,6 +443,7 @@ public sealed partial class RecordingWindow : DesktopAgent.Appearance.ProductWin
         // Capture callbacks run off the dispatcher; finalization completes before process exit.
         Session.StopAsync().GetAwaiter().GetResult(); player.Close(); badge.Close(); Close();
     }
+
     internal async Task ShutdownAsync()
     {
         shuttingDown = true; IsEnabled = false; ticker.Stop();
