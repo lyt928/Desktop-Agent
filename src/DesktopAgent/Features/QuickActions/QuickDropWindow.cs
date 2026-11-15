@@ -69,7 +69,7 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
                 return Task.CompletedTask;
             });
             AddAction(panel, "일정·과제 찾기", () => {
-                AnnouncementWindow.OpenText(text);
+                Planner.PlannerWindow.OpenNoticeText(text);
                 return Task.CompletedTask;
             });
         }
@@ -171,7 +171,7 @@ internal sealed class QuickDropWindow : Appearance.ProductWindow
             var pending = RememberCandidatesAsync(asset.Name, workItem.Evidence[0].Page, evidence);
             // Opens the announcement cards for review; saving still needs the user's confirmation there.
             AddAction(block, Prefix("일정·할 일로 등록"), async () => {
-                AnnouncementWindow.OpenText(evidence);
+                Planner.PlannerWindow.OpenNoticeText(evidence);
                 try { if (await pending is string batch) await Dashboard.PendingCandidates.RemoveBatchAsync(batch); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the dashboard list prunes itself after 7 days
             });

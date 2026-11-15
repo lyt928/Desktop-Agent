@@ -169,8 +169,8 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                         if (items.Count > 0 && type.GetString() == "pending-confirm")
                         {
                             var page = items[0].Page is int p ? $" {p}쪽" : "";
-                            AnnouncementWindow.OpenDrafts(PendingCandidates.ToDrafts(items),
-                                $"출처: {items[0].Source}{page}\n(원문은 보관하지 않았어요. 내용이 더 필요하면 파일을 오리에게 다시 넣어 주세요.)");
+                            Planner.PlannerWindow.OpenNoticeDrafts(PendingCandidates.ToDrafts(items),
+                                $"출처: {items[0].Source}{page}\n원문 보관 안 함 · 내용이 더 필요하면 파일을 오리에게 다시 넣기");
                         }
                         // Confirming hands the items to the card screen, ignoring drops them: either way they leave the list.
                         await PendingCandidates.RemoveBatchAsync(batch);

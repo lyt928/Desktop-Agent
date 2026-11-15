@@ -19,6 +19,13 @@ namespace DesktopAgent.Features.Calendar;
 // 7-1c: tools in the planner's tool row, a month grid with dot/square markers, and the selected day, event editing
 // and to-do editing in the planner's right detail panel (the old event / to-do editor windows are gone).
 // Event storage, the calendar ↔ to-do bridge and the range-bar layout are unchanged.
+/// <summary>
+/// How a host uses the shared event editor: an optional 뒤로 button, an optional top text button
+/// (타임라인: 캘린더에서 보기), where status goes, and Done(date to show) after a save, delete or move.
+/// </summary>
+internal sealed record EventEditorHooks(string? BackLabel, Action? Back, string? TopLabel, Action? TopAction,
+    Action<StatusKind?, string?, string?, Action?> Status, Func<DateOnly, Task> Done);
+
 public sealed class CalendarView : UserControl
 {
     private enum ViewMode { Day, Week, Month }
@@ -774,13 +781,38 @@ public sealed class CalendarView : UserControl
     private void ShowEventEditor(WorkItem? existing, DateOnly date)
     {
         selectedDate = date;
+        var hooks = new EventEditorHooks(date.ToDateTime(TimeOnly.MinValue).ToString("M월 d일", Korean), () => { if (TryLeaveEditor()) ShowDay(date); },
+            null, null, SetStatus, shown => { selectedDate = shown; RenderItems(); ShowDay(shown); return Task.CompletedTask; });
+        var (root, dirty) = BuildEventEditor(existing, date, hooks);
+        panel = PanelMode.EditEvent; editingId = existing?.Id; eventEditorDirty = dirty;
+        DetailRequested?.Invoke(root);
+    }
+
+    /// <summary>
+    /// The event editor panel (7-1c), shared with the 타임라인 tab (7-1d). The hooks give the top button (뒤로 or
+    /// 캘린더에서 보기), where status goes, and what happens after a save, delete or move (Done, with the date to show).
+    /// Returns the panel and whether it holds unsaved values.
+    /// </summary>
+    internal (FrameworkElement Panel, Func<bool> Dirty) BuildEventEditor(WorkItem? existing, DateOnly date, EventEditorHooks hooks)
+    {
         var root = new DockPanel();
         var body = new StackPanel { Margin = new Thickness(16, 14, 16, 8) };
-        var back = new Button { Content = date.ToDateTime(TimeOnly.MinValue).ToString("M월 d일", Korean), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 8) };
-        back.SetResourceReference(StyleProperty, "Ui.Button.Quiet");
-        UiPart.SetIcon(back, "chevron-left");
-        back.Click += (_, _) => { if (TryLeaveEditor()) ShowDay(date); };
-        body.Children.Add(back);
+        if (hooks.BackLabel is not null)
+        {
+            var back = new Button { Content = hooks.BackLabel, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 8) };
+            back.SetResourceReference(StyleProperty, "Ui.Button.Quiet");
+            UiPart.SetIcon(back, "chevron-left");
+            back.Click += (_, _) => hooks.Back?.Invoke();
+            body.Children.Add(back);
+        }
+        if (hooks.TopLabel is not null)
+        {
+            var top = new Button { Content = hooks.TopLabel, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 8) };
+            top.SetResourceReference(StyleProperty, "Ui.Button.Quiet");
+            UiPart.SetIcon(top, "calendar");
+            top.Click += (_, _) => hooks.TopAction?.Invoke();
+            body.Children.Add(top);
+        }
 
         TextBox Input(string name, int max)
         {
@@ -888,11 +920,11 @@ public sealed class CalendarView : UserControl
             var delete = new Button { Content = "삭제", Margin = new Thickness(0, 0, 4, 0) };
             delete.SetResourceReference(StyleProperty, "Ui.Button.Danger");
             UiPart.SetIcon(delete, "trash");
-            delete.Click += async (_, _) => await DeleteEventAsync(existing, date);
+            delete.Click += async (_, _) => await DeleteEventAsync(existing, date, hooks);
             actions.Children.Add(delete);
             var move = new Button { Content = "할 일로 옮기기" };
             move.SetResourceReference(StyleProperty, "Ui.Button.Quiet");
-            move.Click += async (_, _) => await MoveEventToTodoAsync(existing, date);
+            move.Click += async (_, _) => await MoveEventToTodoAsync(existing, date, hooks);
             actions.Children.Add(move);
         }
         DockPanel.SetDock(actions, Dock.Bottom); root.Children.Add(actions);
@@ -904,7 +936,7 @@ public sealed class CalendarView : UserControl
             validation.Text = string.Empty;
             if (BuildEvent() is not WorkItem result) return;
             busy = true; SetBusyState(); save.IsEnabled = false;
-            SetStatus(StatusKind.Info, "저장 중");
+            hooks.Status(StatusKind.Info, "저장 중", null, null);
             bool persisted = false;
             try
             {
@@ -912,22 +944,20 @@ public sealed class CalendarView : UserControl
                 else if (!await provider.UpdateAsync(result))
                 {
                     await LoadItemsAsync();
-                    SetStatus(StatusKind.Error, "일정이 다른 곳에서 바뀜 · 목록 새로 읽음");
+                    hooks.Status(StatusKind.Error, "일정이 다른 곳에서 바뀜 · 목록 새로 읽음", null, null);
                     return;
                 }
                 persisted = true;
-                eventEditorDirty = null; panel = PanelMode.Day;
                 DateOnly shown = startDateInput.SelectedDate is DateTime d ? DateOnly.FromDateTime(d) : date;
-                selectedDate = shown;
                 await LoadItemsAsync();
-                ShowDay(shown);
-                SetStatus(StatusKind.Success, existing is null ? "일정 저장됨" : "일정 수정됨");
+                await hooks.Done(shown);
+                hooks.Status(StatusKind.Success, existing is null ? "일정 저장됨" : "일정 수정됨", null, null);
             }
             catch
             {
                 // The editor stays open with the values, so nothing typed is lost.
-                if (persisted) SetStatus(StatusKind.Error, "저장됨 · 목록 새로 읽기 실패", "다시 시도", () => _ = RefreshAsync());
-                else SetStatus(StatusKind.Error, "저장 실패 · 입력 확인", "다시 시도", () => _ = SaveAsync());
+                if (persisted) hooks.Status(StatusKind.Error, "저장됨 · 목록 새로 읽기 실패", "다시 시도", () => _ = RefreshAsync());
+                else hooks.Status(StatusKind.Error, "저장 실패 · 입력 확인", "다시 시도", () => _ = SaveAsync());
             }
             finally { busy = false; SetBusyState(); save.IsEnabled = true; }
         }
@@ -978,9 +1008,8 @@ public sealed class CalendarView : UserControl
             };
         }
 
-        panel = PanelMode.EditEvent; editingId = existing?.Id; eventEditorDirty = () => Snapshot() != initial;
-        DetailRequested?.Invoke(root);
         if (existing is null) titleInput.Loaded += (_, _) => titleInput.Focus();
+        return (root, () => Snapshot() != initial);
     }
 
     private static bool TryGetLocalInstant(DateTime selectedDate, string timeText, string fieldName, TextBlock validation, out DateTimeOffset? value)
@@ -1005,7 +1034,7 @@ public sealed class CalendarView : UserControl
         return field;
     }
 
-    private async Task DeleteEventAsync(WorkItem item, DateOnly date)
+    private async Task DeleteEventAsync(WorkItem item, DateOnly date, EventEditorHooks hooks)
     {
         if (busy) return;
         var answer = ProductDialog.Show(Host, $"‘{item.Title}’ 일정 완전히 삭제 · 되돌릴 수 없음", "일정 삭제 확인",
@@ -1018,37 +1047,35 @@ public sealed class CalendarView : UserControl
             if (!await provider.DeleteAsync(item.Id))
             {
                 await LoadItemsAsync();
-                SetStatus(StatusKind.Warning, "이미 삭제됐거나 바뀐 일정 · 목록 새로 읽음");
+                hooks.Status(StatusKind.Warning, "이미 삭제됐거나 바뀐 일정 · 목록 새로 읽음", null, null);
             }
             else
             {
                 deleted = true;
                 await LoadItemsAsync();
-                SetStatus(StatusKind.Success, "일정 삭제됨");
+                hooks.Status(StatusKind.Success, "일정 삭제됨", null, null);
             }
-            eventEditorDirty = null;
-            ShowDay(date);
+            await hooks.Done(date);
         }
         catch
         {
-            SetStatus(StatusKind.Error, deleted ? "삭제됨 · 목록 새로 읽기 실패" : "삭제 실패", "다시 시도", () => _ = RefreshAsync());
+            hooks.Status(StatusKind.Error, deleted ? "삭제됨 · 목록 새로 읽기 실패" : "삭제 실패", "다시 시도", () => _ = RefreshAsync());
         }
         finally { busy = false; SetBusyState(); }
     }
 
-    private async Task MoveEventToTodoAsync(WorkItem item, DateOnly date)
+    private async Task MoveEventToTodoAsync(WorkItem item, DateOnly date, EventEditorHooks hooks)
     {
         if (busy || item.Type != WorkItemType.Event) return;
         var answer = ProductDialog.Show(Host, $"‘{item.Title}’ 일정을 할 일로 옮기기 · 캘린더에도 계속 표시",
             "할 일로 옮기기", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
-        eventEditorDirty = null;
-        await ApplyTodoChangeAsync(item, current => provider.UpdateAsync(CalendarTodoBridge.ConvertEvent(current)), "할 일로 옮김 · 캘린더에도 계속 표시");
-        ShowDay(date);
+        await ApplyTodoChangeAsync(item, current => provider.UpdateAsync(CalendarTodoBridge.ConvertEvent(current)), "할 일로 옮김 · 캘린더에도 계속 표시", hooks.Status);
+        await hooks.Done(date);
     }
 
     // Calendar → to-do changes keep the same flush/reload boundary and staleness check as before.
-    private async Task ApplyTodoChangeAsync(WorkItem original, Func<WorkItem, Task<bool>> change, string success)
+    private async Task ApplyTodoChangeAsync(WorkItem original, Func<WorkItem, Task<bool>> change, string success, Action<StatusKind?, string?, string?, Action?> report)
     {
         busy = true;
         SetBusyState();
@@ -1064,13 +1091,13 @@ public sealed class CalendarView : UserControl
                 return await change(current);
             });
             await LoadItemsAsync();
-            if (persisted) SetStatus(StatusKind.Success, success);
-            else if (stale) SetStatus(StatusKind.Warning, "다른 곳에서 항목이 바뀜 · 새 목록 확인 후 다시");
-            else SetStatus(StatusKind.Error, "항목 저장 실패 · 목록 새로 읽음");
+            if (persisted) report(StatusKind.Success, success, null, null);
+            else if (stale) report(StatusKind.Warning, "다른 곳에서 항목이 바뀜 · 새 목록 확인 후 다시", null, null);
+            else report(StatusKind.Error, "항목 저장 실패 · 목록 새로 읽음", null, null);
         }
         catch
         {
-            SetStatus(StatusKind.Error, persisted ? "변경됨 · 목록 새로 읽기 실패" : "변경 실패 · 할 일 탭의 저장 상태 확인", "다시 시도", () => _ = RefreshAsync());
+            report(StatusKind.Error, persisted ? "변경됨 · 목록 새로 읽기 실패" : "변경 실패 · 할 일 탭의 저장 상태 확인", "다시 시도", () => _ = RefreshAsync());
         }
         finally { busy = false; SetBusyState(); }
     }

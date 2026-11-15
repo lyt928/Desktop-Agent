@@ -87,7 +87,7 @@ public static class FeatureCatalog
                 : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
             new FeatureEntry("Todos", "할 일", FeatureAvailability.Available, () => PlannerWindow.Open(PlannerTab.Todo)),
             new FeatureEntry("Gantt", "간트 차트", FeatureAvailability.Available, () => PlannerWindow.Open(PlannerTab.Timeline)),
-            new FeatureEntry("CampusAnnouncement", "공지에서 일정 찾기", FeatureAvailability.Available, AnnouncementWindow.Open) })),
+            new FeatureEntry("CampusAnnouncement", "공지에서 일정 찾기", FeatureAvailability.Available, PlannerWindow.OpenNoticePanel) })),
 
         new FeatureGroup("Recording", "기록", Array.AsReadOnly(new[] {
             new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),

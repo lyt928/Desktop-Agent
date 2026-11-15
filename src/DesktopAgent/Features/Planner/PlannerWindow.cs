@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -31,6 +32,8 @@ internal sealed class PlannerWindow : ProductWindow
     private readonly ContentControl tools = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0), Focusable = false };
     private readonly Border detail;
     private readonly ContentControl detailContent = new() { Focusable = false };
+    private readonly NoticePanel notice = new();
+    private bool noticeOpen;
     private readonly Border statusBar;
     private readonly StatusLine statusLine = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel summaryPanel = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Visibility = Visibility.Collapsed };
@@ -48,14 +51,20 @@ internal sealed class PlannerWindow : ProductWindow
         ShowPinButton = true;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
-        todo = new TodoView { DetailRequested = ShowDetail, StatusChanged = SetTodoStatus };
+        todo = new TodoView { DetailRequested = TabDetail, StatusChanged = SetTodoStatus };
         calendar = new CalendarView(((App)Application.Current).WorkItems)
         {
             ShowTodos = id => { if (Select(PlannerTab.Todo) && id is Guid todoId) todo.SelectById(todoId); },
-            DetailRequested = ShowDetail, StatusChanged = SetCalendarStatus, SummaryChanged = SetCalendarSummary
+            DetailRequested = TabDetail, StatusChanged = SetCalendarStatus, SummaryChanged = SetCalendarSummary
         };
         calendar.AttachTodos(todo);
-        timeline = new GanttView { ShowInCalendar = ShowInCalendarAsync };
+        timeline = new GanttView
+        {
+            ShowInCalendar = ShowInCalendarAsync, Calendar = calendar,
+            ShowTodos = id => { if (Select(PlannerTab.Todo) && id is Guid todoId) todo.SelectById(todoId); },
+            DetailRequested = TabDetail, StatusChanged = SetTimelineStatus, SummaryChanged = SetTimelineSummary
+        };
+        timeline.AttachTodos(todo);
 
         var root = new DockPanel();
         // Top tool row: view tabs | per-tab tools | search · 추가 ▾
@@ -108,19 +117,32 @@ internal sealed class PlannerWindow : ProductWindow
         root.Children.Add(rule);
         Content = root;
 
-        // An unsaved event in the calendar panel asks first; then the 할 일 tab's own closing step (save, unapplied schedule).
-        Closing += calendar.OnHostClosing;
+        notice.Status = (kind, text, action, run) => SetStatus(kind, text, action, run);
+        notice.CloseRequested = () => CloseNotice(ask: true);
+
+        // The notice panel and an unsaved event in the calendar/timeline panel ask first; then the 할 일 tab's own
+        // closing step (save, unapplied schedule).
+        Closing += (_, e) => { if (noticeOpen && !notice.TryLeave()) e.Cancel = true; };
+        Closing += (sender, e) => { if (!e.Cancel) calendar.OnHostClosing(sender, e); };
+        Closing += (sender, e) => { if (!e.Cancel) timeline.OnHostClosing(sender, e); };
         Closing += (sender, e) => { if (!e.Cancel) todo.OnHostClosing(sender, e); };
-        Closed += (_, _) => { todo.OnHostClosed(); calendar.OnHostClosed(); if (current == this) current = null; };
+        Closed += (_, _) => { todo.OnHostClosed(); calendar.OnHostClosed(); timeline.OnHostClosed(); if (current == this) current = null; };
         Deactivated += (_, _) => todo.OnHostDeactivated();
         Activated += (_, _) => ShownView();
-        // Esc steps back first (calendar editor → day panel → no selection; 할 일 selection → none) and closes the
-        // window only when nothing is selected. The timeline tab has nothing to step back from.
+        // Esc steps back first (calendar editor → day panel → no selection; 할 일 selection → none; timeline editor →
+        // none) and closes the window only when nothing is selected.
         KeyDown += (_, e) =>
         {
-            if (e.Key != Key.Escape || e.Handled || tab == PlannerTab.Timeline) return;
+            if (e.Key != Key.Escape || e.Handled) return;
             e.Handled = true;
-            bool handled = tab == PlannerTab.Todo ? todo.HandleEscape() : calendar.HandleEscape();
+            // The notice panel first (with its unsaved check), then the tab's own steps.
+            if (noticeOpen) { CloseNotice(ask: true); return; }
+            bool handled = tab switch
+            {
+                PlannerTab.Todo => todo.HandleEscape(),
+                PlannerTab.Calendar => calendar.HandleEscape(),
+                _ => timeline.HandleEscape()
+            };
             if (!handled) Close();
         };
         Select(initial);
@@ -163,7 +185,7 @@ internal sealed class PlannerWindow : ProductWindow
     private bool Select(PlannerTab value)
     {
         bool changed = value != tab;
-        if (changed && tab == PlannerTab.Calendar && !calendar.TryLeaveEditor())
+        if (changed && ((tab == PlannerTab.Calendar && !calendar.TryLeaveEditor()) || (tab == PlannerTab.Timeline && !timeline.TryLeaveEditor())))
         {
             switching = true; tabButtons[(int)tab].IsChecked = true; switching = false;
             return false;
@@ -171,16 +193,17 @@ internal sealed class PlannerWindow : ProductWindow
         // Leaving a tab closes its detail panel; the status line shows only the visible tab's state.
         if (changed && tab == PlannerTab.Todo) todo.ClearSelection();
         if (changed && tab == PlannerTab.Calendar) calendar.ClearSelection();
+        if (changed && tab == PlannerTab.Timeline) timeline.ClearSelection();
         tab = value;
         if (tabButtons[(int)value].IsChecked != true) { switching = true; tabButtons[(int)value].IsChecked = true; switching = false; }
         todo.Visibility = value == PlannerTab.Todo ? Visibility.Visible : Visibility.Collapsed;
         calendar.Visibility = value == PlannerTab.Calendar ? Visibility.Visible : Visibility.Collapsed;
         timeline.Visibility = value == PlannerTab.Timeline ? Visibility.Visible : Visibility.Collapsed;
-        SetTools(value == PlannerTab.Calendar ? calendar.Tools : null);
+        SetTools(value switch { PlannerTab.Calendar => calendar.Tools, PlannerTab.Timeline => timeline.Tools, _ => null });
         SetSummary(null, null);
         if (value == PlannerTab.Todo) todo.ReplayStatus();
         else if (value == PlannerTab.Calendar) calendar.ReplayStatus();
-        else SetStatus(null, null);
+        else timeline.ReplayStatus();
         // Showing a tab does what activating its old window did (refresh if nothing is pending).
         if (changed && IsLoaded) ShownView();
         return true;
@@ -196,14 +219,122 @@ internal sealed class PlannerWindow : ProductWindow
         }
     }
 
-    /// <summary>Middle of the tool row (the 캘린더 tab's period and view controls).</summary>
+    /// <summary>Middle of the tool row (the 캘린더 / 타임라인 tabs' period and view controls).</summary>
     internal void SetTools(UIElement? content) => tools.Content = content;
 
-    /// <summary>Right detail panel (300px); collapsed while empty.</summary>
-    internal void ShowDetail(UIElement? content)
+    /// <summary>Right detail panel (300px; the notice panel 380px); collapsed while empty.</summary>
+    internal void ShowDetail(UIElement? content, double width = 300)
     {
         detailContent.Content = content;
+        detail.Width = width;
         detail.Visibility = content is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // A tab's own panel (selection, editors). While the notice panel is open a tab clearing its panel changes
+    // nothing, and a tab opening one asks to leave the notice first; if the user keeps editing, the tab's
+    // selection is undone.
+    private void TabDetail(UIElement? content)
+    {
+        if (noticeOpen)
+        {
+            if (content is null) return;
+            if (!notice.TryLeave()) { ClearTabSelection(); return; }
+            noticeOpen = false; notice.Reset();
+        }
+        ShowDetail(content);
+    }
+
+    private void ClearTabSelection()
+    {
+        switch (tab)
+        {
+            case PlannerTab.Todo: todo.ClearSelection(); break;
+            case PlannerTab.Calendar: calendar.ClearSelection(); break;
+            default: timeline.ClearSelection(); break;
+        }
+    }
+
+    // ---- 공지에서 찾기 (7-1e; replaces AnnouncementWindow) ---------------------------------------------
+
+    /// <summary>Opens the notice panel next to the current tab (its own panel closes first, with its unsaved check).</summary>
+    private bool OpenNotice()
+    {
+        if (noticeOpen) return true;
+        if ((tab == PlannerTab.Calendar && !calendar.TryLeaveEditor()) || (tab == PlannerTab.Timeline && !timeline.TryLeaveEditor())) return false;
+        ClearTabSelection();
+        noticeOpen = true;
+        ShowDetail(notice, 380);
+        return true;
+    }
+
+    private bool CloseNotice(bool ask)
+    {
+        if (!noticeOpen) return true;
+        if (ask && !notice.TryLeave()) return false;
+        noticeOpen = false;
+        notice.Reset();
+        ShowDetail(null);
+        // Back to the visible tab's own status.
+        if (tab == PlannerTab.Todo) todo.ReplayStatus(); else if (tab == PlannerTab.Calendar) calendar.ReplayStatus(); else timeline.ReplayStatus();
+        return true;
+    }
+
+    // Brings the planner forward (opening it on the 할 일 tab when closed) with the notice panel open.
+    private static PlannerWindow? NoticeWindow()
+    {
+        var window = current ?? Open(PlannerTab.Todo);
+        if (window is null) return null;
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Show(); window.Activate();
+        return window.OpenNotice() ? window : null;
+    }
+
+    /// <summary>Menu / tray '공지에서 일정 찾기'.</summary>
+    internal static void OpenNoticePanel() => NoticeWindow();
+
+    /// <summary>The drop window: the text goes into the original box and is analysed.</summary>
+    internal static void OpenNoticeText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 8000)
+            throw new ArgumentException("공지 문장은 8,000자 이내");
+        if (NoticeWindow() is not { } window) return;
+        if (window.notice.IsDirty && !window.notice.TryLeave()) return;
+        window.notice.LoadText(text);
+    }
+
+    /// <summary>The dashboard's waiting list: cards filled in, the source note in the original box.</summary>
+    internal static void OpenNoticeDrafts(IReadOnlyList<AnnouncementDraft> drafts, string sourceNote)
+    {
+        if (drafts.Count == 0 || NoticeWindow() is not { } window) return;
+        if (window.notice.IsDirty && !window.notice.TryLeave()) return;
+        window.notice.LoadDrafts(drafts, sourceNote);
+    }
+
+    /// <summary>
+    /// '원본 공지' of a registered to-do: the notice panel shows the original (‹ 뒤로 returns). From search the
+    /// 할 일 tab first selects that to-do.
+    /// </summary>
+    internal static async Task OpenNoticeSourceAsync(Guid todoId, bool selectTodo)
+    {
+        var window = current ?? Open(PlannerTab.Todo);
+        if (window is null) return;
+        if (selectTodo && window.Select(PlannerTab.Todo)) window.todo.SelectById(todoId);
+        if (window.NoticeWindowFor() is not { } host) return;
+        // ‹ 뒤로: with nothing else in the panel it closes and the 할 일 tab shows that to-do again;
+        // otherwise the panel returns to what it showed before.
+        await host.notice.ShowSourceAsync(todoId, () =>
+        {
+            if (host.notice.IsDirty) { host.notice.LeaveSource(); return; }
+            host.CloseNotice(ask: false);
+            if (host.tab == PlannerTab.Todo) host.todo.SelectById(todoId);
+        });
+    }
+
+    private PlannerWindow? NoticeWindowFor()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Show(); Activate();
+        return OpenNotice() ? this : null;
     }
 
     /// <summary>
@@ -242,6 +373,16 @@ internal sealed class PlannerWindow : ProductWindow
         if (tab == PlannerTab.Calendar) SetSummary(label, text);
     }
 
+    private void SetTimelineStatus(StatusKind? kind, string? text, string? actionText, Action? action)
+    {
+        if (tab == PlannerTab.Timeline) SetStatus(kind, text, actionText, action);
+    }
+
+    private void SetTimelineSummary(string? label, string? text)
+    {
+        if (tab == PlannerTab.Timeline) SetSummary(label, text);
+    }
+
     private void SetTodoStatus(StatusKind? kind, string? text, string? actionText, Action? action)
     {
         if (tab == PlannerTab.Todo) SetStatus(kind, text, actionText, action);
@@ -267,7 +408,8 @@ internal sealed class PlannerWindow : ProductWindow
         }
         Item("일정 추가", async () => { if (Select(PlannerTab.Calendar)) await calendar.AddEventFromMenuAsync(); });
         Item("할 일 추가", () => { if (Select(PlannerTab.Todo)) todo.FocusNewItem(); });
-        Item("공지에서 찾기", AnnouncementWindow.Open);
+        // 공지에서 찾기: the notice panel next to the tab being viewed.
+        Item("공지에서 찾기", () => OpenNotice());
         return menu;
     }
 }

@@ -63,7 +63,7 @@ internal sealed class UnifiedSearchWindow : Appearance.ProductWindow
         open.Click += async (_, _) => await OpenSelectedAsync();
         source.Click += async (_, _) =>
         {
-            if (Selected?.WorkItem is WorkItem item) await AnnouncementWindow.OpenSourceForTodoAsync(item.Id);
+            if (Selected?.WorkItem is WorkItem item) await Planner.PlannerWindow.OpenNoticeSourceAsync(item.Id, selectTodo: true);
         };
         copy.Click += (_, _) =>
         {

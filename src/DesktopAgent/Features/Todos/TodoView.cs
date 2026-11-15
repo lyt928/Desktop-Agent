@@ -23,8 +23,11 @@ namespace DesktopAgent.Features.Todos;
 // 7-1b: list grouped by due date with one-line rows; editing happens in the planner's right detail panel.
 // The host window forwards Activated/Deactivated/Closing/Closed; storage and sync (TodoEditorSession, the 300ms
 // save timer, PersistAsync, FlushForShutdownAsync, the unapplied-schedule confirmation) are unchanged.
-/// <summary>Opened from the 캘린더 tab: a back button to the day, and 할 일 탭에서 보기.</summary>
-internal sealed record TodoEditorContext(string BackLabel, Action Back, Action ShowInTodoTab);
+/// <summary>
+/// Opened from another tab: an optional back button (캘린더: '‹ 11월 18일'), an optional top text button
+/// (타임라인: 캘린더에서 보기), and 할 일 탭에서 보기.
+/// </summary>
+internal sealed record TodoEditorContext(string? BackLabel, Action? Back, Action ShowInTodoTab, string? TopLabel = null, Action? TopAction = null);
 
 internal sealed class TodoView : UserControl
 {
@@ -378,13 +381,21 @@ internal sealed class TodoView : UserControl
         var body = new StackPanel { Margin = new Thickness(16, 14, 16, 8) };
 
         // From the calendar: "‹ 11월 18일" back to the day panel.
-        if (context is not null)
+        if (context?.BackLabel is not null)
         {
             var back = new Button { Content = context.BackLabel, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 8) };
             back.SetResourceReference(StyleProperty, "Ui.Button.Quiet");
             UiPart.SetIcon(back, "chevron-left");
-            back.Click += (_, _) => context.Back();
+            back.Click += (_, _) => context.Back?.Invoke();
             body.Children.Add(back);
+        }
+        if (context?.TopLabel is not null)
+        {
+            var top = new Button { Content = context.TopLabel, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 8) };
+            top.SetResourceReference(StyleProperty, "Ui.Button.Quiet");
+            UiPart.SetIcon(top, "calendar");
+            top.Click += (_, _) => context.TopAction?.Invoke();
+            body.Children.Add(top);
         }
 
         // Title (editable) with its check.
@@ -500,13 +511,14 @@ internal sealed class TodoView : UserControl
             var source = new Button { Content = "원본 공지", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
             source.SetResourceReference(StyleProperty, "Ui.Button");
             UiPart.SetIcon(source, "file-text");
-            source.Click += async (_, _) => await AnnouncementWindow.OpenSourceForTodoAsync(item.Id);
+            source.Click += async (_, _) => await Planner.PlannerWindow.OpenNoticeSourceAsync(item.Id, selectTodo: false);
             body.Children.Add(source);
         }
 
         // Bottom: 보관 · 휴지통으로 (list), 목록으로 되돌리기 (archive, trash), 완전히 삭제 (trash).
         // From the calendar the panel returns to the day after any of them, and offers 할 일 탭에서 보기.
-        Action? after = context is null ? null : context.Back;
+        // After 보관·휴지통·되돌리기 the item may leave the host's view: go back (calendar) or close (timeline).
+        Action? after = context?.Back;
         var actions = new WrapPanel { Margin = new Thickness(12, 8, 12, 12) };
         if (item.Deleted || item.Archived)
             actions.Children.Add(TextAction("목록으로 되돌리기", "inbox", "Ui.Button.Quiet", () => { item.Deleted = false; item.Archived = false; }, after));
