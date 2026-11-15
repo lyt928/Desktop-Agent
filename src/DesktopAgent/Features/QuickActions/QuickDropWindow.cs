@@ -302,7 +302,7 @@ internal sealed class QuickDropWindow : ProductWindow
         if (text is not null)
         {
             Primary("일정·할 일 찾기", "search", () => { Planner.PlannerWindow.OpenNoticeText(text); return Task.CompletedTask; });
-            MenuRow("클립보드 서랍에 보관", "inbox", async () => ShowResult(await ClipboardShelfWindow.SaveDroppedTextAsync(text)), closeOnSuccess: false);
+            MenuRow("펫 창고에 글로 보관", "inbox", async () => ShowResult(await ClipboardShelfView.SaveDroppedTextAsync(text)), closeOnSuccess: false);
             MenuRow("스티커 메모로 열기", "sticky-note", () => { StickyNoteWindow.OpenDraft(Guid.NewGuid(), text); return Task.CompletedTask; });
             return;
         }
@@ -326,10 +326,10 @@ internal sealed class QuickDropWindow : ProductWindow
             if (single.ImageText is string imageText)
             {
                 MenuRow("글자 복사", "copy", () => { Clipboard.SetText(imageText); actionResult = (StatusKind.Success, "글자 복사됨"); RenderStatus(); return Task.CompletedTask; }, closeOnSuccess: false);
-                MenuRow("클립보드 서랍에 보관", "inbox", async () =>
+                MenuRow("펫 창고에 글로 보관", "inbox", async () =>
                 {
                     if (imageText.Length > 10000) { actionResult = (StatusKind.Warning, "서랍은 10,000자까지 · 글자 복사 사용"); RenderStatus(); return; }
-                    ShowResult(await ClipboardShelfWindow.SaveDroppedTextAsync(imageText));
+                    ShowResult(await ClipboardShelfView.SaveDroppedTextAsync(imageText));
                 }, closeOnSuccess: false);
             }
             if (single.Retry is { } again) MenuRow("다시 읽기", "refresh-cw", again, closeOnSuccess: false);

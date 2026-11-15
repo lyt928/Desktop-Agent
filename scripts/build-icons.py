@@ -56,6 +56,12 @@ ICONS = {
     "triangle-exclamation-point": "주의",
     "circle-x": "오류",
     "eraser": "지우기",
+    "link": "링크",
+    "terminal": "명령어",
+    "code": "코드",
+    "text-align-start": "텍스트",
+    "clipboard-paste": "붙여 보관",
+    "external-link": "링크 열기",
 }
 
 # App-drawn icons (rule 2-1 exception, 2026-11-15): Lucide "square" (18 wide) looks larger than the

@@ -24,11 +24,10 @@ public sealed partial class StorageWindow
     {
         this.session = session; this.scanner = scanner ?? new StorageScanner(); this.launch = launch;
         Feedback = feedback ?? new StorageFeedback(); NameScope.SetNameScope(this, new NameScope());
-        Title = "펫 창고"; Width = 680; Height = Math.Min(680, SystemParameters.WorkArea.Height);
-        MinWidth = 520; MinHeight = 520; WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
-        WindowChrome.SetWindowChrome(this,new WindowChrome { CaptionHeight = 0, ResizeBorderThickness = new Thickness(12), GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(24), UseAeroCaptionButtons = false });
-        ConfigureBackdrop();
+        // 7-4a: the shared product frame (title bar · pin · minimize · maximize · close), same size rules as 계획.
+        Title = "펫 창고"; Width = 1040; Height = Math.Min(680, SystemParameters.WorkArea.Height);
+        MinWidth = 720; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ResizeMode = ResizeMode.CanResize; ShowPinButton = true; ShowInTaskbar = true;
         files = Command("AddFiles",PickFiles); folders = Command("AddFolders",PickFolders);
         refreshSources = Command("RefreshSources",()=>_ = RefreshSourcesAsync());
         all = Command("AllItems",()=>Browse(null)); up = Command("ParentFolder",BrowseParent);
@@ -48,11 +47,16 @@ public sealed partial class StorageWindow
         list.SelectionChanged += (_,_)=>SelectionChanged(); ReloadCategories();
         categoryFilter.SelectionChanged += (_,_)=>Browse(null); formatFilter.SelectionChanged += (_,_)=>Browse(null); sortFilter.SelectionChanged += (_,_)=>Browse(currentFolder);
         status.Text = "";
-        ConfigureWebSurface(); Refresh();
+        ConfigureWebSurface(); BuildWorkspace(); Refresh();
         AllowDrop = true;
         DragOver += (_,e)=>{ e.Effects = !IsBusy&&!HasPreview&&e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Link:DragDropEffects.None; e.Handled=true; };
-        Drop += async (_,e)=>{e.Handled=true;if(e.Data.GetData(DataFormats.FileDrop) is string[] paths)await ImportAsync(paths);};
-        PreviewKeyDown += async (_,e)=>{if(e.Key==Key.Escape){e.Handled=true;if(webPrepared)await EvaluateScriptAsync("document.getElementById('storage-directions').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");else HideWithMotion();}};
+        // Files dropped on the 글 tab still go to the files (the 파일 tab opens first).
+        Drop += async (_,e)=>{e.Handled=true;if(e.Data.GetData(DataFormats.FileDrop) is string[] paths){SelectTab(StorageTab.Files);await ImportAsync(paths);}};
+        PreviewKeyDown += async (_,e)=>{
+            if(e.Key!=Key.Escape)return;
+            e.Handled=true;
+            if(tab==StorageTab.Text){if(!textView.HandleEscape())HideWithMotion();return;}
+            if(webPrepared)await EvaluateScriptAsync("document.getElementById('storage-directions').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");else HideWithMotion();};
         Closing += (_,e)=>{if(!AllowClose){e.Cancel=true;HideWithMotion();}else operations.Cancel();};
     }
     private Button Command(string name,Action action)
@@ -61,7 +65,7 @@ public sealed partial class StorageWindow
     }
     private void DiscardPending() { pending=null;scope.Text="";Report(StoragePhase.Discarded,"등록하지 않았습니다.");Refresh(); }
     private void RenderCategoryTabs() => PublishStorage();
-    private void RefreshPresentation() { sortFilter.IsEnabled=!IsBusy&&!HasPreview;PublishStorage(); }
+    private void RefreshPresentation() { sortFilter.IsEnabled=!IsBusy&&!HasPreview;addFiles.IsEnabled=files.IsEnabled;PublishStorage(); }
     private IReadOnlyList<StorageItem> SortItems(IReadOnlyList<StorageItem> items)
     {
         return ((sortFilter.SelectedItem as string) switch {

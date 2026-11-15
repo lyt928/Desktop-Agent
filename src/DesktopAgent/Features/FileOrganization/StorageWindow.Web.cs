@@ -22,7 +22,6 @@ public sealed partial class StorageWindow
     private bool webClosing, webPrepared;
     private string? popupKind, managedPath, managedCategory, confirmation;
     private readonly TextBlock webNotice = new() { Text="펫 창고 준비 중…",Foreground=DesktopAgent.Appearance.AppTheme.Brush("ink"),Margin=new Thickness(24),TextWrapping=TextWrapping.Wrap };
-    private readonly Border windowDragArea = new() { Name="StorageWindowDragArea",Background=Brushes.Transparent,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(12,10,0,0),Height=58 };
     public Task WebReady => webReady.Task;
     public string? WebError { get; private set; }
     public Task<string> EvaluateScriptAsync(string script) => storageWeb.CoreWebView2.ExecuteScriptAsync(script);
@@ -36,14 +35,12 @@ public sealed partial class StorageWindow
 
     private void ConfigureWebSurface()
     {
-        IsVisibleChanged+=(_,_)=> {if(IsVisible){Appearance.WindowMotion.ReserveOrigin(this);Appearance.WindowMotion.PrepareOpen(this);}else if(storageWeb.CoreWebView2 is null)Appearance.WindowMotion.Stop(this);};
+        // 7-4a: the page is the 파일 tab of the frame (StorageWindow.Frame.cs); the title bar moves the window and
+        // the page's own header is hidden (storage.html data-frame="product").
         storageWeb.DefaultBackgroundColor=System.Drawing.Color.Transparent;
-        var surface=new Grid();surface.Children.Add(storageWeb);surface.Children.Add(webNotice);surface.Children.Add(windowDragArea);Content=surface;
-        WindowChrome.SetIsHitTestVisibleInChrome(windowDragArea,true);
-        SizeChanged+=(_,_)=>windowDragArea.Width=Math.Max(100,ActualWidth-252);
-        windowDragArea.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed&&IsVisible&&!webClosing&&popupKind is null){e.Handled=true;DragMove();}};
+        fileSurface.Children.Add(storageWeb);fileSurface.Children.Add(webNotice);
         Loaded+=async(_,_)=>await InitializeWebSurfaceAsync();
-        Activated+=(_,_)=>{if(webPrepared)storageWeb.Focus();};
+        Activated+=(_,_)=>{if(webPrepared&&tab==StorageTab.Files)storageWeb.Focus();};
         Closed+=(_,_)=>{webClosing=true;Appearance.WindowMotion.ReleasePreparation(this);webReady.TrySetCanceled();storageWeb.Dispose();};
     }
     private async Task InitializeWebSurfaceAsync()
@@ -80,7 +77,6 @@ public sealed partial class StorageWindow
     {
         if(!webPrepared||webClosing||storageWeb.CoreWebView2 is null)return;
         if(relinkPreview is not null&&popupKind is null&&!IsBusy){managedPath=relinkPreview.Original.Path;popupKind="manage";}
-        windowDragArea.IsHitTestVisible=popupKind is null;
         var registered=session.Items.ToDictionary(i=>i.Path,StringComparer.OrdinalIgnoreCase);
         var managed=registered.TryGetValue(managedPath??"",out var managedItem)?managedItem:null;
         var model = new StorageWebModel("model", Category,
@@ -104,7 +100,7 @@ public sealed partial class StorageWindow
         string action = command!.Type;
         if(action is "appearance-ready" or "appearance-dirty")return;
         if(action=="ready"){webPrepared=true;PublishStorage();return;}
-        if(action=="prepared"){webNotice.Visibility=Visibility.Collapsed;if(IsVisible)storageWeb.Focus();webReady.TrySetResult();PublishStorage();return;}
+        if(action=="prepared"){webNotice.Visibility=Visibility.Collapsed;if(IsVisible&&tab==StorageTab.Files)storageWeb.Focus();webReady.TrySetResult();PublishStorage();return;}
         if(!webReady.Task.IsCompletedSuccessfully||!IsVisible||!IsEnabled||webClosing)return;
         string? path=command.Id,value=command.Value;
         var item=visibleItems.FirstOrDefault(i=>StorageSession.Same(i.Path,path??""));

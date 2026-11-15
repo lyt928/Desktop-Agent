@@ -28,18 +28,10 @@ internal sealed class PlannerWindow : ProductWindow
     private readonly TodoView todo;
     private readonly CalendarView calendar;
     private readonly GanttView timeline;
-    private readonly RadioButton[] tabButtons = new RadioButton[3];
-    private readonly ContentControl tools = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0), Focusable = false };
-    private readonly Border detail;
-    private readonly ContentControl detailContent = new() { Focusable = false };
+    // Tool row, detail panel and status line: the shared tabbed-window frame (7-4a, also used by 펫 창고).
+    private readonly WorkspaceFrame frame = new([("할 일", null), ("캘린더", null), ("타임라인", null)]);
     private readonly NoticePanel notice = new();
     private bool noticeOpen;
-    private readonly Border statusBar;
-    private readonly StatusLine statusLine = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly StackPanel summaryPanel = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Visibility = Visibility.Collapsed };
-    private readonly TextBlock summaryLabel = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly TextBlock summaryText = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Tag = "ThemeTitle" };
-    private Action? statusAction;
     private PlannerTab tab;
 
     private PlannerWindow(PlannerTab initial)
@@ -66,56 +58,23 @@ internal sealed class PlannerWindow : ProductWindow
         };
         timeline.AttachTodos(todo);
 
-        var root = new DockPanel();
         // Top tool row: view tabs | per-tab tools | search · 추가 ▾
-        var toolbar = new DockPanel { Margin = new Thickness(16, 10, 16, 10), LastChildFill = true };
-        DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
-        var group = new StackPanel { Orientation = Orientation.Horizontal };
-        var tabs = new Border { Child = group };
-        tabs.SetResourceReference(StyleProperty, "Ui.TabGroup");
-        DockPanel.SetDock(tabs, Dock.Left); toolbar.Children.Add(tabs);
-        foreach (var (value, label) in new[] { (PlannerTab.Todo, "할 일"), (PlannerTab.Calendar, "캘린더"), (PlannerTab.Timeline, "타임라인") })
-        {
-            var button = new RadioButton { Content = label, GroupName = "planner-view-" + GetHashCode() };
-            button.SetResourceReference(StyleProperty, "Ui.Tab");
-            button.Checked += (_, _) => { if (!switching) Select(value); };
-            tabButtons[(int)value] = button; group.Children.Add(button);
-        }
+        frame.TabRequested += index => Select((PlannerTab)index);
         var add = new Button { Content = AddLabel(), Margin = new Thickness(8, 0, 0, 0) };
         add.SetResourceReference(StyleProperty, "Ui.Button.Primary");
         add.ContextMenu = AddMenu();
         add.Click += (_, _) => { add.ContextMenu.PlacementTarget = add; add.ContextMenu.Placement = PlacementMode.Bottom; add.ContextMenu.IsOpen = true; };
-        DockPanel.SetDock(add, Dock.Right); toolbar.Children.Add(add);
         // Search slot: for now the existing unified search window (decided in 7-4).
         var search = new Button { ToolTip = "검색" };
         search.SetResourceReference(StyleProperty, "Ui.Button.Icon");
         UiPart.SetIcon(search, "search");
         System.Windows.Automation.AutomationProperties.SetName(search, "검색");
         search.Click += (_, _) => UnifiedSearchWindow.Open();
-        DockPanel.SetDock(search, Dock.Right); toolbar.Children.Add(search);
-        toolbar.Children.Add(tools);
-
-        statusLine.ActionClick += (_, _) => statusAction?.Invoke();
-        // Status line: an optional summary ("11월" + "일정 6 · 할 일 4") and the plan-B status (tag · text · [action]).
-        summaryLabel.SetResourceReference(TextBlock.ForegroundProperty, "Theme.muted");
-        summaryText.FontFamily = AppTheme.PixelMonoFont;
-        summaryPanel.Children.Add(summaryLabel); summaryPanel.Children.Add(summaryText);
-        var statusRow = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(summaryPanel, Dock.Left); statusRow.Children.Add(summaryPanel); statusRow.Children.Add(statusLine);
-        statusBar = new Border { BorderThickness = new Thickness(0, 1, 0, 0), MinHeight = 32, Padding = new Thickness(16, 0, 16, 0), Child = statusRow, Visibility = Visibility.Collapsed };
-        statusBar.SetResourceReference(Border.BorderBrushProperty, "Theme.rule");
-        DockPanel.SetDock(statusBar, Dock.Bottom); root.Children.Add(statusBar);
-
-        detail = new Border { Width = 300, BorderThickness = new Thickness(1, 0, 0, 0), Child = detailContent, Visibility = Visibility.Collapsed };
-        detail.SetResourceReference(Border.BorderBrushProperty, "Theme.rule");
-        DockPanel.SetDock(detail, Dock.Right); root.Children.Add(detail);
+        frame.SetActions(new StackPanel { Orientation = Orientation.Horizontal, Children = { search, add } });
 
         // All three views stay in the tree (only one visible) so each keeps its state and save timers like the old windows.
-        var body = new Grid { Children = { todo, calendar, timeline } };
-        var rule = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = body };
-        rule.SetResourceReference(Border.BorderBrushProperty, "Theme.rule");
-        root.Children.Add(rule);
-        Content = root;
+        frame.Body = new Grid { Children = { todo, calendar, timeline } };
+        Content = frame;
 
         notice.Status = (kind, text, action, run) => SetStatus(kind, text, action, run);
         notice.CloseRequested = () => CloseNotice(ask: true);
@@ -179,15 +138,13 @@ internal sealed class PlannerWindow : ProductWindow
         if (Select(PlannerTab.Calendar)) await calendar.NavigateToAsync(date);
     }
 
-    private bool switching;
-
     /// <summary>Switches the visible tab. False when the calendar editor has unsaved values and the user keeps editing.</summary>
     private bool Select(PlannerTab value)
     {
         bool changed = value != tab;
         if (changed && ((tab == PlannerTab.Calendar && !calendar.TryLeaveEditor()) || (tab == PlannerTab.Timeline && !timeline.TryLeaveEditor())))
         {
-            switching = true; tabButtons[(int)tab].IsChecked = true; switching = false;
+            frame.CheckTab((int)tab);
             return false;
         }
         // Leaving a tab closes its detail panel; the status line shows only the visible tab's state.
@@ -195,7 +152,7 @@ internal sealed class PlannerWindow : ProductWindow
         if (changed && tab == PlannerTab.Calendar) calendar.ClearSelection();
         if (changed && tab == PlannerTab.Timeline) timeline.ClearSelection();
         tab = value;
-        if (tabButtons[(int)value].IsChecked != true) { switching = true; tabButtons[(int)value].IsChecked = true; switching = false; }
+        frame.CheckTab((int)value);
         todo.Visibility = value == PlannerTab.Todo ? Visibility.Visible : Visibility.Collapsed;
         calendar.Visibility = value == PlannerTab.Calendar ? Visibility.Visible : Visibility.Collapsed;
         timeline.Visibility = value == PlannerTab.Timeline ? Visibility.Visible : Visibility.Collapsed;
@@ -220,15 +177,10 @@ internal sealed class PlannerWindow : ProductWindow
     }
 
     /// <summary>Middle of the tool row (the 캘린더 / 타임라인 tabs' period and view controls).</summary>
-    internal void SetTools(UIElement? content) => tools.Content = content;
+    internal void SetTools(UIElement? content) => frame.SetTools(content);
 
     /// <summary>Right detail panel (300px; the notice panel 380px); collapsed while empty.</summary>
-    internal void ShowDetail(UIElement? content, double width = 300)
-    {
-        detailContent.Content = content;
-        detail.Width = width;
-        detail.Visibility = content is null ? Visibility.Collapsed : Visibility.Visible;
-    }
+    internal void ShowDetail(UIElement? content, double width = 300) => frame.ShowDetail(content, width);
 
     // A tab's own panel (selection, editors). While the notice panel is open a tab clearing its panel changes
     // nothing, and a tab opening one asks to leave the notice first; if the user keeps editing, the tab's
@@ -344,27 +296,11 @@ internal sealed class PlannerWindow : ProductWindow
     /// Bottom status line, rule 2-1 plan B: a Galmuri Mono tag (알림·완료·주의·오류) is the only colour, one line, no fill,
     /// and an optional text action at the right ("[다시 시도]"). Collapsed while empty.
     /// </summary>
-    internal void SetStatus(StatusKind? kind, string? text, string? actionText = null, Action? action = null)
-    {
-        statusLine.Kind = kind ?? StatusKind.Info;
-        statusLine.Text = text;
-        statusLine.ActionText = action is null ? null : actionText;
-        statusAction = action;
-        statusLine.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
-        UpdateStatusBar();
-    }
+    internal void SetStatus(StatusKind? kind, string? text, string? actionText = null, Action? action = null) =>
+        frame.SetStatus(kind, text, actionText, action);
 
     /// <summary>Left part of the status line: a muted label and Galmuri Mono counts, e.g. "11월" "일정 6 · 할 일 4".</summary>
-    internal void SetSummary(string? label, string? text)
-    {
-        summaryLabel.Text = label ?? string.Empty;
-        summaryText.Text = text ?? string.Empty;
-        summaryPanel.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
-        UpdateStatusBar();
-    }
-
-    private void UpdateStatusBar() => statusBar.Visibility =
-        statusLine.Visibility == Visibility.Visible || summaryPanel.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+    internal void SetSummary(string? label, string? text) => frame.SetSummary(label, text);
 
     private void SetCalendarStatus(StatusKind? kind, string? text, string? actionText, Action? action)
     {

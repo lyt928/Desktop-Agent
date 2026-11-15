@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace DesktopAgent.Features.FileOrganization;
 
-public sealed partial class StorageWindow : Window
+public sealed partial class StorageWindow : DesktopAgent.Appearance.ProductWindow
 {
     private readonly StorageSession session;
     private readonly StorageScanner scanner;
@@ -255,9 +255,11 @@ public sealed class StorageController
     { this.session = session ?? new(new StorageRepository(StorageRepository.DefaultPath)); this.scanner = scanner; }
     private StorageWindow? window;
     public StorageSession Session => session;
-    public StorageWindow Show()
+    /// <summary>Opens 펫 창고 on <paramref name="tab"/> (파일 by default), or brings it forward and switches to that tab.</summary>
+    public StorageWindow Show(StorageTab tab = StorageTab.Files)
     {
         if (window is null) { window = new StorageWindow(session, scanner, Feedback); window.Initialization = window.InitializeAsync(); }
+        window.SelectTab(tab);
         window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         if (window.OpenRefresh.IsCompleted) window.OpenRefresh = window.RefreshAfterOpenAsync();
         window.Activate(); return window;

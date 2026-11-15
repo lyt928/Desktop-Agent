@@ -110,3 +110,10 @@ html,body{margin:0;height:100%;background:transparent}*{box-sizing:border-box}bo
 #storage-directions .pg-window{border-radius:28px;background:var(--ui-surface)}
 #storage-directions .pg-header{background:linear-gradient(140deg,var(--ui-surface-start),transparent)}
 html[data-contrast=high] #storage-directions .pg-window{background:var(--ui-solid)}
+/* 7-4a: the page is the 파일 tab inside the 펫 창고 frame (title bar, '자료 추가' and the window surface come from
+   the frame). Its own header, window card and blur are hidden; everything else is unchanged until 7-4b. */
+#storage-directions[data-frame=product] .pg-header{display:none}
+#storage-directions[data-frame=product] .pg-stage{padding:0;border-radius:0}
+#storage-directions[data-frame=product] .pg-window{height:100vh;border:0;border-radius:0;background:transparent;backdrop-filter:none}
+#storage-directions[data-frame=product] .pg-window::before,#storage-directions[data-frame=product] .pg-window::after{display:none}
+#storage-directions[data-frame=product] .pg-tabs{padding-top:14px}

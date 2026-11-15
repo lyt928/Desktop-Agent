@@ -96,7 +96,9 @@ public static class FeatureCatalog
 
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
             new FeatureEntry("Timer", "포모도로·타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
-            new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available, ClipboardShelfWindow.Open),
+            // 7-4a: the former window is now 펫 창고's 글 tab; the entry keeps its id, name and group (도구).
+            new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available,
+                () => ((App)System.Windows.Application.Current).Storage.Show(DesktopAgent.Features.FileOrganization.StorageTab.Text)),
             new FeatureEntry("UnifiedSearch", "통합 검색", FeatureAvailability.Available, UnifiedSearchWindow.Open) }))
     });
 

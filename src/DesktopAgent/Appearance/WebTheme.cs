@@ -23,7 +23,7 @@ internal static class WebTheme
             long measured=UiPerformanceDiagnostics.Start();
             string CssColor(string role) {var c=AppTheme.Brush(role).Color;return $"#{c.R:X2}{c.G:X2}{c.B:X2}";}
             var tokens=AppTheme.Current.Tokens.ToDictionary(p=>p.Key,p=>SystemParameters.HighContrast?CssColor(p.Key[2..]):p.Value);
-            bool glass=AppTheme.GlassAvailable&&owner is not ProductWindow&&(owner is not Features.FileOrganization.StorageWindow storage||storage.HasGlass);
+            bool glass=AppTheme.GlassAvailable&&owner is not ProductWindow;
             if(!glass)tokens["--surface"]=tokens["--solid"];
             web.PostWebMessageAsJson(JsonSerializer.Serialize(new { type="app-theme",id=AppTheme.Current.Id,name=AppTheme.Current.Name,dark=AppTheme.Current.Dark,glass,tokens,reduced=AppTheme.ReducedMotion,highContrast=SystemParameters.HighContrast }));
             publishedVersion=themeVersion;
