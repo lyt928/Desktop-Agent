@@ -145,7 +145,7 @@ internal sealed class GanttView : UserControl
     {
         if (panel == PanelMode.EditEvent && eventEditorDirty?.Invoke() == true)
         {
-            var answer = ProductDialog.Show(Host, "저장 안 한 일정 변경 버리기 · '아니요'면 계속 편집", "편집 중",
+            var answer = ProductDialog.Show(Host, "저장 안 한 일정 변경 버리기\n'아니요'면 계속 편집", "편집 중",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return false;
         }

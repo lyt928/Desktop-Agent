@@ -317,7 +317,7 @@ public sealed partial class StorageWindow
         var remove = new MenuItem { Header = "분류 제거", IsEnabled = CanMutate, Icon = MenuIcon("trash") };
         remove.Click += async (_, _) =>
         {
-            if (Confirm("이 분류의 연결만 제거 · 자료와 원본은 그대로", "분류 제거"))
+            if (Confirm("이 분류의 연결만 제거\n자료와 원본은 그대로", "분류 제거", danger: true))
                 await ChangeAsync(() => session.DeleteCategoryAsync(category.Id), "분류 제거됨 · 자료와 원본 그대로");
         };
         menu.Items.Add(rename); menu.Items.Add(remove);
@@ -782,17 +782,17 @@ public sealed partial class StorageWindow
         return menu;
     }
 
-    private bool Confirm(string message, string title) =>
-        ProductDialog.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    private bool Confirm(string message, string title, bool danger = false) =>
+        ProductDialog.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, danger) == MessageBoxResult.Yes;
 
     // The former 'unregister' with its confirmation (folders release their own members only).
     private async Task UnregisterOneAsync(StorageItem item)
     {
         if (!CanMutate) return;
         string message = item.IsDirectory
-            ? "이 폴더를 통한 하위 자료 창고 등록 해제 · 따로 등록한 하위 자료는 유지 · 다시 등록하기 전까지 원본 확인으로 돌아오지 않음 · 원본은 그대로"
-            : "모든 분류와 폴더에서 이 자료의 창고 등록 해제 · 다시 등록하기 전까지 원본 확인으로 돌아오지 않음 · 원본은 그대로";
-        if (!Confirm(message, "창고 등록 해제")) return;
+            ? "이 폴더를 통한 하위 자료 창고 등록 해제\n따로 등록한 하위 자료는 유지 · 다시 등록하기 전까지 원본 확인으로 돌아오지 않음 · 원본은 그대로"
+            : "모든 분류와 폴더에서 이 자료의 창고 등록 해제\n다시 등록하기 전까지 원본 확인으로 돌아오지 않음 · 원본은 그대로";
+        if (!Confirm(message, "창고 등록 해제", danger: true)) return;
         var target = session.Items.FirstOrDefault(i => StorageSession.Same(i.Path, item.Path));
         if (target is null) { Notice("이미 등록 해제된 자료"); return; }
         await ChangeAsync(() => session.UnregisterAsync(target), "창고 등록 해제됨 · 원본 그대로");
@@ -805,8 +805,8 @@ public sealed partial class StorageWindow
         var registered = session.Items.ToDictionary(i => i.Path, StringComparer.OrdinalIgnoreCase);
         var names = removalPreview.Select(p => registered.TryGetValue(p, out var i) ? i.Name + (i.IsDirectory ? " · 폴더" : "") : System.IO.Path.GetFileName(p)).ToArray();
         string list = string.Join("\n", names.Take(12)) + (names.Length > 12 ? $"\n외 {names.Length - 12}개" : "");
-        string message = $"선택 {names.Length}개 창고 등록 해제 · 원본은 그대로\n폴더는 그 폴더를 통한 하위 등록도 해제 · 따로 등록한 하위 자료는 유지\n\n{list}";
-        if (!Confirm(message, $"선택 {names.Length}개 등록 해제")) { removalPreview = []; removalScope = null; return; }
+        string message = $"선택 {names.Length}개 창고 등록 해제\n원본은 그대로 · 폴더는 그 폴더를 통한 하위 등록도 해제 · 따로 등록한 하위 자료는 유지\n\n{list}";
+        if (!Confirm(message, $"선택 {names.Length}개 등록 해제", danger: true)) { removalPreview = []; removalScope = null; return; }
         _ = ConfirmRemovalAsync();
     }
 
@@ -936,7 +936,7 @@ public sealed partial class StorageWindow
             AutomationProperties.SetName(remove, category.Name + " 분류에서 빼기");
             remove.Click += async (_, _) =>
             {
-                if (!Confirm("이 분류에서 이 자료와 하위 범위 빼기 · 다른 분류·창고 등록·원본은 그대로", "분류에서 빼기")) return;
+                if (!Confirm("이 분류에서 이 자료와 하위 범위 빼기\n다른 분류·창고 등록·원본은 그대로", "분류에서 빼기")) return;
                 var target = session.Items.FirstOrDefault(i => StorageSession.Same(i.Path, item.Path));
                 if (target is not null) await ChangeAsync(() => session.RemoveCategoryAsync(target, category.Id), $"{category.Name} 분류에서 뺌");
             };

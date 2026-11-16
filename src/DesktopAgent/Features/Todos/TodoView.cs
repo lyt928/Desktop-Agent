@@ -36,7 +36,7 @@ internal sealed class TodoView : UserControl
     internal static Action<Window, string> ReportError = (owner, message) => ProductDialog.Show(owner, message);
     internal static Func<TodoStore> CreateStore = () => new TodoStore(((App)Application.Current).WorkItems, TodoStoragePaths.LegacyTodoPath);
     internal static Func<Window, bool> ConfirmReload = owner => ProductDialog.Show(owner,
-        "저장 안 된 편집을 버리고 최신 목록 읽기 · 필요한 내용은 먼저 복사", "새로 읽기", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
+        "저장 안 된 편집을 버리고 최신 목록 읽기\n필요한 내용은 먼저 복사", "새로 읽기", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
     private readonly TodoEditorSession editor = new(CreateStore());
     private List<TodoItem> tasks => editor.Items;
 
@@ -669,8 +669,8 @@ internal sealed class TodoView : UserControl
     private bool PurgeAsk(TodoItem item)
     {
         if (!ConfirmScheduleDiscard()) return false;
-        var answer = ProductDialog.Show(Host, $"‘{item.Title}’ 할 일 완전히 삭제 · 되돌릴 수 없음", "완전히 삭제 확인",
-            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        var answer = ProductDialog.Show(Host, $"‘{item.Title}’ 할 일 완전히 삭제\n되돌릴 수 없음", "완전히 삭제 확인",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, danger: true);
         if (answer != MessageBoxResult.Yes) return false;
         tasks.Remove(item);
         scheduleDrafts.Remove(item);

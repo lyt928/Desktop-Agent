@@ -135,8 +135,8 @@ public sealed partial class SettingsWindow : ProductWindow
 
     private void ConfirmExit()
     {
-        if (ProductDialog.Show(this, "Desktop Agent 종료 · 오리와 열린 창이 모두 닫힘", "앱 종료",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (ProductDialog.Show(this, "Desktop Agent 종료\n오리와 열린 창이 모두 닫힘", "앱 종료",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, danger: true) != MessageBoxResult.Yes) return;
         Close(); exit();
     }
 

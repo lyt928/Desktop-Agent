@@ -49,6 +49,8 @@ public partial class App
             while (scheduleRegistration?.Busy == true) await Task.Delay(25);
             if (!await Features.Todos.TodoView.FlushForShutdownAsync()) return;
             shutdownCommitted = true;
+            // 7-8: from here windows are closed for good; no close motion (hidden windows must not flash).
+            Appearance.WindowMotion.ClosingSuppressed = true;
             await ReleaseAsync("sources", () => { StopSources(); return Task.CompletedTask; });
             // Every release is observed independently: one failure must not strand later owners.
             await ReleaseAsync("chat", async () => { if (chat is not null) await chat.ShutdownAsync(); });

@@ -171,7 +171,7 @@ internal sealed class NoticePanel : UserControl
     internal bool TryLeave()
     {
         if (!IsDirty) return true;
-        var answer = ProductDialog.Show(Host, "공지 분석 내용 버리기 · '아니요'면 계속 편집", "공지에서 찾기",
+        var answer = ProductDialog.Show(Host, "공지 분석 내용 버리기\n'아니요'면 계속 편집", "공지에서 찾기",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         return answer == MessageBoxResult.Yes;
     }

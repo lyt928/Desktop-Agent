@@ -113,8 +113,8 @@ public sealed partial class RecordingWindow
         {
             // Same rule as before: nothing is discarded until confirmed, and recording continues meanwhile.
             if (!Session.Active || busy) return;
-            var answer = ProductDialog.Show(this, "지금 녹음 버리기 · 저장 안 됨 · 되돌릴 수 없음\n확인 전까지 녹음 계속", "녹음 버리기",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            var answer = ProductDialog.Show(this, "지금 녹음 버리기\n저장 안 됨 · 되돌릴 수 없음 · 확인 전까지 녹음 계속", "녹음 버리기",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, danger: true);
             if (answer != MessageBoxResult.Yes) return;
             await RunAsync(async () =>
             {
@@ -233,7 +233,7 @@ public sealed partial class RecordingWindow
         MoreItem("전체 복사", () => { CopyCurrent(); return Task.CompletedTask; }, "복사됨");
         MoreItem("최근 파일 작업", () =>
         {
-            ProductDialog.Show(this, history.Text.Length == 0 ? "최근 파일 작업 없음" : history.Text, "최근 파일 작업");
+            ProductDialog.Show(this, history.Text.Length == 0 ? "최근 파일 작업 없음" : $"파일 작업 {history.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length}건\n" + history.Text, "최근 파일 작업");
             return Task.CompletedTask;
         });
 

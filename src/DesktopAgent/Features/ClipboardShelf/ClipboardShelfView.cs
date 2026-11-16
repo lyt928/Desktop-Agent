@@ -194,8 +194,8 @@ internal sealed class ClipboardShelfView : Grid
 
     private async Task DeleteAsync(ShelfEntry item)
     {
-        if (ProductDialog.Show(Owner?.Invoke(), "선택한 글 삭제 · 되돌릴 수 없음", "글 삭제",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (ProductDialog.Show(Owner?.Invoke(), "선택한 글 삭제\n되돌릴 수 없음", "글 삭제",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, danger: true) != MessageBoxResult.Yes) return;
         bool removed = await store.DeleteAsync(item.Id);
         await ReloadAsync(null);
         SetStatus(removed ? StatusKind.Success : StatusKind.Warning, removed ? "삭제됨" : "이미 없는 글 · 목록 다시 읽음");

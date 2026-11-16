@@ -395,7 +395,7 @@ public sealed partial class SettingsWindow
         try
         {
             var rows = await RecordingAiUsage.EntriesAsync();
-            string text = rows.Length == 0 ? "사용 기록 없음" : string.Join("\n", rows.Take(30).Select(x =>
+            string text = rows.Length == 0 ? "사용 기록 없음" : $"AI 사용 {rows.Length}건\n" + string.Join("\n", rows.Take(30).Select(x =>
                 $"{x.IssuedAt.ToLocalTime():MM.dd HH:mm} · {(x.Operation == "recording.summary" ? "요약" : x.Operation == "recording.transcribe" ? "전사" : x.Operation)} · " +
                 (x.SettledMicroUsd is long settled ? RecordingAiUsage.Dollars(settled, "0.0000") : "정산 전 " + RecordingAiUsage.Dollars(x.ReservedMicroUsd, "0.0000"))))
                 + (rows.Length > 30 ? $"\n외 {rows.Length - 30}개" : "");

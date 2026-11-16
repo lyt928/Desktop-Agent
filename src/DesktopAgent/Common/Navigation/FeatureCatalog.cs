@@ -91,12 +91,10 @@ public static class FeatureCatalog
             new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew) })),
 
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
-            new FeatureEntry("Timer", "포모도로·타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
-            // 7-4a: the former window is now 펫 창고's 글 tab; the entry keeps its id, name and group (도구).
-            new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available,
-                () => ((App)System.Windows.Application.Current).Storage.Show(DesktopAgent.Features.FileOrganization.StorageTab.Text)) }))
-            // 7-4c: '통합 검색' was removed (planner search · 펫 창고 글 search). A stored hidden id 'UnifiedSearch' is
-            // skipped on load by MenuVisibility (unknown ids are ignored), so old settings still load.
+            new FeatureEntry("Timer", "포모도로·타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()) }))
+            // Removed entries: '통합 검색' (7-4c) and '클립보드 서랍' (7-8; the 글 tab opens only inside 펫 창고).
+            // Stored hidden ids 'UnifiedSearch' / 'ClipboardShelf' are skipped on load by MenuVisibility (unknown ids
+            // are ignored and dropped at the next save), so old settings still load.
     });
 
 }

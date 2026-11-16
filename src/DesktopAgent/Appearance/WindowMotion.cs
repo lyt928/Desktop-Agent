@@ -31,6 +31,11 @@ internal static class WindowMotion
     internal static bool IsActive(Window window)=>active.ContainsKey(window);
     internal static bool IsPreparing(Window window)=>preparing.ContainsKey(window);
     internal static bool IsPresenting(Window window)=>IsActive(window)||IsPreparing(window);
+    /// <summary>
+    /// 7-8: set once app shutdown is committed. Every close then happens without motion, so windows that were only
+    /// hidden (planner, storage, dashboard, …) never flash their last frame while the app closes them.
+    /// </summary>
+    internal static bool ClosingSuppressed {get;set;}
     internal static event Action<Window>? TransitionChanged;
     /// <summary>Binds the most recent <see cref="From"/> point (if fresh) to a window that is about to show.</summary>
     internal static void ReserveOrigin(Window target)
@@ -66,6 +71,12 @@ internal static class WindowMotion
     private static void Play(Window target,bool opening)
     {
         if(!opening&&IsPreparing(target)){ReleasePreparation(target);return;}
+        // 7-8: a hidden (or minimized) window has nothing on screen to fade out; closing it must not put its last
+        // frame back on screen. During app shutdown no close motion runs at all.
+        if(!opening&&(ClosingSuppressed||!target.IsVisible||target.WindowState==WindowState.Minimized)){
+            if(active.Remove(target,out var running))running();
+            ReleasePreparation(target);return;
+        }
         if(active.Remove(target,out var previous))previous();
         // Reduced motion (app setting or OS): appear and disappear at once.
         if(AppTheme.ReducedMotion||target.ActualWidth<1||target.ActualHeight<1||target.WindowState!=WindowState.Normal){ReleasePreparation(target);return;}

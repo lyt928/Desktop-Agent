@@ -140,7 +140,7 @@ internal sealed class ClipboardShelfStore
         var document = JsonSerializer.Deserialize<ShelfDocument>(File.ReadAllText(path))
             ?? throw new InvalidDataException("글 목록 형식 오류");
         if (document.Version != 1 || document.Items is null)
-            throw new InvalidDataException("지원하지 않는 클립보드 서랍 형식이에요. 원본 파일은 유지했습니다.");
+            throw new InvalidDataException("지원하지 않는 글 목록 형식 · 원본 파일 유지");
         // Older saved entries use the current classification rules without changing their text.
         return document.Items.Select(item => item with { Kind = Classify(item.Text) }).ToList();
     }

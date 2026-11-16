@@ -120,7 +120,7 @@ internal sealed partial class PlannerWindow : ProductWindow
             }
             return current;
         }
-        catch (Exception ex) { ProductDialog.Show("계획 창을 열지 못함 · " + ex.Message); return null; }
+        catch (Exception ex) { ProductDialog.Show("계획 창을 열지 못함\n" + ex.Message); return null; }
     }
 
     /// <summary>Opens the 캘린더 tab on a date (search results, timeline bars).</summary>

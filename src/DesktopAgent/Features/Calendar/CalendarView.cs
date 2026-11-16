@@ -191,7 +191,7 @@ public sealed class CalendarView : UserControl
     {
         if (panel == PanelMode.EditEvent && eventEditorDirty?.Invoke() == true)
         {
-            var answer = ProductDialog.Show(Host, "저장 안 한 일정 변경 버리기 · '아니요'면 계속 편집", "편집 중",
+            var answer = ProductDialog.Show(Host, "저장 안 한 일정 변경 버리기\n'아니요'면 계속 편집", "편집 중",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return false;
         }
@@ -1061,8 +1061,8 @@ public sealed class CalendarView : UserControl
     private async Task DeleteEventAsync(WorkItem item, DateOnly date, EventEditorHooks hooks)
     {
         if (busy) return;
-        var answer = ProductDialog.Show(Host, $"‘{item.Title}’ 일정 완전히 삭제 · 되돌릴 수 없음", "일정 삭제 확인",
-            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        var answer = ProductDialog.Show(Host, $"‘{item.Title}’ 일정 완전히 삭제\n되돌릴 수 없음", "일정 삭제 확인",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, danger: true);
         if (answer != MessageBoxResult.Yes) return;
         busy = true; SetBusyState();
         bool deleted = false;
@@ -1091,7 +1091,7 @@ public sealed class CalendarView : UserControl
     private async Task MoveEventToTodoAsync(WorkItem item, DateOnly date, EventEditorHooks hooks)
     {
         if (busy || item.Type != WorkItemType.Event) return;
-        var answer = ProductDialog.Show(Host, $"‘{item.Title}’ 일정을 할 일로 옮기기 · 캘린더에도 계속 표시",
+        var answer = ProductDialog.Show(Host, $"‘{item.Title}’ 일정을 할 일로 옮기기\n캘린더에도 계속 표시",
             "할 일로 옮기기", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
         await ApplyTodoChangeAsync(item, current => provider.UpdateAsync(CalendarTodoBridge.ConvertEvent(current)), "할 일로 옮김 · 캘린더에도 계속 표시", hooks.Status);
