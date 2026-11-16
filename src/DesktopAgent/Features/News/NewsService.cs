@@ -13,7 +13,7 @@ public sealed class NewsService : IAsyncDisposable
     private readonly GNewsClient client;
     private readonly Func<Task<string?>> readKey;
     private readonly Func<DateTimeOffset> clock;
-    private readonly Action<string>? notify;
+    private readonly Action<DesktopAgent.Common.Notifications.DuckNotice>? notify;
     private readonly SemaphoreSlim gate = new(1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly Task initialization;
@@ -29,7 +29,7 @@ public sealed class NewsService : IAsyncDisposable
     public DateTimeOffset? LastUpdated => Preferences.Categories.Select(c => state.Batches.GetValueOrDefault(Preferences.Key(c))?.CollectedAt).Min();
     public bool Stale => Preferences.Categories.Any(c => !state.Batches.TryGetValue(Preferences.Key(c), out var b) || !Fresh(b));
     public int RequestsToday => state.QuotaDay == clock().UtcDateTime.ToString("yyyy-MM-dd") ? state.Requests : 0;
-    public NewsService(NewsStore store, GNewsClient client, Func<Task<string?>>? readKey = null, Func<DateTimeOffset>? clock = null, Action<string>? notify = null)
+    public NewsService(NewsStore store, GNewsClient client, Func<Task<string?>>? readKey = null, Func<DateTimeOffset>? clock = null, Action<DesktopAgent.Common.Notifications.DuckNotice>? notify = null)
     {
         this.store = store; this.client = client; this.readKey = readKey ?? NewsApiSettings.ReadAsync;
         this.clock = clock ?? (() => DateTimeOffset.UtcNow); this.notify = notify;
@@ -42,6 +42,8 @@ public sealed class NewsService : IAsyncDisposable
         state = await store.LoadAsync(); Message = store.Error ?? "저장된 뉴스를 확인했습니다.";
     }
     private bool Fresh(NewsBatch batch) => clock() >= batch.CollectedAt && clock() - batch.CollectedAt < Preferences.Lifetime;
+    /// <summary>Whether a key is registered; reads the key source only, never contacts GNews.</summary>
+    public async Task<bool> HasKeyAsync() => !string.IsNullOrWhiteSpace(await readKey());
     public async Task TickAsync()
     {
         await initialization;
@@ -109,8 +111,11 @@ public sealed class NewsService : IAsyncDisposable
             { state = state with { RetryAfter = clock().AddMinutes(15) }; await store.SaveAsync(state); }
             Message = errors.Count > 0 ? (succeeded > 0 ? "일부 분야를 갱신했습니다. " : "") + string.Join(" ", errors.Distinct())
                 : Articles.Length == 0 ? "선택한 조건의 기사가 없습니다. 국가·언어·분야를 변경해 보세요." : "주요 뉴스를 갱신했습니다.";
-            if (succeeded > 0 && Preferences.Notifications && Articles.Any(a => !old.Any(b => b.Id == a.Id || NewsArticles.Similar(a.Title, b.Title))))
-                notify?.Invoke("새 주요 뉴스가 도착했어요.");
+            // Same rule as before; 7-7a shows a newspaper icon with the number of new articles.
+            int fresh = Articles.Count(a => !old.Any(b => b.Id == a.Id || NewsArticles.Similar(a.Title, b.Title)));
+            if (succeeded > 0 && Preferences.Notifications && fresh > 0)
+                notify?.Invoke(new("news", "newspaper", "accent-text", [new(fresh.ToString(System.Globalization.CultureInfo.InvariantCulture))],
+                    $"새 주요 뉴스 {fresh}건", DesktopAgent.Common.Notifications.DuckNoticeTarget.News));
         }
         catch (OperationCanceledException) { Message = "뉴스 갱신을 중지했습니다."; }
         finally { Busy = false; gate.Release(); if (!disposed) Changed?.Invoke(); }

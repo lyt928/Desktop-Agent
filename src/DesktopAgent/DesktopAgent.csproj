@@ -29,7 +29,7 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\Fonts\*.ttf" />
-    <Content Include="Assets\Fonts\LICENSE-Pretendard.txt;Assets\Themes.json;WebUI\*.woff2" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\LICENSE-Pretendard.txt;Assets\Fonts\LICENSE-HadaSans.txt;Assets\Fonts\LICENSE-Galmuri.txt;Assets\Icons\LICENSE-Lucide.txt;Assets\Themes.json;WebUI\*.woff2" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\weather-api.local.json" Link="weather-api.local.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Condition="Exists('..\..\weather-api.local.json')" />
     <Content Include="Assets\Character\character.json;Assets\Character\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="WebUI\*.html;WebUI\*.js;WebUI\*.css" Exclude="WebUI\input.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

@@ -37,7 +37,11 @@ public partial class CharacterWindow : Window
     public bool IsNotificationSuppressed => Mode == CompanionMode.Focus;
     public bool IsDotBubbleVisible => DotBubble.Visibility == Visibility.Visible;
     public bool IsNotificationVisible => NotificationBubble.IsOpen;
-    public string NotificationMessage => NotificationText.Text;
+    /// <summary>The shown notice's sentence (tooltip and screen-reader name).</summary>
+    public string NotificationMessage => currentNotice?.Speech ?? "";
+    private Common.Notifications.DuckNotice? currentNotice;
+    /// <summary>Clicking a duck notice opens its window (timer, news, weather — 7-7a).</summary>
+    public Action<Common.Notifications.DuckNoticeTarget>? NoticeOpened { get; set; }
     public bool IsTimerBadgeVisible => TimerBadge.IsOpen;
     public string TimerBadgeTime => TimerBadgeText.Text;
     private bool timerBadgeActive;
@@ -108,11 +112,22 @@ public partial class CharacterWindow : Window
             poseMilliseconds += seconds * 1000;
             UpdatePose();
         };
-        bubbleTimer.Tick += (_, _) => HideBubble();
+        bubbleTimer.Tick += (_, _) => { if (NotificationBubble.IsOpen) FadeOutNotification(); else HideBubble(); };
+        // 7-7a: the notice can be clicked (opens its window) but never takes activation.
         NotificationBubble.Opened += (_, _) => {
-            if (PresentationSource.FromVisual(NotificationText) is HwndSource source)
-                NativeWindow.Configure(source.Handle, clickThrough: true);
+            if (PresentationSource.FromVisual(NotificationCard) is HwndSource source)
+                NativeWindow.Configure(source.Handle);
         };
+        NotificationCard.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            var target = currentNotice?.Opens ?? Common.Notifications.DuckNoticeTarget.None;
+            HideBubble();
+            if (target != Common.Notifications.DuckNoticeTarget.None) NoticeOpened?.Invoke(target);
+        };
+        PaintChrome();
+        Appearance.AppTheme.Changed += PaintChrome;
+        Closed += (_, _) => Appearance.AppTheme.Changed -= PaintChrome;
         TimerBadge.Opened += (_, _) => {
             TimerBadge.HorizontalOffset = (ActualWidth - ((FrameworkElement)TimerBadge.Child).ActualWidth) / 2;
             if (PresentationSource.FromVisual(TimerBadgeText) is HwndSource source)
@@ -140,8 +155,8 @@ public partial class CharacterWindow : Window
         PreviewKeyDown += OnPlayKeyDown;
         PreviewKeyUp += OnPlayKeyUp;
         EndManualButton.Click += (_, _) => SetMode(CompanionMode.Normal);
-        MouseEnter += (_, _) => { if (Mode == CompanionMode.Manual) EndManualButton.Visibility = Visibility.Visible; };
-        MouseLeave += (_, _) => EndManualButton.Visibility = Visibility.Collapsed;
+        MouseEnter += (_, _) => { if (Mode == CompanionMode.Manual) ManualBar.Visibility = Visibility.Visible; };
+        MouseLeave += (_, _) => ManualBar.Visibility = Visibility.Collapsed;
         Deactivated += (_, _) => { if (Mode == CompanionMode.Manual) SetMode(CompanionMode.Normal); };
         MouseLeftButtonDown += OnPress;
         MouseMove += OnMove;
@@ -238,9 +253,23 @@ public partial class CharacterWindow : Window
         DotBubble.Visibility = Visibility.Collapsed;
         storageBubble = false;
         StorageCue.Visibility = Visibility.Collapsed;
+        StopStorageSpin();
         BubbleDots.Visibility = Visibility.Visible;
         if (!storageDragOver) ToolTip = null;
+        NotificationCard.BeginAnimation(OpacityProperty, null); NotificationCard.Opacity = 1;
+        NotificationShift.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null); NotificationShift.Y = 0;
         NotificationBubble.IsOpen = false;
+        currentNotice = null;
+    }
+
+    // B2 border (accent → accent-2, 1px) on every bubble cell; the plain edge in high contrast. Repainted on theme change.
+    private void PaintChrome()
+    {
+        System.Windows.Media.Brush border = SystemParameters.HighContrast ? Appearance.AppTheme.Brush("edge")
+            : new System.Windows.Media.LinearGradientBrush(Appearance.AppTheme.Brush("accent").Color, Appearance.AppTheme.Brush("accent-2").Color,
+                new Point(0, 0), new Point(1, 1));
+        if (border.CanFreeze) border.Freeze();
+        foreach (var cell in new[] { DotBubble, NotificationCard, ManualBar, TimerBadgeCard }) cell.BorderBrush = border;
     }
 
     public void SetTimerBadge(string? time, bool paused = false)
@@ -272,16 +301,60 @@ public partial class CharacterWindow : Window
         finally { positioningBadge = false; }
     }
 
-    public bool ShowNotification(string text)
+    /// <summary>
+    /// Draws a duck notice (7-7a): icon in its colour, Galmuri Mono values, optional badge; the sentence is the tooltip
+    /// and screen-reader name. Same suppression as before (hidden, menu open, focus mode).
+    /// </summary>
+    public bool ShowNotification(Common.Notifications.DuckNotice notice)
     {
-        if (!IsVisible || menuOpen || IsNotificationSuppressed || string.IsNullOrWhiteSpace(text)) return false;
+        if (!IsVisible || menuOpen || IsNotificationSuppressed || notice is null) return false;
         HideBubble();
         bubblePending = false;
-        NotificationText.Text = text;
+        currentNotice = notice;
+        NotificationContent.Children.Clear();
+        var icon = new Appearance.LucideIcon { Kind = notice.Icon, Size = 16, VerticalAlignment = VerticalAlignment.Center };
+        icon.SetResourceReference(Appearance.LucideIcon.ForegroundProperty, "Theme." + notice.IconColor);
+        NotificationContent.Children.Add(icon);
+        if (notice.Badge is not null)
+        {
+            var badge = new Appearance.LucideIcon { Kind = notice.Badge, Size = 16, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+            badge.SetResourceReference(Appearance.LucideIcon.ForegroundProperty, "Theme." + (notice.BadgeColor ?? "muted"));
+            NotificationContent.Children.Add(badge);
+        }
+        foreach (var value in notice.Values)
+        {
+            var text = new System.Windows.Controls.TextBlock { Text = value.Text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+            text.SetResourceReference(System.Windows.Controls.TextBlock.FontFamilyProperty, "Theme.PixelMonoFont");
+            text.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Theme." + (value.Color ?? "ink"));
+            NotificationContent.Children.Add(text);
+        }
+        NotificationCard.ToolTip = notice.Speech;
+        System.Windows.Automation.AutomationProperties.SetName(NotificationCard, notice.Speech);
+        NotificationCard.Cursor = notice.Opens == Common.Notifications.DuckNoticeTarget.None ? null : System.Windows.Input.Cursors.Hand;
         NotificationBubble.IsOpen = true;
+        // M2 'sub': 6px rise + fade, 160ms; reduced motion shows it at once.
+        if (!Appearance.AppTheme.ReducedMotion)
+        {
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            NotificationCard.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, Appearance.MotionTokens.Sub) { EasingFunction = ease });
+            NotificationShift.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(Appearance.MotionTokens.SlideSmall, 0, Appearance.MotionTokens.Sub) { EasingFunction = ease });
+        }
         bubbleTimer.Interval = TimeSpan.FromSeconds(5);
         bubbleTimer.Start();
         return true;
+    }
+
+    // Closing: 120ms fade (ease-in), then the bubble is removed; reduced motion removes it at once.
+    private void FadeOutNotification()
+    {
+        bubbleTimer.Stop();
+        if (Appearance.AppTheme.ReducedMotion) { HideBubble(); return; }
+        var fade = new System.Windows.Media.Animation.DoubleAnimation(0, Appearance.MotionTokens.Close)
+            { EasingFunction = new System.Windows.Media.Animation.QuadraticEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn } };
+        var shown = currentNotice;
+        fade.Completed += (_, _) => { if (ReferenceEquals(shown, currentNotice)) HideBubble(); };
+        NotificationCard.BeginAnimation(OpacityProperty, fade);
     }
 
     private void Tick()

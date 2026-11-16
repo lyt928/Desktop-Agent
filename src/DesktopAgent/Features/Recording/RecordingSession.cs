@@ -63,7 +63,7 @@ public sealed class RecordingSession(RecordingStore store)
     {
         lock (gate)
         {
-            if (input != null) { source.Dispose(); throw new InvalidOperationException("이미 녹음 중입니다."); }
+            if (input != null) { source.Dispose(); throw new InvalidOperationException("이미 녹음 중"); }
             try
             {
                 var info = store.Create(device, false); id = info.Id;
@@ -156,7 +156,7 @@ public sealed class RecordingSession(RecordingStore store)
             lock (gate)
             {
                 if (input is null || writer is null || id is null)
-                    throw new InvalidOperationException("현재 녹음이 이미 종료되었거나 저장 중입니다.");
+                    throw new InvalidOperationException("녹음이 이미 끝났거나 저장 중");
                 store.MarkCaptureForDiscard(id);
                 discardRequested = true;
             }

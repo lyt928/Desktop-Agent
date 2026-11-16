@@ -24,9 +24,10 @@ internal sealed class TrayController : IDisposable
     {
         this.character = character;
         this.exit = exit;
-        menu.BackColor = Color.FromArgb(245, 249, 252);
-        menu.ForeColor = Color.FromArgb(36, 66, 87);
-        menu.Font = new Font("Malgun Gothic", 9f);
+        // 7-7d: themed renderer and Hada Sans 13px (system default font when it cannot be loaded).
+        if (TrayMenuFont.Create() is { } font) menu.Font = font;
+        ApplyRenderer();
+        DesktopAgent.Appearance.AppTheme.Changed += ApplyRenderer;
         character.PreviewMouseDown += OnCharacterPointerDown;
         // Only an explicitly opened menu takes foreground. The character stays non-activating.
         // Without foreground ownership, clicking another app may not dismiss a popup
@@ -37,18 +38,18 @@ internal sealed class TrayController : IDisposable
         menu.Opening += (_, _) => { radial?.Dismiss(false); assetStatus.Text = character.AssetStatus; character.SetMenuOpen(true); };
         menu.Closed += (_, _) => character.SetMenuOpen(settings?.IsVisible == true);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("캐릭터 표시(&S)", null, (_, _) => character.Show());
-        menu.Items.Add("캐릭터 숨김(&H)", null, (_, _) => character.Hide());
+        menu.Items.Add("오리 보이기(&S)", null, (_, _) => character.Show());
+        menu.Items.Add("오리 숨기기(&H)", null, (_, _) => character.Hide());
         menu.Items.Add("주 화면으로 가져오기(&R)", null, (_, _) =>
         {
             character.Show();
             character.ReturnToPrimaryScreen();
         });
         menu.Items.Add(new ToolStripSeparator());
-        var modes = new ToolStripMenuItem("캐릭터 · 동반 모드(&M)");
+        var modes = new ToolStripMenuItem("오리(&M)");
         foreach (var (label, mode) in new[] {
-            ("같이 보기 (기존)", CompanionMode.WatchTogether),
-            ("집중", CompanionMode.Focus) })
+            ("같이 보기", CompanionMode.WatchTogether),
+            ("집중 모드", CompanionMode.Focus) })
         {
             var item = new ToolStripMenuItem(label, null, (_, _) => character.ToggleMode(mode));
             modes.DropDownItems.Add(item);
@@ -62,10 +63,11 @@ internal sealed class TrayController : IDisposable
                 ((ToolStripMenuItem)modes.DropDownItems[i]).Checked = (int)character.Mode == i + 1;
         };
         modes.DropDownItems.Add(new ToolStripSeparator());
-        modes.DropDownItems.Add(new ToolStripMenuItem("직접 조작 · 방향키 / Esc 종료", null,
-            (_, _) => { menu.Close(); character.ToggleManualControl(); }) { Name = "Character_Manual" });
-        modes.DropDownItems.Add(new ToolStripMenuItem("Dance · 10초 춤추기", null,
-            (_, _) => { menu.Close(); character.StartDance(); }) { Name = "Character_Dance" });
+        modes.DropDownItems.Add(new ToolStripMenuItem("직접 조작", null,
+            (_, _) => { menu.Close(); character.ToggleManualControl(); }) { Name = "Character_Manual", ToolTipText = "방향키로 이동 · Esc로 끝" });
+        modes.DropDownItems.Add(new ToolStripMenuItem("춤추기", null,
+            (_, _) => { menu.Close(); character.StartDance(); }) { Name = "Character_Dance", ToolTipText = "10초 동안" });
+        modes.DropDown.ShowItemToolTips = true;
         foreach (var group in FeatureCatalog.Groups)
         {
             var category = new ToolStripMenuItem(group.Label) { Name = "Category_" + group.Id };
@@ -108,6 +110,22 @@ internal sealed class TrayController : IDisposable
         };
         icon.DoubleClick += (_, _) => character.Show();
         icon.MouseUp += (_, e) => { if(e.Button == MouseButtons.Right) ShowMenu(); };
+    }
+
+    // Theme renderer, or the system one in high contrast; repainted when the theme changes.
+    private void ApplyRenderer()
+    {
+        menu.Renderer = System.Windows.SystemParameters.HighContrast ? new ToolStripProfessionalRenderer() : new TrayMenuRenderer();
+        foreach (ToolStripItem item in menu.Items) Pad(item);
+        menu.Invalidate();
+        static void Pad(ToolStripItem item)
+        {
+            if (item is ToolStripMenuItem menuItem)
+            {
+                menuItem.Padding = new Padding(4, 7, 4, 7); // about 32px rows
+                foreach (ToolStripItem child in menuItem.DropDownItems) Pad(child);
+            }
+        }
     }
 
     private static Icon CreateDuckIcon()
@@ -171,15 +189,21 @@ internal sealed class TrayController : IDisposable
         menu.Show(point);
         if(group!=null&&menu.Items["Category_"+group] is ToolStripMenuItem category)category.ShowDropDown();
     }
-    private void ShowSettings()
+    private void ShowSettings() => ShowSettings(null);
+    /// <summary>Opens 설정, optionally on a page (e.g. "Subtitles" from the subtitle band, 7-7c).</summary>
+    internal void ShowSettings(string? page)
     {
         if (suspended) return;
         radial?.Dismiss(false);
 
-        if (settings?.IsVisible == true) { settings.Activate(); return; }
-        settings = new SettingsWindow(character, exit);
-        settings.Closed += (_, _) => settings = null;
-        settings.Open();
+        if (settings?.IsVisible != true)
+        {
+            settings = new SettingsWindow(character, exit);
+            settings.Closed += (_, _) => settings = null;
+            settings.Open();
+        }
+        else settings.Activate();
+        if (page is not null) settings.OpenPage(page);
     }
 
     [DllImport("user32.dll")]
@@ -200,6 +224,7 @@ internal sealed class TrayController : IDisposable
     public void Dispose()
     {
         character.PreviewMouseDown -= OnCharacterPointerDown;
+        DesktopAgent.Appearance.AppTheme.Changed -= ApplyRenderer;
         radial?.Close();
 
         settings?.Close();

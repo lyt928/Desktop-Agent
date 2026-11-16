@@ -17,7 +17,16 @@ internal static class AnnouncementImport
     public static Task<Guid> SaveAnyAsync(LocalProvider provider, AnnouncementDraft draft) =>
         draft.Kind == AnnouncementKind.Event ? SaveEventAsync(provider, draft) : SaveAsync(provider, draft);
 
-    public static async Task<Guid> SaveAsync(LocalProvider provider, AnnouncementDraft draft)
+    /// <summary>
+    /// 7-3b: a meeting sentence sent from the recording window keeps its source (Meeting / Voice) and a stable id
+    /// derived from its source reference, as the chat registration did. Notices use the defaults above.
+    /// </summary>
+    public static Task<Guid> SaveAnyAsync(LocalProvider provider, AnnouncementDraft draft, WorkItemSource source, Guid id) =>
+        draft.Kind == AnnouncementKind.Event ? SaveEventAsync(provider, draft, source, id) : SaveAsync(provider, draft, source, id);
+
+    public static Task<Guid> SaveAsync(LocalProvider provider, AnnouncementDraft draft) => SaveAsync(provider, draft, WorkItemSource.Clipboard, Guid.NewGuid());
+
+    private static async Task<Guid> SaveAsync(LocalProvider provider, AnnouncementDraft draft, WorkItemSource itemSource, Guid id)
     {
         // A plain todo may have no date; a deadline todo needs its due date.
         if (string.IsNullOrWhiteSpace(draft.Title) || draft.Title.Length > 200 ||
@@ -31,7 +40,6 @@ internal static class AnnouncementImport
         if (draft.StartDate?.Date == draft.DueDate?.Date && draft.StartTime is string startTime &&
             draft.DueTime is string dueTime && string.CompareOrdinal(startTime, dueTime) > 0)
             throw new ArgumentException("시작 시각은 마감 시각보다 늦을 수 없어요.");
-        Guid id = Guid.NewGuid();
         var todo = new TodoItem { Id = id, Title = draft.Subject.Length == 0 ? draft.Title.Trim() : $"{draft.Subject.Trim()} · {draft.Title.Trim()}" };
         TodoSchedule.Apply(todo, draft.DueDate, draft.DueTime, draft.DueTime is not null, 10, TimeZoneInfo.Local);
         var source = new AnnouncementSource(draft.Subject.Trim(), draft.Format.Trim(), draft.Requirements.Trim(), draft.OriginalText.Trim(),
@@ -40,8 +48,8 @@ internal static class AnnouncementImport
             DueDate = todo.DueDate is DateTime day ? DateOnly.FromDateTime(day) : null,
             DueAt = todo.DueAt, RemindAt = todo.RemindAt, TimeZoneId = todo.TimeZoneId,
             Status = todo.ReminderEnabled ? WorkItemStatus.Confirmed : WorkItemStatus.Pending,
-            Source = WorkItemSource.Clipboard, Body = Prefix + JsonSerializer.Serialize(source) };
-        try { await PersonalOrganizerWindow.SaveChatTodoAsync(provider, item); }
+            Source = itemSource, Body = Prefix + JsonSerializer.Serialize(source) };
+        try { await TodoView.SaveChatTodoAsync(provider, item); }
         catch
         {
             // The database may have committed before the open Todo window failed to refresh.
@@ -53,7 +61,9 @@ internal static class AnnouncementImport
     }
 
     // Same rules as the calendar editor: a timed event (optional end, 10-minute reminder) or an all-day range.
-    public static async Task<Guid> SaveEventAsync(LocalProvider provider, AnnouncementDraft draft)
+    public static Task<Guid> SaveEventAsync(LocalProvider provider, AnnouncementDraft draft) => SaveEventAsync(provider, draft, WorkItemSource.Clipboard, Guid.NewGuid());
+
+    private static async Task<Guid> SaveEventAsync(LocalProvider provider, AnnouncementDraft draft, WorkItemSource itemSource, Guid id)
     {
         if (string.IsNullOrWhiteSpace(draft.Title) || draft.Title.Length > 200 || draft.StartDate is null ||
             draft.Requirements.Length > 8000 || draft.Subject.Length > 120 || draft.Location.Length > 200)
@@ -64,9 +74,9 @@ internal static class AnnouncementImport
         if (endDate < startDate) throw new ArgumentException("종료일은 시작일보다 빠를 수 없어요.");
         if (draft.StartTime is null && draft.DueTime is not null) throw new ArgumentException("종료 시각을 쓰려면 시작 시각을 적어 주세요.");
         string title = draft.Subject.Trim().Length == 0 ? draft.Title.Trim() : $"{draft.Subject.Trim()} · {draft.Title.Trim()}";
-        var item = new WorkItem { Id = Guid.NewGuid(), Type = WorkItemType.Event, Title = title,
+        var item = new WorkItem { Id = id, Type = WorkItemType.Event, Title = title,
             Location = draft.Location.Trim(), Body = draft.Requirements.Trim(), TimeZoneId = zone.Id,
-            Source = WorkItemSource.Clipboard, Status = WorkItemStatus.Confirmed };
+            Source = itemSource, Status = WorkItemStatus.Confirmed };
         if (draft.StartTime is null)
             item = item with { AllDay = true, StartDate = startDate, EndDateExclusive = endDate.AddDays(1) };
         else

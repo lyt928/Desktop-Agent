@@ -47,8 +47,10 @@ public partial class App
             await StartupCompletion;
             await FeatureCatalog.StopTranslationAsync();
             while (scheduleRegistration?.Busy == true) await Task.Delay(25);
-            if (!await Features.PersonalOrganizerWindow.FlushForShutdownAsync()) return;
+            if (!await Features.Todos.TodoView.FlushForShutdownAsync()) return;
             shutdownCommitted = true;
+            // 7-8: from here windows are closed for good; no close motion (hidden windows must not flash).
+            Appearance.WindowMotion.ClosingSuppressed = true;
             await ReleaseAsync("sources", () => { StopSources(); return Task.CompletedTask; });
             // Every release is observed independently: one failure must not strand later owners.
             await ReleaseAsync("chat", async () => { if (chat is not null) await chat.ShutdownAsync(); });
@@ -69,7 +71,7 @@ public partial class App
             await ReleaseAsync("ai-connection", () => { chatAi?.Dispose(); return Task.CompletedTask; });
             await ReleaseAsync("storage", () => Storage.ShutdownAsync());
             await ReleaseAsync("schedule-window", () => { scheduleReview?.Close(); return Task.CompletedTask; });
-            await ReleaseAsync("calendar-window", () => { calendar?.Close(); return Task.CompletedTask; });
+            await ReleaseAsync("planner-window", () => { Features.Planner.PlannerWindow.CloseForShutdown(); return Task.CompletedTask; });
             await ReleaseAsync("news-window", () => { newsWindow?.Close(); return Task.CompletedTask; });
             await ReleaseAsync("weather-window", () => { weatherWindow?.Close(); return Task.CompletedTask; });
             await ReleaseAsync("dashboard-window", () => { dashboard?.Close(); return Task.CompletedTask; });
@@ -109,10 +111,9 @@ public partial class App
 
     private void StopSources()
     {
-        Appearance.GenieMotion.StopAll();
+        Appearance.WindowMotion.ReleaseOverlays();
         chatCleanup.Stop(); newsTimer.Stop(); weatherTimer.Stop();
         FeatureCatalog.ConfigureChat(null); FeatureCatalog.ConfigureRecording(null);
-        FeatureCatalog.ConfigureNews(null); FeatureCatalog.ConfigureWeather(null);
         FeatureCatalog.ConfigureCalendar(null); FeatureCatalog.OpenTimer = null;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.TimeChanged -= OnNotificationTimeChanged;

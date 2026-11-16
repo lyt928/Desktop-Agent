@@ -1,15 +1,158 @@
+/* Shared web base for every WebUI page (design rules: docs/features/menu-redesign.md chapter 2). */
+
+/* Fonts. Hada Sans is the body face; Pretendard stays as its fallback.
+   Galmuri is drawn on a 12px pixel grid: use it only at 12px or 24px (the .ui-galmuri-* classes). */
+@font-face{font-family:'Hada Sans';src:url('HadaSans-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Hada Sans';src:url('HadaSans-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Hada Sans';src:url('HadaSans-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Galmuri11;src:url('Galmuri11.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Galmuri11;src:url('Galmuri11-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Galmuri Mono 11';src:url('GalmuriMono11.woff2') format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:Pretendard;src:url('PretendardVariable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+
 /* Never expose a default palette while the saved native theme is arriving. */
 html:not([data-theme]) body{visibility:hidden}
-:root{color-scheme:dark;--ui-ink:#f8fafc;--ui-muted:#c7c9ce;--ui-accent:#67e8f9;--ui-accent-ink:#020617;--ui-accent-text:#67e8f9;--ui-surface:rgba(2,6,23,.86);--ui-solid:#041321;--ui-field:rgba(10,14,31,.7);--ui-edge:rgba(248,250,252,.15);--ui-rule:rgba(248,250,252,.1);--ui-hover:rgba(248,250,252,.07);--ui-hover-strong:rgba(248,250,252,.1);--ui-selected:rgba(15,118,110,.26);--ui-control-edge:#90939b;--ui-danger:#ffb4ac;--ui-scrollbar:rgba(248,250,252,.32);font-family:Pretendard,'Malgun Gothic',sans-serif;color:var(--ui-ink)}
-button,input,select,textarea{font-family:inherit}button{color:var(--ui-ink)}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--ui-accent-text);outline-offset:3px}
-input,textarea,select{background:var(--ui-field);color:var(--ui-ink);border-color:var(--ui-control-edge);caret-color:var(--ui-accent);accent-color:var(--ui-accent)}input::placeholder,textarea::placeholder{color:var(--ui-muted)}
+/* Theme tokens arrive from appearance.js as --ui-*; these are only pre-theme defaults.
+   Keep the host canvas transparent; appearance.js sets the page color-scheme inline. */
+:root{color-scheme:normal;background:transparent;--ui-ink:#f8fafc;--ui-muted:#c7c9ce;--ui-accent:#67e8f9;--ui-accent-ink:#020617;--ui-accent-text:#67e8f9;--ui-surface:rgba(2,6,23,.86);--ui-solid:#041321;--ui-field:rgba(10,14,31,.7);--ui-edge:rgba(248,250,252,.15);--ui-rule:rgba(248,250,252,.1);--ui-hover:rgba(248,250,252,.07);--ui-hover-strong:rgba(248,250,252,.1);--ui-selected:rgba(15,118,110,.26);--ui-control-edge:#90939b;--ui-danger:#ffb4ac;--ui-scrollbar:rgba(248,250,252,.32);
+  --ui-accent-soft:rgba(103,232,249,.09);--ui-danger-soft:rgba(255,180,172,.12);--ui-success:#8FD3A6;--ui-success-soft:rgba(143,211,166,.12);--ui-warning:#F2C46D;--ui-warning-soft:rgba(242,196,109,.12);
+  /* Primary button hover/pressed: light themes darken the accent 11%/22%, dark themes mix it 15%/26% toward ink
+     (same as AppTheme.PrimaryState). */
+  --ui-primary-hover:color-mix(in srgb,var(--ui-accent),#000 11%);--ui-primary-pressed:color-mix(in srgb,var(--ui-accent),#000 22%);
+  --ui-font:'Hada Sans',Pretendard,'Malgun Gothic',sans-serif;
+  --ui-font-pixel:Galmuri11,'Hada Sans',Pretendard,'Malgun Gothic',sans-serif;
+  --ui-font-pixel-mono:'Galmuri Mono 11',Pretendard,'Malgun Gothic',monospace;
+  /* Motion M2. Reduced motion is handled below and by each page's script. */
+  --ui-ease:cubic-bezier(.22,1,.36,1);--ui-ease-close:ease-in;
+  --ui-dur-open:200ms;--ui-dur-sub:160ms;--ui-dur-hover:100ms;--ui-dur-close:120ms;--ui-stagger:18ms;
+  --ui-slide:12px;--ui-slide-sub:6px;
+  font-family:var(--ui-font);color:var(--ui-ink)}
+
+/* Form controls and buttons. */
+button,input,select,textarea{font-family:inherit}
+/* Pressing shows a pressed colour (rule 2-1); the old shrink-and-overshoot press is gone. */
+button{color:var(--ui-ink);transition:background-color var(--ui-dur-hover),border-color var(--ui-dur-hover)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--ui-accent-text);outline-offset:3px}
+input,textarea,select{background:var(--ui-field);color:var(--ui-ink);border-color:var(--ui-control-edge);caret-color:var(--ui-accent);accent-color:var(--ui-accent);color-scheme:dark}
+html:not([data-dark=true]):not([data-contrast=high]) :is(input,textarea,select){color-scheme:light}
+html[data-contrast=high] :is(input,textarea,select){color-scheme:normal}
+input::placeholder,textarea::placeholder{color:var(--ui-muted)}
+
 ::selection{background:var(--ui-selected);color:var(--ui-ink)}*{scrollbar-width:thin;scrollbar-color:var(--ui-scrollbar) transparent}::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:var(--ui-scrollbar);border-radius:8px}::-webkit-scrollbar-track{background:transparent}
-button:active:not(:disabled){transform:scale(.94)}button{transition:background-color .18s,transform .32s cubic-bezier(.2,1.55,.35,1)}
-:root[data-contrast=high]{color-scheme:light dark}html[data-contrast=high] #ring,html[data-contrast=high] #detail,html[data-contrast=high] .pg-window{backdrop-filter:none}
+html[data-contrast=high] .pg-window{backdrop-filter:none}
 :root[data-motion=reduced] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-/* Keep the host canvas transparent; native form controls carry their own color scheme. */
-:root,:root[data-contrast=high]{color-scheme:normal;background:transparent}input,textarea,select{color-scheme:dark}:root[data-contrast=high] input,:root[data-contrast=high] select{color-scheme:normal}
-html:not([data-theme=midnight-gold]):not([data-contrast=high]) input,html:not([data-theme=midnight-gold]):not([data-contrast=high]) textarea,html:not([data-theme=midnight-gold]):not([data-contrast=high]) select{color-scheme:light}
-html[data-contrast=high] textarea{color-scheme:normal}
+
+/* G2 two-colour aurora surface with a B2 135deg gradient 1px border. The border is a border-box
+   layer under the padding-box surface. High contrast or glass off (--surface already equals
+   --solid) fall back to a flat surface and the plain edge. */
+.ui-panel{--g2-a:20%;--g2-b:22%;border:1px solid transparent;border-radius:10px;
+  background:
+    radial-gradient(circle at 0 0,color-mix(in srgb,var(--ui-accent) var(--g2-a),transparent),transparent 60%) padding-box,
+    radial-gradient(circle at 100% 100%,color-mix(in srgb,var(--ui-accent-2) var(--g2-b),transparent),transparent 60%) padding-box,
+    linear-gradient(var(--ui-surface),var(--ui-surface)) padding-box,
+    linear-gradient(135deg,var(--ui-accent),var(--ui-accent-2)) border-box}
+html[data-dark=true] .ui-panel{--g2-a:22%;--g2-b:26%}
+html[data-glass=false] .ui-panel{background:var(--ui-surface);border-color:var(--ui-edge)}
+html[data-contrast=high] .ui-panel{background:var(--ui-solid);border-color:var(--ui-edge)}
+
+/* Galmuri, 12px and 24px only. Mono is for numbers, shortcuts and counts. */
+.ui-galmuri-12{font:400 12px/1.5 var(--ui-font-pixel)}
+.ui-galmuri-24{font:400 24px/1.25 var(--ui-font-pixel)}
+.ui-galmuri-mono-12{font:400 12px/1.5 var(--ui-font-pixel-mono);font-variant-numeric:tabular-nums}
+
+/* ---- Shared parts, rule 2-1 (sheet: "앱 공통 부품 시트"). Same look as Appearance/Controls.xaml. ----
+   Only .ui-* classes: nothing here changes an existing page until it opts in. */
+html[data-dark=true]{--ui-primary-hover:color-mix(in srgb,var(--ui-accent),var(--ui-ink) 15%);--ui-primary-pressed:color-mix(in srgb,var(--ui-accent),var(--ui-ink) 26%)}
+html[data-contrast=high]{--ui-primary-hover:var(--ui-accent);--ui-primary-pressed:var(--ui-accent)}
+
+/* Icons: icons.js (Lucide) fills <span class="ui-icon" data-icon="name"></span>. 16px default, data-icon-size="20" for empty states. */
+.ui-icon{display:inline-grid;place-items:center;flex-shrink:0;line-height:0}
+.ui-icon-svg{display:block;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+
+/* Buttons: <button class="ui-btn">(normal) + --primary | --quiet | --danger | --icon. 32px, corner 8, 13px. */
+.ui-btn{height:32px;padding:0 12px;box-sizing:border-box;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  font:500 13px/1 var(--ui-font);white-space:nowrap;border:1px solid var(--ui-edge);background:var(--ui-field);color:var(--ui-ink);cursor:pointer}
+.ui-btn:hover:not(:disabled){background:linear-gradient(var(--ui-hover-strong),var(--ui-hover-strong)),var(--ui-field)}
+.ui-btn:active:not(:disabled){background:var(--ui-selected)}
+.ui-btn:disabled{opacity:.45;cursor:default}
+.ui-btn--primary{background:var(--ui-accent);border-color:var(--ui-accent);color:var(--ui-accent-ink)}
+.ui-btn--primary:hover:not(:disabled){background:var(--ui-primary-hover);border-color:var(--ui-primary-hover)}
+.ui-btn--primary:active:not(:disabled){background:var(--ui-primary-pressed);border-color:var(--ui-primary-pressed)}
+.ui-btn--quiet,.ui-btn--danger,.ui-btn--icon{background:transparent;border-color:transparent}
+.ui-btn--quiet:hover:not(:disabled),.ui-btn--icon:hover:not(:disabled){background:var(--ui-hover)}
+.ui-btn--quiet:active:not(:disabled),.ui-btn--icon:active:not(:disabled){background:var(--ui-selected)}
+.ui-btn--danger{color:var(--ui-danger)}
+.ui-btn--danger:is(:hover,:active):not(:disabled){background:var(--ui-danger-soft)}
+.ui-btn--icon{width:32px;padding:0}
+/* Text action in a status line: <button class="ui-action">다시 시도</button> shows "[다시 시도]". */
+.ui-action{height:24px;padding:0 6px;border:0;border-radius:6px;background:transparent;font:400 12px/1 var(--ui-font-pixel-mono);color:var(--ui-accent-text);cursor:pointer;white-space:nowrap}
+.ui-action::before{content:'['}.ui-action::after{content:']'}
+.ui-action:hover:not(:disabled){background:var(--ui-hover)}
+.ui-action:disabled{opacity:.45;cursor:default}
+
+/* Inputs: <label class="ui-field"><span class="ui-label">이름</span><input class="ui-input"><span class="ui-field-error">…</span></label>.
+   32px, corner 8, field + edge. Focus: accent border + 3px faint band. Error: aria-invalid="true". */
+.ui-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ui-label{font:500 12px/1.4 var(--ui-font);color:var(--ui-ink)}
+.ui-field-error{font:400 12px/1.4 var(--ui-font);color:var(--ui-danger)}
+.ui-input{height:32px;padding:0 10px;box-sizing:border-box;border-radius:8px;border:1px solid var(--ui-edge);background:var(--ui-field);color:var(--ui-ink);
+  font:400 13px/1.4 var(--ui-font);min-width:0;transition:border-color var(--ui-dur-hover),box-shadow var(--ui-dur-hover)}
+textarea.ui-input{height:auto;min-height:72px;padding:7px 10px;line-height:1.5;resize:vertical}
+.ui-input:focus,.ui-input:focus-visible{outline:none;border-color:var(--ui-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-accent) 18%,transparent)}
+.ui-input[aria-invalid=true]{border-color:var(--ui-danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-danger) 15%,transparent)}
+.ui-input:disabled{opacity:.45}
+/* Select box: <span class="ui-select"><select class="ui-input">…</select></span> (Lucide chevron-down, same path as icons.js). */
+.ui-select{position:relative;display:inline-flex;min-width:0}
+.ui-select>select.ui-input{appearance:none;padding-right:32px;width:100%;cursor:pointer}
+.ui-select::after{content:'';position:absolute;right:9px;top:50%;width:16px;height:16px;margin-top:-8px;pointer-events:none;background:var(--ui-ink);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/16px no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/16px no-repeat}
+
+/* Checkbox and toggle: <label class="ui-choice"><input type="checkbox" class="ui-check">한국 공휴일</label> (or class="ui-toggle"). */
+.ui-choice{display:inline-flex;align-items:center;gap:8px;font:400 13px/1.4 var(--ui-font);color:var(--ui-ink);cursor:pointer}
+.ui-check{appearance:none;margin:0;width:16px;height:16px;flex-shrink:0;box-sizing:border-box;border-radius:5px;border:1.5px solid var(--ui-control-edge);background:transparent;display:inline-grid;place-items:center;cursor:pointer}
+.ui-check:checked{background:var(--ui-accent);border-color:var(--ui-accent)}
+/* Lucide check (same path as icons.js), 12px at stroke 2.4 as in the sheet. */
+.ui-check:checked::after{content:'';width:12px;height:12px;background:var(--ui-accent-ink);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/12px no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/12px no-repeat}
+.ui-toggle{appearance:none;margin:0;position:relative;width:32px;height:18px;flex-shrink:0;box-sizing:border-box;border-radius:9px;border:1px solid var(--ui-edge);background:var(--ui-hover-strong);cursor:pointer}
+.ui-toggle::before{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--ui-control-edge);transition:left var(--ui-dur-hover) var(--ui-ease)}
+.ui-toggle:checked{background:var(--ui-accent);border-color:var(--ui-accent)}
+.ui-toggle:checked::before{left:16px;background:var(--ui-accent-ink)}
+.ui-check:disabled,.ui-toggle:disabled{opacity:.45;cursor:default}
+.ui-check:focus-visible,.ui-toggle:focus-visible{outline:2px solid var(--ui-accent-text);outline-offset:2px}
+
+/* Tabs: <div class="ui-tabs" role="tablist"><button class="ui-tab" role="tab" aria-selected="true">요약</button>…</div>. Only the selected tab is marked. */
+.ui-tabs{display:inline-flex;gap:2px;padding:2px;border-radius:8px;background:var(--ui-hover)}
+.ui-tab{height:26px;padding:0 10px;border-radius:6px;border:1px solid transparent;background:transparent;font:500 12px/1 var(--ui-font);color:var(--ui-ink);cursor:pointer;white-space:nowrap}
+.ui-tab:hover:not([aria-selected=true]){background:var(--ui-hover)}
+.ui-tab[aria-selected=true]{border-color:var(--ui-accent);background:var(--ui-selected)}
+
+/* List rows: .ui-rows > .ui-row (32px) or .ui-row.ui-row--two (title + caption, 40px). Selected: aria-selected="true".
+   Same as the menu: hover = faint fill, selected = accent 1px border + selected fill. */
+.ui-rows{display:flex;flex-direction:column;gap:2px}
+.ui-row{height:32px;padding:0 8px;box-sizing:border-box;border-radius:8px;border:1px solid transparent;display:flex;align-items:center;gap:10px;font:400 13px/1.3 var(--ui-font);color:var(--ui-ink)}
+.ui-row--two{height:40px;padding:0 10px}
+.ui-row:hover{background:var(--ui-hover)}
+.ui-row[aria-selected=true]{border-color:var(--ui-accent);background:var(--ui-selected)}
+.ui-row-body{flex:1;min-width:0;display:flex;flex-direction:column}
+.ui-row-title,.ui-row-caption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui-row-caption{font-size:11px;color:var(--ui-muted)}
+
+/* Empty state: icon (20px in a 40px accent-soft circle) + one-line title + what to do + one button. */
+.ui-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:20px 8px}
+.ui-empty-icon{width:40px;height:40px;border-radius:50%;background:var(--ui-accent-soft);color:var(--ui-accent-text);display:grid;place-items:center}
+.ui-empty-title{font:700 14px/1.4 var(--ui-font);color:var(--ui-ink)}
+.ui-empty-text{font:400 13px/1.6 var(--ui-font);color:var(--ui-muted);max-width:320px}
+
+/* Status line (plan B): <div class="ui-status" role="status" data-kind="error"><span class="ui-status-tag">오류</span>
+   <span class="ui-status-text">대화 기록을 열지 못함 · 일정 입력은 사용 가능</span><button class="ui-action">다시 시도</button></div>.
+   Only the tag is coloured (info = muted); no fill, box or large icon. */
+.ui-status{min-height:28px;display:flex;align-items:center;gap:8px}
+.ui-status-tag{flex-shrink:0;font:400 12px/1.5 var(--ui-font-pixel-mono);color:var(--ui-muted)}
+.ui-status[data-kind=success] .ui-status-tag{color:var(--ui-success)}
+.ui-status[data-kind=warning] .ui-status-tag{color:var(--ui-warning)}
+.ui-status[data-kind=error] .ui-status-tag{color:var(--ui-danger)}
+.ui-status-text{flex:1;min-width:0;font:400 13px/1.4 var(--ui-font);color:var(--ui-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

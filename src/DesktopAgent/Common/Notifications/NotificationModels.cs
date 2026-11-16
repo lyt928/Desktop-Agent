@@ -35,7 +35,12 @@ public sealed record NotificationCandidate(
     bool ShouldDisplay = true,
     string? SourceVersion = null,
     DateTimeOffset? ExpiresAtUtc = null,
-    DateTimeOffset? OriginalScheduledForUtc = null);
+    DateTimeOffset? OriginalScheduledForUtc = null,
+    // 7-7a display only (never part of the key or the saved receipts): the event start or to-do due time,
+    // the place, and whether it is a to-do deadline.
+    DateTimeOffset? AtUtc = null,
+    string? Location = null,
+    bool IsDue = false);
 
 public sealed record NotificationBatch(
     DateTimeOffset CreatedAtUtc,

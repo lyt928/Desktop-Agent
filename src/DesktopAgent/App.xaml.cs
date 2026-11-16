@@ -20,7 +20,6 @@ public partial class App : Application
     public string? ThemeSettingsPath { get; set; }
     public string? MenuSettingsPath { get; set; }
     public string? MenuProfilePath { get; set; }
-    public string? StorageWebProfilePath { get; set; }
     private Features.Recording.RecordingWindow? recording;
     public string? RecordingRoot { get; set; }
     public string ChatRoot { get; set; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopAgent","chat-mock");
@@ -40,7 +39,6 @@ public partial class App : Application
         WorkItems = workItems ?? new LocalProvider();
     }
     private LocalProvider? workItems;
-    private CalendarWindow? calendar;
     private CharacterWindow? character;
     private LocalNotificationService? notifications;
     private Features.Timer.PomodoroSession? timerSession;
@@ -58,7 +56,9 @@ public partial class App : Application
     public string WeatherDataPath {get;set;}=Features.Weather.WeatherStore.DefaultPath;
     public System.Func<System.Threading.Tasks.Task<string>>? WeatherKeyReader {get;set;}
     private Features.Weather.WeatherService? weather;
-    private Features.Weather.WeatherForecastWindow? weatherWindow;
+    /// <summary>설정 › 날씨 안내 (7-5b) uses the same service and store as the weather window.</summary>
+    internal Features.Weather.WeatherService? Weather => weather;
+    private Features.Weather.WeatherWindow? weatherWindow;
     private readonly System.Windows.Threading.DispatcherTimer weatherTimer=new(){Interval=TimeSpan.FromMinutes(1)};
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -85,26 +85,16 @@ public partial class App : Application
         mainCharacter.ConnectStorageFeedback(Storage.Feedback);
         var localWorkItems = WorkItems;
         workItems = localWorkItems;
-        FeatureCatalog.ConfigureCalendar(() => OpenCalendar(mainCharacter));
+        FeatureCatalog.ConfigureCalendar(OpenCalendar);
         FeatureCatalog.ConfigureChat(OpenChat);
         chatCleanup.Tick += async (_,_)=>await StartMaintenanceAsync();
         chatCleanup.Start();
         _ = StartMaintenanceAsync();
         FeatureCatalog.ConfigureRecording(() => _ = OpenRecordingAsync());
         news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
-            notify: text => mainCharacter.ShowNotification(text));
-        Common.Navigation.FeatureCatalog.ConfigureNews(() => {
-            if (IsStopping) return;
-            if (newsWindow is null) {
-                newsWindow = new Features.News.NewsWindow(news);
-                newsWindow.Closed += (_, _) => newsWindow = null;
-            }
-            newsWindow.Show(); newsWindow.Activate();
-            _ = news.RefreshAsync();
-        });
+            notify: notice => mainCharacter.ShowNotification(notice));
         weather=new Features.Weather.WeatherService(new Features.Weather.WeatherStore(WeatherDataPath),new Features.Weather.KmaWeatherClient(),WeatherKeyReader,
-            notify:text=>mainCharacter.ShowNotification(text),suppressed:()=>mainCharacter.IsNotificationSuppressed||!mainCharacter.IsVisible);
-        FeatureCatalog.ConfigureWeather(OpenWeather);
+            notify:notice=>mainCharacter.ShowNotification(notice),suppressed:()=>mainCharacter.IsNotificationSuppressed||!mainCharacter.IsVisible);
         tray = new TrayController(mainCharacter, RequestShutdown);
         var notificationPresenter = new CharacterNotificationPresenter(mainCharacter);
         var localNotifications = new LocalNotificationService(
@@ -120,6 +110,19 @@ public partial class App : Application
         SystemEvents.TimeChanged += OnNotificationTimeChanged;
         SystemEvents.PowerModeChanged += OnNewsPowerModeChanged;
         mainCharacter.DoubleClicked += async (_, _) => await OpenDashboardAsync(mainCharacter);
+        // 7-7c: the subtitle band's '설정 열기' goes to 설정 › 음성 자막.
+        Views.SubtitleWindow.OpenSettings = () => { if (!IsStopping) tray?.ShowSettings("Subtitles"); };
+        // 7-7a: clicking a duck notice opens its window.
+        mainCharacter.NoticeOpened = target =>
+        {
+            if (IsStopping) return;
+            switch (target)
+            {
+                case Common.Notifications.DuckNoticeTarget.Timer: timerSession?.ShowWindow(); break;
+                case Common.Notifications.DuckNoticeTarget.News: OpenNews(); break;
+                case Common.Notifications.DuckNoticeTarget.Weather: OpenWeather(); break;
+            }
+        };
         mainCharacter.MouseRightButtonUp += (_, args) =>
         {
             tray.ShowMenu();
@@ -138,7 +141,7 @@ public partial class App : Application
         var preferences = await store.LoadAsync();
         if (IsStopping || Dispatcher.HasShutdownStarted) return;
         timerSession = new Features.Timer.PomodoroSession(store: store, preferences: preferences,
-            notify: text => mainCharacter.ShowNotification(text));
+            notify: notice => mainCharacter.ShowNotification(notice));
         updateTimerBadge = () => {
             bool focusActive = timerSession.Engine.IsActive;
             bool countdownActive = timerSession.Countdown.IsActive;
@@ -152,7 +155,6 @@ public partial class App : Application
         timerSession.Engine.Updated += updateTimerBadge;
         timerSession.Countdown.Updated += updateTimerBadge;
         Common.Navigation.FeatureCatalog.OpenTimer = () => timerSession.ShowWindow();
-        timerSession.GoBack = tray.ShowToolsMenu;
         if (System.Array.IndexOf(e.Args, "--timer-preview") >= 0)
         {
             timerSession.ShowWindow();
@@ -177,7 +179,16 @@ public partial class App : Application
             var recordingStore = new Features.Recording.RecordingStore(RecordingStoreRoot);
             recording = new Features.Recording.RecordingWindow(recordingStore,processor:new Features.Recording.RecordingProcessor(recordingStore,
                 (request,stop)=>(chatAi??=new Features.Chat.ChatAiConnection()).SendRecordingAsync(request,stop)));
-            recording.ScheduleRequested = async input => { OpenChat(); var target = chat!; await target.ImportScheduleAsync(input); };
+            // 7-3b: a meeting sentence goes to the planner's 공지에서 찾기 panel (the chat import stays for its other callers).
+            // The meeting time resolves relative dates, the source and its reference go into the saved items, and the
+            // result is checked again right before saving.
+            recording.ScheduleRequested = async input =>
+            {
+                input.Validate();
+                if (input.RevalidateSource is not null) await input.RevalidateSource();
+                Features.Planner.PlannerWindow.OpenNoticeText(input.Text, new Features.Campus.NoticeOrigin(
+                    DateOnly.FromDateTime(input.ReferenceTime.ToLocalTime().DateTime), input.Source, input.SourceRef, input.RevalidateSource));
+            };
             recording.Show(); await recording.InitializeAsync();
         } else { recording.Show(); recording.Activate(); }
         if (selectId is not null) await recording.ShowRecordingAsync(selectId);
@@ -191,7 +202,7 @@ public partial class App : Application
                 new Features.Chat.LocalTaskStore(System.IO.Path.Combine(ChatRoot,"confirmed-tasks.db")), Storage.Session)
             {
                 OpenMemo = async (id, text) => { await Dispatcher.InvokeAsync(() => Features.StickyNotes.StickyNoteWindow.OpenDraft(id, text)); },
-                SaveTodo = item => Features.PersonalOrganizerWindow.SaveChatTodoAsync(WorkItems, item),
+                SaveTodo = item => Features.Todos.TodoView.SaveChatTodoAsync(WorkItems, item),
                 OpenTimer = async seconds => {
                     if (timerSession is null) throw new InvalidOperationException("타이머가 아직 준비되지 않았어요.");
                     await timerSession.LoadCountdownDraftAsync(seconds);
@@ -203,7 +214,7 @@ public partial class App : Application
             chat.AiSend = (request, stop) => (chatAi ??= new Features.Chat.ChatAiConnection()).SendAsync(request, stop);
             chat.CanForgetDrafts=()=>scheduleRegistration?.Busy!=true;
             chat.ForgetDrafts=()=> { scheduleReview?.Close(); scheduleRegistration=null; };
-            chat.ManualCalendarRequested=()=>OpenCalendar(character!);
+            chat.ManualCalendarRequested=OpenCalendar;
             chat.RegisterRequested=async extraction=> {
                 if(extraction.Draft is not { } draft) return (false,"일정 초안을 찾지 못했어요.");
                 if(scheduleRegistration?.Draft.SourceRef!=draft.SourceRef || scheduleRegistration.Cancelled)
@@ -269,24 +280,30 @@ public partial class App : Application
             notifications?.RequestImmediateCheck();
     }
 
-    private void OpenCalendar(CharacterWindow character)
+    // 7-1a: the calendar is the 캘린더 tab of the single planner window.
+    private void OpenCalendar()
     {
         if (IsStopping) return;
-        if (calendar?.IsVisible == true)
-        {
-            calendar.Activate();
-            return;
-        }
+        Features.Planner.PlannerWindow.Open(Features.Planner.PlannerTab.Calendar);
+    }
 
-        calendar = new CalendarWindow(workItems!, character);
-        calendar.Closed += (_, _) => calendar = null;
-        calendar.Open();
+    private void OpenNews() => OpenNews(false);
+    private void OpenNews(bool settings)
+    {
+        if (IsStopping || news is null) return;
+        if (newsWindow is null) {
+            newsWindow = new Features.News.NewsWindow(news);
+            newsWindow.Closed += (_, _) => newsWindow = null;
+        }
+        newsWindow.Show(); newsWindow.Activate();
+        if (settings) newsWindow.ShowSettings();
+        _ = news.RefreshAsync();
     }
 
     private void OpenWeather()
     {
         if (IsStopping || weather is null) return;
-        if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherForecastWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
+        if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
         weatherWindow.Show();weatherWindow.Activate();_=weather.RefreshAsync();
     }
 
@@ -302,7 +319,8 @@ public partial class App : Application
             dashboardSettings = loaded;
         }
         if (dashboard is not null) { dashboard.Open(); return; }
-        dashboard = new Features.Dashboard.DashboardWindow(workItems!, dashboardSettings, character, weather, OpenWeather);
+        dashboard = new Features.Dashboard.DashboardWindow(workItems!, dashboardSettings, character, weather, OpenWeather,
+            news: news, openNews: OpenNews, openNewsSettings: () => OpenNews(true), timer: timerSession, openTimer: () => { if (!IsStopping) timerSession?.ShowWindow(); });
         dashboard.Closed += (_, _) => dashboard = null;
         dashboard.Open();
     }

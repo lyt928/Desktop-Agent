@@ -18,12 +18,30 @@ public sealed record RecordingProcessingState(int Version,string SourceHash,stri
 public sealed partial class RecordingStore
 {
     internal string ProcessingPath(string id)=>Path.Combine(Folder(id),"processing.json");
+    /// <summary>How long transcript/summary text is kept after the first result (originals stay local).</summary>
+    internal const int ResultRetentionDays=30;
+    /// <summary>
+    /// List mark only (7-3b): '전사·요약', '전사' or "". Reads processing.json without validating it; the full
+    /// checks still run when the recording is opened, so a wrong mark never authorizes anything.
+    /// </summary>
+    internal string ResultLabel(string id)
+    {
+        try
+        {
+            var path=ProcessingPath(id);
+            if(!File.Exists(path)||new FileInfo(path).Length>2_000_000)return "";
+            var state=JsonSerializer.Deserialize<RecordingProcessingState>(File.ReadAllBytes(path));
+            if(state?.Result is null||state.ResultExpiresAt is not DateTimeOffset until||until<=DateTimeOffset.UtcNow)return "";
+            return state.Result.Summary.Length>0?"전사·요약":"전사";
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){return "";}
+    }
     internal FileStream ProcessingLease(string id)=>new(Path.Combine(Folder(id),".processing.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
     internal void CheckProcessingSource(RecordingInfo expected)
     {
         var actual=Read(expected.Id);
         if(actual!=expected||actual.State is not ("Saved" or "Interrupted")||actual.DurationSeconds<=0||actual.DurationSeconds>RecordingAiPolicy.MaximumSeconds)
-            throw new InvalidOperationException("저장된 5분 이내 녹음만 처리할 수 있습니다. 원본 상태도 확인해 주세요.");
+            throw new InvalidOperationException("저장된 5분 이내 녹음만 처리 · 원본 상태 확인");
         VerifySource(actual);
     }
     internal byte[] ProcessingAudio(RecordingInfo info)
@@ -31,7 +49,7 @@ public sealed partial class RecordingStore
         CheckProcessingSource(info);
         using var wav=new WaveFileReader(AudioPath(info.Id));
         if(wav.TotalTime.TotalSeconds>300||Math.Abs(wav.TotalTime.TotalSeconds-info.DurationSeconds)>.05||wav.WaveFormat.Channels is <1 or >2)
-            throw new InvalidOperationException("5분 이내 모노/스테레오 WAV만 처리할 수 있습니다.");
+            throw new InvalidOperationException("5분 이내 모노·스테레오 WAV만 처리");
         ISampleProvider samples=wav.ToSampleProvider();
         if(samples.WaveFormat.Channels==2)samples=new StereoToMonoSampleProvider(samples){LeftVolume=.5f,RightVolume=.5f};
         if(samples.WaveFormat.SampleRate!=16000)samples=new WdlResamplingSampleProvider(samples,16000);
@@ -105,17 +123,17 @@ public sealed class RecordingProcessor(RecordingStore store,Func<RecordingAiRequ
     {
         using var lease=await Task.Run(()=>store.ProcessingLease(id),stop);
         var info=await Task.Run(()=>store.Read(id),stop);
-        if(expectedSource is not null&&info!=expectedSource)throw new InvalidOperationException("전송 확인 이후 녹음이 바뀌었습니다. 다시 선택해 주세요.");
+        if(expectedSource is not null&&info!=expectedSource)throw new InvalidOperationException("전송 확인 뒤 녹음이 바뀜 · 다시 선택");
         var state=await Task.Run(()=>store.LoadProcessing(info,Now),stop);
         string? prior=summary?state.SummaryId:state.TranscriptionId;
         if(prior is not null)return state;
-        if(summary&&(state.Result is null||state.State!="transcribed"))throw new InvalidOperationException("먼저 실제 전사 결과를 저장해 주세요.");
-        if(Now>=RecordingAiPolicy.ExpiresAt)throw new InvalidOperationException("승인한 시험 기간이 만료되었습니다.");
+        if(summary&&(state.Result is null||state.State!="transcribed"))throw new InvalidOperationException("전사 먼저 만들기");
+        if(Now>=RecordingAiPolicy.ExpiresAt)throw new InvalidOperationException("사용 기간 끝남");
         byte[]? audio=summary?null:await Task.Run(()=>store.ProcessingAudio(info),stop);
         var now=Now;string requestId=AiRequestIds.Create(now);
         var request=new RecordingAiRequest(requestId,summary?"recording.summary":"recording.transcribe",id,info.Sha256!,info.DurationSeconds,
             now.AddSeconds(110),audio,summary?state.Result!.Segments:null);
-        if(RecordingAiPolicy.Validate(request,now) is not null)throw new InvalidOperationException("전송 가능한 길이·형식·분량인지 확인해 주세요.");
+        if(RecordingAiPolicy.Validate(request,now) is not null)throw new InvalidOperationException("보낼 수 없는 길이·형식·분량");
         var previous=state;
         state=state with{TranscriptionId=summary?state.TranscriptionId:requestId,SummaryId=summary?requestId:state.SummaryId,State="pending",LastOutcome=null};
         // Persist intent before send; a crash after this point cannot mint a replacement request.
@@ -136,7 +154,7 @@ public sealed class RecordingProcessor(RecordingStore store,Func<RecordingAiRequ
                     (summary?JsonSerializer.Serialize(result.Segments)!=JsonSerializer.Serialize(previous.Result!.Segments)||!RecordingAiPolicy.ValidSummary(result.Summary,result.Segments):result.Summary.Length!=0))
                     throw new InvalidDataException("결과와 원본 불일치");
             });
-            state=state with{State=summary?"summarized":"transcribed",Result=result,ResultExpiresAt=previous.ResultExpiresAt??now.AddDays(30),LastOutcome=outcome with{Result=null}};
+            state=state with{State=summary?"summarized":"transcribed",Result=result,ResultExpiresAt=previous.ResultExpiresAt??now.AddDays(RecordingStore.ResultRetentionDays),LastOutcome=outcome with{Result=null}};
         }
         else state=state with{State=stop.IsCancellationRequested?"cancelled":"review_required",LastOutcome=outcome with{Result=null}};
         await Task.Run(()=>{store.CheckProcessingSource(info);store.SaveProcessing(id,state);});
