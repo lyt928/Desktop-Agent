@@ -71,6 +71,8 @@ public class ProductWindow : Window
                 ShowState();StateChanged+=(_,_)=>ShowState();
                 WindowButton("최소화","minus",()=>WindowState=WindowState.Minimized);
             }
+            // Fixed-size windows that may minimize (타이머, 7-5a): minimize without maximize.
+            else if(ResizeMode==ResizeMode.CanMinimize)WindowButton("최소화","minus",()=>WindowState=WindowState.Minimized);
             if(ShowPinButton) {
                 // Common "always on top" button (7-1a): Lucide pin, marked with the selected fill while pinned.
                 var pin=WindowButton("항상 위에 표시","pin",()=>Topmost=!Topmost);

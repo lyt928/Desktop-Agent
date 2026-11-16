@@ -56,6 +56,50 @@ public static class WeatherForecast
                 minimum,maximum,temperatures.Length==0?null:temperatures.Min(),temperatures.Length==0?null:temperatures.Max());
         }).ToArray();
     }
+    /// <summary>
+    /// Lucide icon for a period sentence built by <see cref="Days"/> (7-6a cards, 7-7a duck): rain or shower beats snow
+    /// (sleet counts as snow), then the cloudiest sky; null when there is no forecast for the period.
+    /// </summary>
+    public static string? PeriodIcon(string period)
+    {
+        if(period=="예보 없음")return null;
+        var parts=period.Split(" · ");
+        string sky=parts[0],rain=parts.Length>1?parts[1]:"";
+        if(rain.Contains("비/눈"))return "cloud-snow";
+        if(rain.Contains('비')||rain.Contains("소나기"))return "cloud-rain";
+        if(rain.Contains('눈'))return "cloud-snow";
+        if(sky.StartsWith("맑음",StringComparison.Ordinal))return "sun";
+        if(sky.StartsWith("구름 많음",StringComparison.Ordinal))return "cloud-sun";
+        if(sky.StartsWith("흐림",StringComparison.Ordinal))return "cloud";
+        return "cloud-off";
+    }
+    /// <summary>Highest rain chance in the day's two period sentences ('강수확률 최대 N%').</summary>
+    public static int? MaxChance(WeatherDay day)
+    {
+        int? best=null;
+        foreach(var period in new[]{day.Morning,day.Afternoon})
+        {
+            var match=System.Text.RegularExpressions.Regex.Match(period,@"강수확률 최대 (\d+)%");
+            if(match.Success&&int.TryParse(match.Groups[1].Value,out int value))best=Math.Max(best??0,value);
+        }
+        return best;
+    }
+    /// <summary>The day's icon: rain or snow in either half first, then the cloudier sky.</summary>
+    public static string DayIcon(WeatherDay day)
+    {
+        string?[] icons=[PeriodIcon(day.Morning),PeriodIcon(day.Afternoon)];
+        string[] order=["cloud-rain","cloud-snow","cloud","cloud-sun","sun","cloud-off"];
+        return order.FirstOrDefault(o=>icons.Contains(o))??"cloud-off";
+    }
+    /// <summary>Morning duck notice (7-7a): sky icon, 'min°/max°', rain chance (left out at 0%).</summary>
+    public static DesktopAgent.Common.Notifications.DuckNotice MorningNotice(WeatherDay day,string speech)
+    {
+        var values=new List<DesktopAgent.Common.Notifications.DuckNoticeValue>();
+        double? low=day.Minimum??day.RangeMinimum,high=day.Maximum??day.RangeMaximum;
+        if(low is double l&&high is double h)values.Add(new($"{DesktopAgent.Common.Notifications.DuckNotice.Degrees(l)}/{DesktopAgent.Common.Notifications.DuckNotice.Degrees(h)}"));
+        if(MaxChance(day) is int chance&&chance>0)values.Add(new($"{chance}%","accent-2-text"));
+        return new("weather",DayIcon(day),"accent-2-text",values,speech,DesktopAgent.Common.Notifications.DuckNoticeTarget.Weather);
+    }
     public static bool HasUpcoming(WeatherBatch batch,DateTimeOffset now)
     {
         var local=now.ToOffset(Korea);var end=new DateTimeOffset(local.Year,local.Month,local.Day,0,0,0,Korea).AddDays(3);

@@ -372,19 +372,13 @@ public sealed partial class RecordingWindow : ProductWindow
 
     // ---- Usage (toolbar text and the card's remaining grant) ---------------------------------------------
 
-    private static string LedgerPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent", "AiRelay", "live-usage.db");
-
     private async Task RefreshUsageAsync()
     {
         try
         {
-            usage = await Task.Run(() =>
-            {
-                // No ledger yet: nothing used under this grant. Reading never creates the relay's file from here.
-                if (!File.Exists(LedgerPath)) return new UsageSnapshot(0, 0);
-                var rows = new RecordingUsageLedger(LedgerPath).Read();
-                return new UsageSnapshot(rows.Length, rows.Sum(x => x.CommittedMicroUsd));
-            });
+            // No ledger yet: nothing used under this grant. Reading never creates the relay's file (shared with 설정 › AI 사용).
+            var read = await RecordingAiUsage.ReadAsync();
+            usage = new UsageSnapshot(read.Requests, read.MicroUsd);
         }
         catch (Exception e) { System.Diagnostics.Trace.WriteLine("Recording usage read failed: " + e); usage = null; }
         UpdateUsageText();

@@ -63,7 +63,7 @@ public sealed class DashboardSettings
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
-            { hidden = new(DefaultHidden, StringComparer.Ordinal); order = Tiles.ToList(); shortcuts.Clear(); LoadError = "대시보드 설정을 불러오지 못해 기본값으로 표시합니다."; }
+            { hidden = new(DefaultHidden, StringComparer.Ordinal); order = Tiles.ToList(); shortcuts.Clear(); LoadError = "설정 읽기 실패 · 기본값으로 표시"; }
         }
         finally { gate.Release(); }
     }
@@ -96,9 +96,9 @@ public sealed class DashboardSettings
     public async Task<string?> AddShortcutAsync(string? name, string? url)
     {
         if (TryNormalize(name, url, out var cleanName, out var cleanUrl) is string error) return error;
-        if (shortcuts.Count >= MaxShortcuts) return $"바로가기는 {MaxShortcuts}개까지 둘 수 있습니다.";
+        if (shortcuts.Count >= MaxShortcuts) return $"바로가기 {MaxShortcuts}개까지";
         bool saved = await SaveAsync((_, _, s) => { if (s.Count < MaxShortcuts) s.Add(new DashboardShortcut(Guid.NewGuid().ToString("N"), cleanName, cleanUrl)); });
-        return saved ? null : "바로가기를 저장하지 못했습니다.";
+        return saved ? null : "바로가기 저장 실패";
     }
 
     public Task<bool> RemoveShortcutAsync(string id) => SaveAsync((_, _, s) => s.RemoveAll(x => x.Id == id));
@@ -108,15 +108,15 @@ public sealed class DashboardSettings
     {
         cleanName = ""; cleanUrl = "";
         string raw = (url ?? "").Trim();
-        if (raw.Length == 0) return "주소를 입력하세요.";
+        if (raw.Length == 0) return "주소 입력";
         if (!raw.Contains("://", StringComparison.Ordinal)) raw = "https://" + raw;
         if (raw.Length > 2048 || !Uri.TryCreate(raw, UriKind.Absolute, out var uri) ||
             uri.Scheme is not ("http" or "https") || string.IsNullOrEmpty(uri.Host))
-            return "http 또는 https 웹 주소만 등록할 수 있습니다.";
-        if (!string.IsNullOrEmpty(uri.UserInfo)) return "아이디·비밀번호가 들어 있는 주소는 등록할 수 없습니다.";
+            return "http·https 웹 주소만";
+        if (!string.IsNullOrEmpty(uri.UserInfo)) return "아이디·비밀번호가 든 주소 불가";
         string label = (name ?? "").Trim();
         if (label.Length == 0) label = uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? uri.Host[4..] : uri.Host;
-        if (label.Length > 40) return "이름은 40자 이내로 입력하세요.";
+        if (label.Length > 40) return "이름 40자까지";
         cleanName = label; cleanUrl = uri.AbsoluteUri;
         return null;
     }

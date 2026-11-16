@@ -242,7 +242,7 @@ internal sealed partial class PlannerWindow
 
     // A to-do opens in the 할 일 tab (its 보관함 / 휴지통 tab when it is there) with its panel; an event opens on its day
     // in the 캘린더 tab with its editor. Unsaved editor values ask first, the same as switching tabs.
-    private async Task OpenHitAsync(PlannerSearchHit hit)
+    private async Task OpenHitAsync(PlannerSearchHit hit, DateOnly? day = null)
     {
         CloseResults();
         var item = hit.Item;
@@ -251,11 +251,28 @@ internal sealed partial class PlannerWindow
             if (Select(PlannerTab.Todo)) todo.SelectById(item.Id);
             return;
         }
-        if (PlannerSearchIndex.CalendarDate(item) is DateOnly date)
+        if ((day ?? PlannerSearchIndex.CalendarDate(item)) is DateOnly date)
         {
             if (Select(PlannerTab.Calendar)) await calendar.OpenEventAsync(item.Id, date);
         }
         else Select(PlannerTab.Calendar);
+    }
+
+    /// <summary>
+    /// '계획에서 보기' from a reminder (7-7a): the same opening as a search result (to-do tab / calendar day + editor).
+    /// <paramref name="day"/> is the occurrence day for repeating events.
+    /// </summary>
+    internal static async Task OpenItemAsync(Guid id, DateOnly? day)
+    {
+        WorkItem? item;
+        try { item = await ((App)Application.Current).WorkItems.GetAsync(id); }
+        catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Planner open item failed: " + ex); item = null; }
+        var window = current ?? Open(item?.Type == WorkItemType.Event ? PlannerTab.Calendar : PlannerTab.Todo);
+        if (window is null) return;
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Show(); window.Activate();
+        if (item is null) { window.SetStatus(StatusKind.Warning, "항목 없음 · 지워졌거나 바뀜"); return; }
+        await window.OpenHitAsync(new PlannerSearchHit(item, false), day);
     }
 
     private static bool IsWithin(DependencyObject? node, DependencyObject target)

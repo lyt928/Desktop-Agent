@@ -56,7 +56,9 @@ public partial class App : Application
     public string WeatherDataPath {get;set;}=Features.Weather.WeatherStore.DefaultPath;
     public System.Func<System.Threading.Tasks.Task<string>>? WeatherKeyReader {get;set;}
     private Features.Weather.WeatherService? weather;
-    private Features.Weather.WeatherForecastWindow? weatherWindow;
+    /// <summary>설정 › 날씨 안내 (7-5b) uses the same service and store as the weather window.</summary>
+    internal Features.Weather.WeatherService? Weather => weather;
+    private Features.Weather.WeatherWindow? weatherWindow;
     private readonly System.Windows.Threading.DispatcherTimer weatherTimer=new(){Interval=TimeSpan.FromMinutes(1)};
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -90,9 +92,9 @@ public partial class App : Application
         _ = StartMaintenanceAsync();
         FeatureCatalog.ConfigureRecording(() => _ = OpenRecordingAsync());
         news = new Features.News.NewsService(new Features.News.NewsStore(NewsDataPath), new Features.News.GNewsClient(), NewsKeyReader,
-            notify: text => mainCharacter.ShowNotification(text));
+            notify: notice => mainCharacter.ShowNotification(notice));
         weather=new Features.Weather.WeatherService(new Features.Weather.WeatherStore(WeatherDataPath),new Features.Weather.KmaWeatherClient(),WeatherKeyReader,
-            notify:text=>mainCharacter.ShowNotification(text),suppressed:()=>mainCharacter.IsNotificationSuppressed||!mainCharacter.IsVisible);
+            notify:notice=>mainCharacter.ShowNotification(notice),suppressed:()=>mainCharacter.IsNotificationSuppressed||!mainCharacter.IsVisible);
         tray = new TrayController(mainCharacter, RequestShutdown);
         var notificationPresenter = new CharacterNotificationPresenter(mainCharacter);
         var localNotifications = new LocalNotificationService(
@@ -108,6 +110,19 @@ public partial class App : Application
         SystemEvents.TimeChanged += OnNotificationTimeChanged;
         SystemEvents.PowerModeChanged += OnNewsPowerModeChanged;
         mainCharacter.DoubleClicked += async (_, _) => await OpenDashboardAsync(mainCharacter);
+        // 7-7c: the subtitle band's '설정 열기' goes to 설정 › 음성 자막.
+        Views.SubtitleWindow.OpenSettings = () => { if (!IsStopping) tray?.ShowSettings("Subtitles"); };
+        // 7-7a: clicking a duck notice opens its window.
+        mainCharacter.NoticeOpened = target =>
+        {
+            if (IsStopping) return;
+            switch (target)
+            {
+                case Common.Notifications.DuckNoticeTarget.Timer: timerSession?.ShowWindow(); break;
+                case Common.Notifications.DuckNoticeTarget.News: OpenNews(); break;
+                case Common.Notifications.DuckNoticeTarget.Weather: OpenWeather(); break;
+            }
+        };
         mainCharacter.MouseRightButtonUp += (_, args) =>
         {
             tray.ShowMenu();
@@ -126,7 +141,7 @@ public partial class App : Application
         var preferences = await store.LoadAsync();
         if (IsStopping || Dispatcher.HasShutdownStarted) return;
         timerSession = new Features.Timer.PomodoroSession(store: store, preferences: preferences,
-            notify: text => mainCharacter.ShowNotification(text));
+            notify: notice => mainCharacter.ShowNotification(notice));
         updateTimerBadge = () => {
             bool focusActive = timerSession.Engine.IsActive;
             bool countdownActive = timerSession.Countdown.IsActive;
@@ -140,7 +155,6 @@ public partial class App : Application
         timerSession.Engine.Updated += updateTimerBadge;
         timerSession.Countdown.Updated += updateTimerBadge;
         Common.Navigation.FeatureCatalog.OpenTimer = () => timerSession.ShowWindow();
-        timerSession.GoBack = tray.ShowToolsMenu;
         if (System.Array.IndexOf(e.Args, "--timer-preview") >= 0)
         {
             timerSession.ShowWindow();
@@ -289,7 +303,7 @@ public partial class App : Application
     private void OpenWeather()
     {
         if (IsStopping || weather is null) return;
-        if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherForecastWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
+        if(weatherWindow is null){weatherWindow=new Features.Weather.WeatherWindow(weather);weatherWindow.Closed+=(_,_)=>weatherWindow=null;}
         weatherWindow.Show();weatherWindow.Activate();_=weather.RefreshAsync();
     }
 

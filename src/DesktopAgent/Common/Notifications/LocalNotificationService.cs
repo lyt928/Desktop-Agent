@@ -202,19 +202,19 @@ public sealed class LocalNotificationService : IAsyncDisposable
             DateTimeOffset now = utcNow().ToUniversalTime();
             var items = await workItems.ListAsync().ConfigureAwait(false);
             if (candidate.Key.Kind != NotificationKind.StartReminder || !decisionService.IsCurrent(candidate, items, now))
-                return "일정이 변경되었거나 알림 대상이 아니에요. 원본 항목을 확인해 주세요.";
+                return "일정 바뀜 · 알림 대상 아님";
             DateTimeOffset nextAt = now.AddMinutes(10);
             if (candidate.ExpiresAtUtc is DateTimeOffset end && nextAt >= end)
-                return "10분 뒤에는 일정이 끝나므로 다시 알림을 예약할 수 없어요.";
+                return "10분 뒤엔 일정 끝남";
             var next = candidate with { Key = candidate.Key with { ScheduledForUtc = nextAt },
                 OriginalScheduledForUtc = candidate.OriginalScheduledForUtc ?? candidate.Key.ScheduledForUtc };
             bool saved = await notificationLog.SnoozeAsync(candidate, next).ConfigureAwait(false);
-            return saved ? null : "이미 다시 알림을 예약했거나 전달 기록이 없어요. 잠시 후 확인해 주세요.";
+            return saved ? null : "이미 다시 알림 예약됨 · 잠시 후 확인";
         }
         catch (Exception error)
         {
             Trace.TraceError("Could not save local snooze: {0}", error.GetType().Name);
-            return "다시 알림을 저장하지 못했어요. 이 항목에서 다시 시도해 주세요.";
+            return "다시 알림 저장 실패";
         }
         finally { checkGate.Release(); }
     }

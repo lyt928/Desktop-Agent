@@ -45,17 +45,14 @@ public static class FeatureCatalog
     private static Action? chatOpen;
     private static SubtitleWindow? translation;
     public static Task StopTranslationAsync() => translation?.ShutdownAsync() ?? Task.CompletedTask;
+    /// <summary>The open subtitle window, if any (설정 › 음성 자막 changes its model there).</summary>
+    internal static SubtitleWindow? Subtitle => translation;
     private static void OpenTranslation()
     {
         if (translation is not null) { translation.Activate(); return; }
         var window = translation = new SubtitleWindow { Owner = Application.Current.MainWindow };
         window.Closed += (_, _) => { if (ReferenceEquals(translation, window)) translation = null; };
-        window.Loaded += (_, _) => {
-            var owner = window.Owner; if (owner is null) return;
-            var area = SystemParameters.WorkArea;
-            window.Left = Math.Clamp(owner.Left + (owner.Width - window.ActualWidth) / 2, area.Left, Math.Max(area.Left, area.Right - window.ActualWidth));
-            window.Top = Math.Clamp(owner.Top + owner.Height + 10, area.Top, Math.Max(area.Top, area.Bottom - window.ActualHeight));
-        };
+        // 7-7c: the band places itself at the bottom centre of the screen.
         window.Show();
     }
     public static void ConfigureChat(Action? open) { chatOpen = open; Groups = BuildGroups(); }

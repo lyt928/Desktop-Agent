@@ -115,13 +115,23 @@ public static class AppTheme
                     id=item.GetString()??DefaultId;
                     if(Palettes.Any(p=>p.Id==id))savedId=id;
                 }
+                // 7-5b: optional 'reducedMotion' (absent = follow Windows).
+                MotionOverride=doc.RootElement.TryGetProperty("reducedMotion",out var motion)&&motion.ValueKind is JsonValueKind.True or JsonValueKind.False?motion.GetBoolean():null;
             }
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException) { }
         Apply(id);
     }
+    /// <summary>설정 › 움직임 줄이기: saves the choice with the theme and applies it at once.</summary>
+    public static async Task SaveMotionAsync(bool reduced)
+    {
+        bool? before=MotionOverride;MotionOverride=reduced;
+        try {await SaveAsync(Current.Id);}
+        catch {MotionOverride=before;throw;}
+    }
     public static async Task SaveAsync(string id)
     {
+        bool? motionChoice=MotionOverride;
         if(!Palettes.Any(p=>p.Id==id))throw new ArgumentException("알 수 없는 테마입니다.",nameof(id));
         await saveGate.WaitAsync();
         string? temporary=null;
@@ -131,7 +141,10 @@ public static class AppTheme
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
                 temporary=path+"."+Guid.NewGuid().ToString("N")+".tmp";
                 using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
-                    JsonSerializer.Serialize(stream,new {version=1,themeId=id});stream.Flush(true);
+                    // Same version-1 file; 'reducedMotion' is written only when the user chose it (7-5b).
+                    if(motionChoice is bool reduced)JsonSerializer.Serialize(stream,new {version=1,themeId=id,reducedMotion=reduced});
+                    else JsonSerializer.Serialize(stream,new {version=1,themeId=id});
+                    stream.Flush(true);
                 }
                 File.Move(temporary,path,true);temporary=null;
             });
