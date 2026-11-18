@@ -28,24 +28,6 @@ public sealed class Locomotion
     }
 
     /// <summary>
-    /// Start entrance: moves left by -dipX (scaled) without the work-area clamp, stopping exactly at
-    /// <paramref name="targetX"/>. Returns true on arrival.
-    /// </summary>
-    public bool Enter(IntPtr handle, double dipX, double dpiScale, int targetX)
-    {
-        if (handle == IntPtr.Zero) return true;
-        fractionX += dipX * dpiScale;
-        int dx = (int)fractionX;
-        fractionX -= dx;
-        var bounds = NativeWindow.Bounds(handle);
-        int x = Math.Max(targetX, bounds.X + dx);
-        if (x != bounds.X) NativeWindow.MoveTo(handle, x, bounds.Y);
-        if (x > targetX) return false;
-        Reset();
-        return true;
-    }
-
-    /// <summary>
     /// Moves by (dipX, dipY) scaled to physical pixels. Also pulls the window back if the work area changed.
     /// Returns true when the work-area edge stopped the move; <paramref name="movedX"/> is the whole pixels applied.
     /// </summary>

@@ -29,9 +29,11 @@ public partial class CharacterWindow : Window
     private System.Drawing.Rectangle pressBounds;
     private bool menuOpen;
     private bool storageDragOver;
-    private readonly LoadWatch loadWatch = new();
     private bool sheetLoaded, rendered, entranceStarted;
-    private int entranceTargetX;
+    // Start entrance: the window never leaves the screen (a transparent WPF window does not redraw the part that was
+    // off-screen, which cut off the tail). It widens to the work-area edge and the duck slides in inside it.
+    private readonly System.Windows.Media.TranslateTransform entranceShift = new();
+    private double duckSize = 96;
     private static double Now => Environment.TickCount64 / 1000.0;
     public CompanionMode Mode => Director.Mode;
     public bool IsNotificationSuppressed => Mode == CompanionMode.Focus;
@@ -100,13 +102,19 @@ public partial class CharacterWindow : Window
             if (Director.React(DuckReaction.Eat, Now)) Render();
             Features.QuickActions.QuickDropWindow.Open(this, e.Data);
         };
+        // Hidden and already at its usual place before the first frame, so nothing flashes at the default position.
+        CharacterVisual.Visibility = Visibility.Hidden;
+        CharacterVisual.RenderTransform = entranceShift;
         SourceInitialized += (_, _) =>
-            NativeWindow.Configure(new WindowInteropHelper(this).Handle);
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            NativeWindow.Configure(handle);
+            NativeWindow.PlaceOnPrimaryScreen(handle);
+        };
         ContentRendered += (_, _) => { rendered = true; StartWhenReady(); };
         frameTimer.Tick += (_, _) => Step();
         DuckReactions.Sent += OnReactionSent;
-        Closed += (_, _) => { DuckReactions.Sent -= OnReactionSent; loadWatch.SetRunning(false); };
-        loadWatch.Changed += high => { Director.SetStrained(high); Render(); };
+        Closed += (_, _) => DuckReactions.Sent -= OnReactionSent;
         _ = DuckSound.LoadAsync();
         DpiChanged += (_, _) => ApplyPixelSize();
         bubbleTimer.Tick += (_, _) => { if (NotificationBubble.IsOpen) FadeOutNotification(); else HideBubble(); };
@@ -181,8 +189,8 @@ public partial class CharacterWindow : Window
     }
 
     /// <summary>
-    /// App start (§7): once the sheet is loaded and the window has rendered, the duck walks in from just past the
-    /// right edge of the primary work area to its usual place, then greets. Reduced motion: placed at once, then greets.
+    /// App start (§7): once the sheet is loaded and the window has rendered, the duck walks in from the right edge of
+    /// the primary work area to its usual place, then greets. Reduced motion: placed at once, then greets.
     /// </summary>
     private void StartWhenReady()
     {
@@ -191,14 +199,15 @@ public partial class CharacterWindow : Window
         // Runs after the pixel-size change has reached the window handle.
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
+            CharacterVisual.Visibility = Visibility.Visible;
             var handle = new WindowInteropHelper(this).Handle;
             if (handle == IntPtr.Zero || !IsVisible || menuOpen) { ReturnToPrimaryScreen(); return; }
-            if (Appearance.AppTheme.ReducedMotion) { ReturnToPrimaryScreen(); Director.Greet(); Render(); return; }
-            CancelInteraction();
-            var (target, work) = NativeWindow.PrimaryPlacement(handle);
-            entranceTargetX = target.X;
-            NativeWindow.MoveTo(handle, work.Right, target.Y);
-            locomotion.Reset();
+            ReturnToPrimaryScreen();
+            if (Appearance.AppTheme.ReducedMotion) { Director.Greet(); Render(); return; }
+            // PlaceOnPrimaryScreen leaves 24 physical pixels to the right edge; widen into them and start the duck
+            // just past the window's right edge, where the window bounds hide it.
+            Width = duckSize + 24 / VisualTreeHelperDpi();
+            entranceShift.X = Width;
             Director.StartEntrance();
             Render();
         }));
@@ -226,8 +235,16 @@ public partial class CharacterWindow : Window
         double scale = System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
         int k = Math.Max(1, (int)Math.Round(2 * scale, MidpointRounding.AwayFromZero));
         double size = SpriteSheetData.Size * k / scale;
-        Width = Height = size;
+        Width = Height = duckSize = size;
         Sprite.Width = Sprite.Height = size;
+    }
+
+    /// <summary>Back to the duck-sized window (arrived, or the entrance was cut by a press, the menu, ...).</summary>
+    private void EndEntrance()
+    {
+        if (entranceShift.X == 0 && Width == duckSize) return;
+        entranceShift.X = 0;
+        Width = duckSize;
     }
 
     public void ReturnToPrimaryScreen()
@@ -271,7 +288,6 @@ public partial class CharacterWindow : Window
         // Rule 7: hidden or menu open -> life and reactions stop; a held press is let go.
         // (A file over the duck is no longer quiet: the duck answers it with `catch`.)
         bool quiet = !IsVisible || menuOpen;
-        loadWatch.SetRunning(IsVisible);
         if (quiet && !Director.Quiet && IsMouseCaptured) ReleaseMouseCapture();
         Director.SetQuiet(quiet);
         if (!IsVisible || menuOpen || Mode == CompanionMode.Focus)
@@ -417,7 +433,8 @@ public partial class CharacterWindow : Window
         var handle = new WindowInteropHelper(this).Handle;
         if (Director.Activity == DuckActivity.Entering)
         {
-            if (locomotion.Enter(handle, walk, VisualTreeHelperDpi(), entranceTargetX)) Director.Arrived();
+            entranceShift.X = Math.Max(0, entranceShift.X + walk);
+            if (entranceShift.X <= 0) { EndEntrance(); Director.Arrived(); }
         }
         else if (Mode == CompanionMode.Manual)
         {
@@ -439,6 +456,7 @@ public partial class CharacterWindow : Window
     /// <summary>Shows the director's current frame and facing.</summary>
     private void Render()
     {
+        if (Director.Activity != DuckActivity.Entering) EndEntrance();
         if (sheet is not null && Director.Animator is { } animator) Sprite.Source = sheet.Frames[animator.Frame];
         Facing.ScaleX = Director.Direction > 0 ? -1 : 1;
         CharacterVisual.Opacity = Mode == CompanionMode.Focus ? 0.75 : 1;

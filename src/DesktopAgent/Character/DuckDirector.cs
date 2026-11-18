@@ -47,14 +47,13 @@ public sealed class DuckDirector
     private readonly List<double> turns = new();
     private double hoverX = double.NaN;
     private int hoverDirection;
-    private bool pressedWhileAsleep, bubbleOpen, bigShown;
+    private bool pressedWhileAsleep, pressedDuringSulk, bubbleOpen, bigShown;
 
     public Animator? Animator { get; private set; }
     public DuckActivity Activity { get; private set; } = DuckActivity.Idle;
     public DuckReaction? Reaction { get; private set; }
     public CompanionMode Mode { get; private set; }
     public bool Quiet { get; private set; }
-    public bool Strained { get; private set; }
     public bool ManualMoving { get; private set; }
     /// <summary>-1 faces left (as drawn), 1 faces right (mirrored).</summary>
     public int Direction { get; private set; } = -1;
@@ -112,7 +111,7 @@ public sealed class DuckDirector
                 if (userIdle >= SleepAfter) { Enter(DuckActivity.Sleeping, 0); break; }
                 if (Activity != DuckActivity.Walking && (fidgetIn -= seconds) <= 0 && StartFidget()) break;
                 if ((remaining -= seconds) > 0) break;
-                if (Activity == DuckActivity.Idle && !Strained)
+                if (Activity == DuckActivity.Idle)
                 {
                     Direction = random() < .5 ? -1 : 1;
                     Enter(random() < .7 ? DuckActivity.Walking : DuckActivity.Resting, 3 + random() * 3);
@@ -135,8 +134,10 @@ public sealed class DuckDirector
     // ── user input (top priority) ──
     public void Press(double now)
     {
-        pressedWhileAsleep = Activity is DuckActivity.Sleeping;
         Poke(now);
+        // A sulk is not cut by more clicks: they only keep counting (and a drag can still start from here).
+        if (Activity == DuckActivity.Sulking) { pressedDuringSulk = true; return; }
+        pressedWhileAsleep = Activity is DuckActivity.Sleeping;
         Enter(DuckActivity.Pressed, 0);
         Apply();
     }
@@ -149,13 +150,19 @@ public sealed class DuckDirector
         presses.Add(now);
         presses.RemoveAll(time => now - time > PokeWindow);
     }
-    public void Drag() { if (Activity == DuckActivity.Pressed) { Enter(DuckActivity.Dragging, 0); Apply(); } }
+    public void Drag()
+    {
+        if (Activity == DuckActivity.Pressed || Activity == DuckActivity.Sulking && pressedDuringSulk)
+        { Enter(DuckActivity.Dragging, 0); Apply(); }
+    }
     public void Release()
     {
+        if (Activity == DuckActivity.Sulking) { pressedDuringSulk = false; return; }
         if (Activity == DuckActivity.Dragging) Enter(DuckActivity.Landing, LandSeconds);
         else if (Activity == DuckActivity.Pressed)
         {
-            if (presses.Count >= PokeCount) { presses.Clear(); Enter(DuckActivity.Sulking, FallbackSeconds); }
+            // Clicks stay counted for 2 s, so clicking on after a sulk ends sulks again (from the start, not cut).
+            if (presses.Count >= PokeCount) Enter(DuckActivity.Sulking, FallbackSeconds);
             else Enter(pressedWhileAsleep ? DuckActivity.Waking : DuckActivity.Greeting, FallbackSeconds);
         }
         else return;
@@ -230,13 +237,6 @@ public sealed class DuckDirector
         requested = "";
         Apply();
     }
-    /// <summary>High PC load: sweat instead of the idle pose, and no walking.</summary>
-    public void SetStrained(bool strained)
-    {
-        Strained = strained;
-        if (strained && Activity == DuckActivity.Walking) Enter(DuckActivity.Idle, 2);
-        Apply();
-    }
     /// <summary>Seconds since the last keyboard/mouse input anywhere (sleep after 3 minutes).</summary>
     public void SetUserIdle(double seconds) => userIdle = double.IsFinite(seconds) ? Math.Max(0, seconds) : 0;
     public void SetManualMoving(bool moving, int dx = 0)
@@ -280,7 +280,6 @@ public sealed class DuckDirector
                 CompanionMode.Dance => "dance",
                 CompanionMode.Manual => ManualMoving ? "walk" : SpriteSheetData.Idle,
                 CompanionMode.Normal when Activity == DuckActivity.Walking => "walk",
-                CompanionMode.Normal when Strained => "sweat",
                 _ => SpriteSheetData.Idle
             }
         };
@@ -310,6 +309,7 @@ public sealed class DuckDirector
     private void Enter(DuckActivity activity, double seconds)
     {
         if (activity is not (DuckActivity.Reacting or DuckActivity.Holding)) Reaction = null;
+        pressedDuringSulk = false;
         Activity = activity;
         remaining = seconds;
     }

@@ -126,6 +126,14 @@ public class DuckMotionTests
         Assert.Equal(DuckActivity.Greeting, director.Activity);
         director.Press(now: 1.1); director.Release();
         Assert.Equal(DuckActivity.Sulking, director.Activity);
+        // Clicking on does not cut the sulk; once it ends, the next click (still within 2 s) sulks again.
+        director.Press(now: 1.2); director.Release();
+        director.Tick(.1);
+        Assert.Equal(DuckActivity.Sulking, director.Activity);
+        for (int i = 0; i < 6; i++) director.Tick(.1);
+        Assert.Equal(DuckActivity.Idle, director.Activity);
+        director.Press(now: 2.0); director.Release();
+        Assert.Equal(DuckActivity.Sulking, director.Activity);
         for (int i = 0; i < 10; i++) director.Tick(.1);
 
         // Rubbing left/right: three turns within 1.2 s → petting; stops shortly after the rubbing stops.
