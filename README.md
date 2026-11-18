@@ -23,6 +23,6 @@
 
 이전 사이클의 자동 테스트 파일과 실행 명령은 제거된 상태입니다. 새 사이클에서는 핵심 로직과 중요한 버그 재발 방지에 필요한 자동 테스트만 선택적으로 추가합니다. 기능·UI는 개발자가 직접 확인하며, 빌드 성공은 컴파일 확인이지 기능 검증 통과가 아닙니다. 작업 규칙은 `AGENTS.md`에 두고, Claude Code 전용 안내(명령·권한·프로젝트 지도)는 `CLAUDE.md`와 `.claude/settings.json`에 둡니다. 큰 기능 하나당 문서 하나에서 설계·진행 상태·검증 요약을 함께 관리하며, 세부 작업 카드나 별도 검증 보고서는 만들지 않습니다.
 
-캐릭터 프레임 생성 원본은 `scripts/character-motion/`에 있습니다. `./scripts/build-character-motion.ps1`은 Node와 Windows WPF를 사용해 에셋을 다시 생성합니다. 일반 앱 실행에는 Node가 필요하지 않습니다.
+오리 그림 원본은 `art/character/duck.aseprite`입니다. `./scripts/export-duck.ps1`이 Aseprite(`ASEPRITE` 환경 변수)로 앱 시트(`src/DesktopAgent/Assets/Character/duck.png`·`duck.json`)를 다시 만듭니다. 일반 빌드·실행에는 Aseprite가 필요하지 않습니다. 동작 규칙은 `docs/features/duck-motion.md`에 있습니다.
 
 런타임 데이터는 `%LOCALAPPDATA%/DesktopAgent/`에 있습니다. 이번 아카이브에는 해당 사용자 데이터와 비밀키를 수집하지 않았습니다. 에셋·패키지·라이선스·API 설정 예시와 실행 구성은 기존 위치에 유지합니다.

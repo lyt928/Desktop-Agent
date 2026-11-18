@@ -59,6 +59,35 @@ internal static class NativeWindow
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
+    /// <summary>Where <see cref="PlaceOnPrimaryScreen"/> puts the window, and the primary work area (physical pixels).</summary>
+    public static (System.Drawing.Point Target, System.Drawing.Rectangle Work) PrimaryPlacement(IntPtr handle)
+    {
+        var work = Screen.PrimaryScreen!.WorkingArea;
+        var bounds = Bounds(handle);
+        return (new(Math.Max(work.Left, work.Right - bounds.Width - 24), Math.Max(work.Top, work.Bottom - bounds.Height - 24)), work);
+    }
+
+    /// <summary>Moves without keeping the window inside the work area (the start entrance begins off-screen).</summary>
+    public static void MoveTo(IntPtr handle, int x, int y)
+    {
+        if (!SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    /// <summary>Seconds since the last keyboard or mouse input in this session (0 if unknown).</summary>
+    public static double InputIdleSeconds()
+    {
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref info)) return 0;
+        return unchecked((uint)Environment.TickCount - info.Time) / 1000.0; // both wrap at 49.7 days
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo { public uint Size; public uint Time; }
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
     public static System.Drawing.Rectangle Bounds(IntPtr handle)
     {
         if (!GetWindowRect(handle, out var rect)) throw new Win32Exception(Marshal.GetLastWin32Error());

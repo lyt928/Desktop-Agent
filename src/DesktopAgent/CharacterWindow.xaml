@@ -8,10 +8,7 @@
         ShowActivated="False" Topmost="True" Focusable="False"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
     <Grid Background="{x:Null}">
-        <Grid x:Name="CharacterVisual" Background="{x:Null}" RenderTransformOrigin="0.5,0.72">
-            <Grid.RenderTransform><TransformGroup><ScaleTransform x:Name="Pose" />
-                <RotateTransform x:Name="InteractionTilt" /><TranslateTransform x:Name="InteractionLift" />
-            </TransformGroup></Grid.RenderTransform>
+        <Grid x:Name="CharacterVisual" Background="{x:Null}">
             <Viewbox x:Name="Placeholder" Stretch="Fill">
                 <!-- Code-drawn duck. A composite concept image is never used as a sprite. -->
                 <Canvas Width="96" Height="96" Background="{x:Null}" RenderOptions.EdgeMode="Aliased">

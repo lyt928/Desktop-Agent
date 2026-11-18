@@ -29,6 +29,10 @@ public partial class CharacterWindow : Window
     private System.Drawing.Rectangle pressBounds;
     private bool menuOpen;
     private bool storageDragOver;
+    private readonly LoadWatch loadWatch = new();
+    private bool sheetLoaded, rendered, entranceStarted;
+    private int entranceTargetX;
+    private static double Now => Environment.TickCount64 / 1000.0;
     public CompanionMode Mode => Director.Mode;
     public bool IsNotificationSuppressed => Mode == CompanionMode.Focus;
     public bool IsDotBubbleVisible => DotBubble.Visibility == Visibility.Visible;
@@ -82,7 +86,7 @@ public partial class CharacterWindow : Window
             storageDragOver = Features.QuickActions.QuickDropWindow.CanAccept(e.Data);
             e.Effects = !storageDragOver ? DragDropEffects.None :
                 e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.Copy;
-            CharacterVisual.Opacity = storageDragOver ? 0.65 : 1;
+            if (storageDragOver) Director.React(DuckReaction.Catch, Now); else Director.EndHold(DuckReaction.Catch);
             ToolTip = storageDragOver ? "놓으면 할 일을 선택할 수 있어요" : null;
             UpdateActivity();
             e.Handled = true;
@@ -92,12 +96,18 @@ public partial class CharacterWindow : Window
         {
             e.Handled = true;
             EndStorageDrag();
+            // The drop data is only valid now, so the window opens while the duck eats.
+            if (Director.React(DuckReaction.Eat, Now)) Render();
             Features.QuickActions.QuickDropWindow.Open(this, e.Data);
         };
         SourceInitialized += (_, _) =>
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
-        ContentRendered += (_, _) => ReturnToPrimaryScreen();
+        ContentRendered += (_, _) => { rendered = true; StartWhenReady(); };
         frameTimer.Tick += (_, _) => Step();
+        DuckReactions.Sent += OnReactionSent;
+        Closed += (_, _) => { DuckReactions.Sent -= OnReactionSent; loadWatch.SetRunning(false); };
+        loadWatch.Changed += high => { Director.SetStrained(high); Render(); };
+        _ = DuckSound.LoadAsync();
         DpiChanged += (_, _) => ApplyPixelSize();
         bubbleTimer.Tick += (_, _) => { if (NotificationBubble.IsOpen) FadeOutNotification(); else HideBubble(); };
         // 7-7a: the notice can be clicked (opens its window) but never takes activation.
@@ -143,7 +153,7 @@ public partial class CharacterWindow : Window
         PreviewKeyUp += OnPlayKeyUp;
         EndManualButton.Click += (_, _) => SetMode(CompanionMode.Normal);
         MouseEnter += (_, _) => { if (Mode == CompanionMode.Manual) ManualBar.Visibility = Visibility.Visible; };
-        MouseLeave += (_, _) => ManualBar.Visibility = Visibility.Collapsed;
+        MouseLeave += (_, _) => { ManualBar.Visibility = Visibility.Collapsed; Director.HoverEnd(); };
         Deactivated += (_, _) => { if (Mode == CompanionMode.Manual) SetMode(CompanionMode.Normal); };
         MouseLeftButtonDown += OnPress;
         MouseMove += OnMove;
@@ -166,7 +176,45 @@ public partial class CharacterWindow : Window
         AssetStatus = status;
         Title = $"Desktop Agent · {AssetStatus}";
         ApplyPixelSize();
-        ReturnToPrimaryScreen();
+        sheetLoaded = true;
+        StartWhenReady();
+    }
+
+    /// <summary>
+    /// App start (§7): once the sheet is loaded and the window has rendered, the duck walks in from just past the
+    /// right edge of the primary work area to its usual place, then greets. Reduced motion: placed at once, then greets.
+    /// </summary>
+    private void StartWhenReady()
+    {
+        if (!sheetLoaded || !rendered || entranceStarted) return;
+        entranceStarted = true;
+        // Runs after the pixel-size change has reached the window handle.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero || !IsVisible || menuOpen) { ReturnToPrimaryScreen(); return; }
+            if (Appearance.AppTheme.ReducedMotion) { ReturnToPrimaryScreen(); Director.Greet(); Render(); return; }
+            CancelInteraction();
+            var (target, work) = NativeWindow.PrimaryPlacement(handle);
+            entranceTargetX = target.X;
+            NativeWindow.MoveTo(handle, work.Right, target.Y);
+            locomotion.Reset();
+            Director.StartEntrance();
+            Render();
+        }));
+    }
+
+    /// <summary>A feature reported a moment (§7). Sound plays even if a higher-priority move keeps the body busy.</summary>
+    public void Alert(DuckReaction reaction)
+    {
+        if (Director.React(reaction, Now)) Render();
+        if (DuckReactions.HasSound(reaction) && IsVisible && Mode != CompanionMode.Focus) DuckSound.Play(reaction);
+    }
+
+    private void OnReactionSent(DuckReaction reaction)
+    {
+        if (Dispatcher.HasShutdownStarted) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => Alert(reaction)));
     }
 
     /// <summary>
@@ -210,6 +258,7 @@ public partial class CharacterWindow : Window
     {
         storageDragOver = false;
         ToolTip = null;
+        Director.EndHold(DuckReaction.Catch);
         UpdateActivity();
     }
 
@@ -219,8 +268,10 @@ public partial class CharacterWindow : Window
         { SetMode(CompanionMode.Normal); return; }
         UpdateTimerBadgeVisibility();
         if (!CanShowStorageReaction) ClearStorageReaction();
-        // Rule 7: hidden, menu open or a file over the duck -> life and reactions stop; a held press is let go.
-        bool quiet = !IsVisible || menuOpen || storageDragOver;
+        // Rule 7: hidden or menu open -> life and reactions stop; a held press is let go.
+        // (A file over the duck is no longer quiet: the duck answers it with `catch`.)
+        bool quiet = !IsVisible || menuOpen;
+        loadWatch.SetRunning(IsVisible);
         if (quiet && !Director.Quiet && IsMouseCaptured) ReleaseMouseCapture();
         Director.SetQuiet(quiet);
         if (!IsVisible || menuOpen || Mode == CompanionMode.Focus)
@@ -255,6 +306,7 @@ public partial class CharacterWindow : Window
         NotificationCard.BeginAnimation(OpacityProperty, null); NotificationCard.Opacity = 1;
         NotificationShift.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null); NotificationShift.Y = 0;
         NotificationBubble.IsOpen = false;
+        Director.SetBubble(false);
         currentNotice = null;
     }
 
@@ -328,6 +380,8 @@ public partial class CharacterWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(NotificationCard, notice.Speech);
         NotificationCard.Cursor = notice.Opens == Common.Notifications.DuckNoticeTarget.None ? null : System.Windows.Input.Cursors.Hand;
         NotificationBubble.IsOpen = true;
+        Director.SetBubble(true);
+        if (notice.Opens == Common.Notifications.DuckNoticeTarget.Timer) Alert(DuckReaction.TimerDone);
         // M2 'sub': 6px rise + fade, 160ms; reduced motion shows it at once.
         if (!Appearance.AppTheme.ReducedMotion)
         {
@@ -358,9 +412,14 @@ public partial class CharacterWindow : Window
         double seconds = frameClock.Elapsed.TotalSeconds;
         frameClock.Restart();
         if (Director.ModeExpired) { SetMode(CompanionMode.Normal); return; }
+        Director.SetUserIdle(NativeWindow.InputIdleSeconds());
         double walk = Director.Tick(seconds);
         var handle = new WindowInteropHelper(this).Handle;
-        if (Mode == CompanionMode.Manual)
+        if (Director.Activity == DuckActivity.Entering)
+        {
+            if (locomotion.Enter(handle, walk, VisualTreeHelperDpi(), entranceTargetX)) Director.Arrived();
+        }
+        else if (Mode == CompanionMode.Manual)
         {
             if (IsActive && !menuOpen && moveButtons != MoveButtons.None)
             {
@@ -377,16 +436,12 @@ public partial class CharacterWindow : Window
         Render();
     }
 
-    /// <summary>Shows the director's current frame, facing and (until the art exists) stand-in pose.</summary>
+    /// <summary>Shows the director's current frame and facing.</summary>
     private void Render()
     {
         if (sheet is not null && Director.Animator is { } animator) Sprite.Source = sheet.Frames[animator.Frame];
         Facing.ScaleX = Director.Direction > 0 ? -1 : 1;
-        CharacterVisual.Opacity = storageDragOver ? 0.65 : Mode == CompanionMode.Focus ? 0.75 : 1;
-        var pose = StandInPose.For(Director.StandIn, Director.StandInSeconds, Appearance.AppTheme.ReducedMotion);
-        (Pose.ScaleX, Pose.ScaleY) = (pose.ScaleX, pose.ScaleY);
-        InteractionTilt.Angle = pose.Angle;
-        InteractionLift.Y = pose.Lift;
+        CharacterVisual.Opacity = Mode == CompanionMode.Focus ? 0.75 : 1;
         if (!Director.NeedsTime) { frameTimer.Stop(); frameClock.Reset(); return; }
         var interval = TimeSpan.FromMilliseconds(Director.IsStill ? 100 : 33);
         if (frameTimer.Interval != interval) frameTimer.Interval = interval;
@@ -402,6 +457,7 @@ public partial class CharacterWindow : Window
         if (e.ClickCount == 2 && !IsMouseCaptured)
         {
             e.Handled = true;
+            Director.Poke(Now); // keeps counting: more clicks after the dashboard opens → sulk
             DoubleClicked?.Invoke(this, EventArgs.Empty);
             return;
         }
@@ -409,7 +465,7 @@ public partial class CharacterWindow : Window
         storageReactionActive = false; // Pointer interaction owns subsequent poses.
         pressPoint = Forms.Cursor.Position;
         pressBounds = NativeWindow.Bounds(new WindowInteropHelper(this).Handle);
-        Director.Press();
+        Director.Press(Now);
         locomotion.Reset();
         if (!CaptureMouse()) Director.Cancel();
         Render();
@@ -418,7 +474,12 @@ public partial class CharacterWindow : Window
 
     private void OnMove(object sender, MouseEventArgs e)
     {
-        if (!IsMouseCaptured) return;
+        if (!IsMouseCaptured)
+        {
+            // Rubbing left and right over the duck pets it. Screen coordinates, so a walking duck under a still pointer is not a rub.
+            if (e.LeftButton == MouseButtonState.Released && Director.Hover(Forms.Cursor.Position.X / VisualTreeHelperDpi(), Now)) Render();
+            return;
+        }
         if (e.LeftButton != MouseButtonState.Pressed) { CancelInteraction(); return; }
         MovePointer();
     }

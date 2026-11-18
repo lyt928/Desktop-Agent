@@ -246,6 +246,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                 if (target.Completed == completed) return true;
                 target.Completed = completed;
                 await store.SaveAsync(baseline, edited);
+                if (completed) Character.DuckReactions.Send(Character.DuckReaction.Success);
                 return true;
             }
             catch (IOException) when (attempt == 0) { } // another window saved in between: reload once

@@ -230,6 +230,38 @@ public sealed partial class SettingsWindow
         effects.Checked += (_, _) => character.SetStorageEffectsEnabled(true);
         effects.Unchecked += (_, _) => character.SetStorageEffectsEnabled(false);
         panel.Children.Add(Row("펫 창고 반응 표시", effects, sub: "이번 실행에 적용"));
+
+        // duck-motion §8: a short sound only for the timer end and calendar reminders; never in focus mode.
+        var prefs = Character.DuckSound.Preferences;
+        var sound = Toggle("알림음", prefs.Enabled);
+        sound.Name = "DuckSound";
+        int[] levels = [Character.DuckSound.Low, Character.DuckSound.Medium, Character.DuckSound.High];
+        var volume = new ComboBox { Width = 90, ItemsSource = new[] { "작게", "보통", "크게" },
+            SelectedIndex = Math.Max(0, Array.IndexOf(levels, prefs.Volume)), IsEnabled = prefs.Enabled };
+        volume.SetResourceReference(StyleProperty, "Ui.Select");
+        AutomationProperties.SetName(volume, "알림음 크기");
+        var listen = SmallButton("들어 보기", "play");
+        listen.Margin = new Thickness(0, 0, 8, 0);
+        listen.Click += (_, _) => Character.DuckSound.Play(Character.DuckReaction.TimerDone, force: true);
+        bool savingSound = false;
+        async Task SaveSound()
+        {
+            if (savingSound) return;
+            var next = new Character.DuckSoundPreferences(sound.IsChecked == true, levels[Math.Max(0, volume.SelectedIndex)]);
+            if (next == Character.DuckSound.Preferences) return;
+            savingSound = true; Saving();
+            try { await Character.DuckSound.SaveAsync(next); Saved(next.Enabled ? "알림음 켜짐" : "알림음 꺼짐"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SaveFailed(e.Message); }
+            finally { savingSound = false; volume.IsEnabled = sound.IsChecked == true; }
+        }
+        sound.Checked += async (_, _) => await SaveSound();
+        sound.Unchecked += async (_, _) => await SaveSound();
+        volume.SelectionChanged += async (_, _) => await SaveSound();
+        panel.Children.Add(Row("알림음", sound, sub: "타이머 종료 · 일정 알림만 · 집중 모드에서는 소리 없음"));
+        var volumeLine = new StackPanel { Orientation = Orientation.Horizontal };
+        volumeLine.Children.Add(listen);
+        volumeLine.Children.Add(volume);
+        panel.Children.Add(Row("알림음 크기", volumeLine));
         panel.Children.Add(Note("캐릭터 클릭으로 인사 · 방향키로 직접 이동 · Esc로 끝", 12));
         return panel;
     }

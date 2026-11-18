@@ -341,6 +341,7 @@ internal sealed class TodoView : UserControl
     private void ToggleComplete(TodoItem item)
     {
         item.Completed = !item.Completed;
+        if (item.Completed) Character.DuckReactions.Send(Character.DuckReaction.Success);
         ScheduleSave();
         RenderList();
         if (item.Id == selectedId && detailPanels.TryGetValue(item.Id, out var panel) && panel.Tag is Action sync) sync();
