@@ -23,7 +23,7 @@ internal static class WebTheme
             long measured=UiPerformanceDiagnostics.Start();
             string CssColor(string role) {var c=AppTheme.Brush(role).Color;return $"#{c.R:X2}{c.G:X2}{c.B:X2}";}
             var tokens=AppTheme.Current.Tokens.ToDictionary(p=>p.Key,p=>SystemParameters.HighContrast?CssColor(p.Key[2..]):p.Value);
-            bool glass=AppTheme.GlassAvailable&&(owner is not ProductWindow product||product.HasGlass)&&(owner is not Features.FileOrganization.StorageWindow storage||storage.HasGlass);
+            bool glass=AppTheme.GlassAvailable&&owner is not ProductWindow;
             if(!glass)tokens["--surface"]=tokens["--solid"];
             web.PostWebMessageAsJson(JsonSerializer.Serialize(new { type="app-theme",id=AppTheme.Current.Id,name=AppTheme.Current.Name,dark=AppTheme.Current.Dark,glass,tokens,reduced=AppTheme.ReducedMotion,highContrast=SystemParameters.HighContrast }));
             publishedVersion=themeVersion;
@@ -33,7 +33,7 @@ internal static class WebTheme
         bool CanCapture()=>!closed&&ready&&owner.IsVisible&&owner is not GlassMenuWindow&&!AppTheme.ReducedMotion;
         void Invalidate() {
             cacheVersion++;
-            GenieMotion.ClearWebImage(owner);
+            WindowMotion.ClearWebImage(owner);
             refresh.Stop();
             if(CanCapture()){refreshMeasured=UiPerformanceDiagnostics.Start();refresh.Start();}
         }
@@ -63,16 +63,16 @@ internal static class WebTheme
                     }
                     var rendered=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth*dpi.DpiScaleX),(int)Math.Ceiling(content.ActualHeight*dpi.DpiScaleY),dpi.PixelsPerInchX,dpi.PixelsPerInchY,System.Windows.Media.PixelFormats.Pbgra32);rendered.Render(visual);rendered.Freeze();snapshot=rendered;
                 }
-                GenieMotion.WebImage(owner,snapshot);
+                WindowMotion.WebImage(owner,snapshot);
                 UiPerformanceDiagnostics.Record("snapshot-render",renderMeasured);
                 UiPerformanceDiagnostics.Record("snapshot",measured);
-                if(needsOpen){needsOpen=false;if(GenieMotion.IsPreparing(owner))GenieMotion.Open(owner);}
+                if(needsOpen){needsOpen=false;if(WindowMotion.IsPreparing(owner))WindowMotion.Open(owner);}
             }
             catch(Exception e) when(e is InvalidOperationException or System.Runtime.InteropServices.COMException or System.IO.IOException) { }
             finally {capturing=false;if(version!=cacheVersion&&CanCapture())refresh.Start();}
         }
         refresh.Tick+=(_,_)=>Capture();
-        void ThemeChanged() {themeVersion++;SafePublish();Invalidate();if(AppTheme.ReducedMotion){needsOpen=false;GenieMotion.Stop(owner);}}
+        void ThemeChanged() {themeVersion++;SafePublish();Invalidate();if(AppTheme.ReducedMotion){needsOpen=false;WindowMotion.Stop(owner);}}
         AppTheme.Changed+=ThemeChanged;
         void NavigationStarting(object? sender,CoreWebView2NavigationStartingEventArgs e) {
             ready=documentReady=fontReady=false;publishedVersion=-1;Invalidate();
@@ -131,19 +131,19 @@ internal static class WebTheme
         web.NavigationCompleted+=NavigationCompleted;
         web.WebMessageReceived+=MessageReceived;
         owner.IsVisibleChanged+=(_,_)=>{
-            if(owner.IsVisible){needsOpen=true;if(!menu)GenieMotion.PrepareOpen(owner);Invalidate();}
+            if(owner.IsVisible){needsOpen=true;if(!menu)WindowMotion.PrepareOpen(owner);Invalidate();}
             else {
-                if(!closing&&owner is not ProductWindow&&owner is not GlassMenuWindow)GenieMotion.Close(owner);
+                if(!closing&&owner is not ProductWindow&&owner is not GlassMenuWindow&&!WindowMotion.IsActive(owner))WindowMotion.Close(owner);
                 needsOpen=false;Invalidate();
             }
         };
-        void CancelEntrance() {needsOpen=false;GenieMotion.Stop(owner);}
+        void CancelEntrance() {needsOpen=false;WindowMotion.Stop(owner);}
         owner.PreviewMouseDown+=(_,_)=>CancelEntrance();owner.PreviewKeyDown+=(_,_)=>CancelEntrance();
-        owner.LocationChanged+=(_,_)=>{if(!GenieMotion.IsPreparing(owner))CancelEntrance();};
-        owner.SizeChanged+=(_,_)=>{if(!GenieMotion.IsPreparing(owner))CancelEntrance();Invalidate();};owner.DpiChanged+=(_,_)=>{if(!GenieMotion.IsPreparing(owner))CancelEntrance();Invalidate();};
-        owner.Closing+=(_,e)=>{if(!e.Cancel&&owner is not ProductWindow&&owner is not GlassMenuWindow){closing=true;GenieMotion.Close(owner);}};
+        owner.LocationChanged+=(_,_)=>{if(!WindowMotion.IsPreparing(owner))CancelEntrance();};
+        owner.SizeChanged+=(_,_)=>{if(!WindowMotion.IsPreparing(owner))CancelEntrance();Invalidate();};owner.DpiChanged+=(_,_)=>{if(!WindowMotion.IsPreparing(owner))CancelEntrance();Invalidate();};
+        owner.Closing+=(_,e)=>{if(!e.Cancel&&owner is not ProductWindow&&owner is not GlassMenuWindow){closing=true;WindowMotion.Close(owner);}};
         owner.Closed+=(_,_)=>{
-            closed=true;refresh.Stop();cacheVersion++;GenieMotion.ClearWebImage(owner);AppTheme.Changed-=ThemeChanged;
+            closed=true;refresh.Stop();cacheVersion++;WindowMotion.ClearWebImage(owner);AppTheme.Changed-=ThemeChanged;
             try {web.NavigationStarting-=NavigationStarting;web.NavigationCompleted-=NavigationCompleted;web.WebMessageReceived-=MessageReceived;}
             catch(InvalidOperationException){}catch(System.Runtime.InteropServices.COMException){}
         };

@@ -59,6 +59,20 @@ internal static class NativeWindow
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
+    /// <summary>Seconds since the last keyboard or mouse input in this session (0 if unknown).</summary>
+    public static double InputIdleSeconds()
+    {
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref info)) return 0;
+        return unchecked((uint)Environment.TickCount - info.Time) / 1000.0; // both wrap at 49.7 days
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo { public uint Size; public uint Time; }
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
     public static System.Drawing.Rectangle Bounds(IntPtr handle)
     {
         if (!GetWindowRect(handle, out var rect)) throw new Win32Exception(Marshal.GetLastWin32Error());

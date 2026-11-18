@@ -12,7 +12,15 @@ internal static class GanttTimeline
     internal static IReadOnlyList<GanttPeriod> ForMonth(IEnumerable<WorkItem> items, int year, int month)
     {
         var first = new DateOnly(year, month, 1);
-        var last = first.AddMonths(1).AddDays(-1);
+        return ForRange(items, first, first.AddMonths(1).AddDays(-1));
+    }
+
+    /// <summary>
+    /// Periods that touch <paramref name="first"/>..<paramref name="last"/> (inclusive), same rules as a month
+    /// (7-1d: the timeline also shows two weeks). Start and End are not clipped to the range.
+    /// </summary>
+    internal static IReadOnlyList<GanttPeriod> ForRange(IEnumerable<WorkItem> items, DateOnly first, DateOnly last)
+    {
         var periods = new List<GanttPeriod>();
         foreach (var item in items.Where(item => item.Status != WorkItemStatus.Cancelled &&
                      item.Type is WorkItemType.Event or WorkItemType.Todo).DistinctBy(item => item.Id))

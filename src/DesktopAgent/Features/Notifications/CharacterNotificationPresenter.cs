@@ -33,7 +33,7 @@ public sealed class CharacterNotificationPresenter : INotificationPresenter
                 bubble = new CharacterNotificationBubbleWindow(character);
                 bubble.Snooze = async item =>
                 {
-                    string? error = Snooze is null ? "다시 알림을 사용할 수 없어요." : await Snooze(item);
+                    string? error = Snooze is null ? "다시 알림 사용 불가" : await Snooze(item);
                     if (error is null)
                     {
                         visibleItems.RemoveAll(x => x.Key == item.Key);
@@ -45,6 +45,14 @@ public sealed class CharacterNotificationPresenter : INotificationPresenter
                     }
                     return error;
                 };
+                // 7-7a: each card has its own x; the window closes with the last card.
+                bubble.Dismiss = item =>
+                {
+                    visibleItems.RemoveAll(x => x.Key == item.Key);
+                    if (bubble is null) return;
+                    if (visibleItems.Count == 0) bubble.Close();
+                    else { bubble.SetItems(visibleItems); bubble.PositionBesideCharacter(); }
+                };
                 bubble.Closed += (_, _) =>
                 {
                     bubble = null;
@@ -53,11 +61,17 @@ public sealed class CharacterNotificationPresenter : INotificationPresenter
             }
 
             var existingKeys = new HashSet<NotificationKey>(visibleItems.Select(item => item.Key));
+            bool newReminder = false;
             foreach (NotificationCandidate item in batch.Items)
             {
                 if (existingKeys.Add(item.Key))
+                {
                     visibleItems.Add(item);
+                    newReminder |= item.Key.Kind != NotificationKind.MorningBriefing;
+                }
             }
+            // duck-motion §7·§8: a new calendar reminder gets the alert pose and a short sound (the morning briefing does not).
+            if (newReminder) character.Alert(Character.DuckReaction.Reminder);
 
             bubble.SetItems(visibleItems);
             if (!bubble.IsVisible)

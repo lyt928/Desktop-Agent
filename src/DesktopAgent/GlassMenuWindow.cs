@@ -208,20 +208,8 @@ public sealed class GlassMenuWindow : Window
                 _=>null};
             if(action==null){Error("실행할 수 없는 항목입니다.");return;}
             if(type=="close"){action();return;}
-            if(origin is Point local) {
-                int ticket=generation;
-                System.Windows.Media.Imaging.BitmapSource? icon=null;
-                if(!Appearance.AppTheme.ReducedMotion)try {
-                    using var image=new MemoryStream();await CaptureAsync(image);image.Position=0;
-                    var frame=System.Windows.Media.Imaging.BitmapFrame.Create(image,System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
-                    double scale=frame.PixelWidth/ActualWidth;int size=Math.Max(1,(int)Math.Round(32*scale));
-                    int left=Math.Clamp((int)Math.Round(local.X*scale)-size/2,0,Math.Max(0,frame.PixelWidth-size));
-                    int top=Math.Clamp((int)Math.Round(local.Y*scale)-size/2,0,Math.Max(0,frame.PixelHeight-size));
-                    icon=new System.Windows.Media.Imaging.CroppedBitmap(frame,new Int32Rect(left,top,Math.Min(size,frame.PixelWidth-left),Math.Min(size,frame.PixelHeight-top)));icon.Freeze();
-                }catch(Exception e) when(e is InvalidOperationException or System.Runtime.InteropServices.COMException){}
-                if(!open||closing||ticket!=generation)return;
-                Appearance.GenieMotion.From(PointToScreen(local),icon);
-            }
+            // Remember where the feature was launched from; its window slides in from that side.
+            if(origin is Point local)Appearance.WindowMotion.From(PointToScreen(local));
             Dismiss(false);action();
         }
         catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException)

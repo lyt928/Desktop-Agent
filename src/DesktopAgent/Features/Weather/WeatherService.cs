@@ -14,7 +14,7 @@ public sealed class WeatherService:IAsyncDisposable
     private readonly IWeatherClient client;
     private readonly Func<Task<string>> readKey;
     private readonly Func<DateTimeOffset> clock;
-    private readonly Func<string,bool> notify;
+    private readonly Func<DesktopAgent.Common.Notifications.DuckNotice,bool> notify;
     private readonly Func<bool> suppressed;
     private readonly SemaphoreSlim gate=new(1);
     private readonly CancellationTokenSource lifetime=new();
@@ -33,7 +33,7 @@ public sealed class WeatherService:IAsyncDisposable
     public bool Stale=>Batch is not {} b||b.IssuedAt!=WeatherForecast.LatestIssue(clock());
     public event Action? Changed;
     public WeatherService(WeatherStore store,IWeatherClient client,Func<Task<string>>? readKey=null,Func<DateTimeOffset>? clock=null,
-        Func<string,bool>? notify=null,Func<bool>? suppressed=null)
+        Func<DesktopAgent.Common.Notifications.DuckNotice,bool>? notify=null,Func<bool>? suppressed=null)
     {
         this.store=store;this.client=client;this.readKey=readKey??(()=>Task.Run(WeatherApiSettings.Read));this.clock=clock??(()=>DateTimeOffset.UtcNow);
         this.notify=notify??(_=>false);this.suppressed=suppressed??(()=>false);Ready=InitializeAsync();
@@ -117,7 +117,9 @@ public sealed class WeatherService:IAsyncDisposable
                 string date=Day(clock());
                 if(today.Morning=="예보 없음"&&today.Afternoon=="예보 없음"){Message="오늘 남은 시간대의 예보가 없어 안내를 보류합니다.";return;}
                 string temperature=today.OfficialTemperatures+(today.HourlyRange==""?"":" · "+today.HourlyRange);
-                if(Preferences.Daily&&batch.Region==Preferences.Region&&notify($"{batch.Region} 오늘 예보 · {temperature}\n오전 {today.Morning}\n오후 {today.Afternoon}\n기상청 {batch.IssuedAt:MM-dd HH:mm} 발표"))
+                // 7-7a: sky icon + temperatures + rain chance; the old sentence is the tooltip / screen-reader text.
+                string speech=$"{batch.Region} 오늘 예보 · {temperature} · 오전 {today.Morning} · 오후 {today.Afternoon} · 기상청 {batch.IssuedAt:MM-dd HH:mm} 발표";
+                if(Preferences.Daily&&batch.Region==Preferences.Region&&notify(WeatherForecast.MorningNotice(today,speech)))
                     await SaveAsync(state with{LastNotifiedDay=date});
             }
         }

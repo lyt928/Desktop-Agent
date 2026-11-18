@@ -1,113 +1,138 @@
-/* Glance board. Spacing on a 4px grid; type sizes 12/14/20/28 only; accent reserved for links and progress. */
-body.dashboard{overflow:auto;color:var(--ui-ink);font-size:14px;line-height:1.6}
-.board-shell{position:relative;min-height:100%;padding:16px}
-.board-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
-h1{font-size:20px;font-weight:600;margin:0;line-height:1.4}
-h2{font-size:14px;font-weight:600;margin:0;color:var(--ui-muted)}
-.muted{font-size:12px;color:var(--ui-muted);margin:0}
-.dashboard button.quiet{padding:4px 12px;border-radius:12px;background:var(--ui-hover);border:1px solid var(--ui-edge);font-size:12px;line-height:1.8}
-.dashboard button.quiet:hover:not(:disabled){background:var(--ui-selected)}
-.dashboard button.link{background:none;padding:0;color:var(--ui-accent-text);font-size:12px}
-.dashboard button.link:hover{text-decoration:underline}
-.dashboard button:focus-visible,.dashboard input:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
-.notice{font-size:12px;margin:0 0 12px;padding:8px 12px;border-radius:12px;background:var(--ui-hover)}
+/* 한눈에 보기 (docs/features/menu-redesign.md 7-6b). Chapter 2 rules: tiles without fill, 1px rule border, radius 8;
+   numbers and times in Galmuri Mono 12 (24 for the two big numbers); only --ui-* tokens. Each selector is defined once. */
+body.dashboard{overflow:auto;color:var(--ui-ink);font:400 13px/1.5 var(--ui-font)}
+.board-shell{position:relative;min-height:100%;padding:0 16px 16px}
+.spacer{flex:1}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mono{font:400 12px/1.5 var(--ui-font-pixel-mono);white-space:nowrap}
+.muted{margin:0;font-size:12px;color:var(--ui-muted)}
+.accent{color:var(--ui-accent-text)}
+.big{font-size:24px;line-height:1.2;color:var(--ui-ink)}
+.stack{display:flex;flex-direction:column;gap:6px;min-width:0}
+.divider{height:1px;background:var(--ui-rule);margin:2px 0}
+.small{height:28px;padding:0 10px;font-size:12px}
+.ui-icon-svg{flex-shrink:0}
 
-.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(140px,auto);grid-auto-flow:dense;gap:12px}
-.tile{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px;border-radius:16px;background:var(--ui-hover);border:1px solid var(--ui-edge)}
+/* Head row (44px): date · update time · refresh · 편집 */
+.board-head{height:44px;display:flex;align-items:center;gap:8px}
+.board-head h1{margin:0;font-size:15px;font-weight:700}
+.head-btn{height:28px;font-size:12px}
+.head-btn.ui-btn--icon{width:28px}
+.notice{margin:0 0 8px}
+
+/* Board: 4 columns, 8px gaps; narrow windows fall back to 2 and 1 columns. */
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(118px,auto);grid-auto-flow:dense;gap:8px}
+.tile{position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px 12px 12px;border-radius:8px;border:1px solid var(--ui-rule)}
 .tile.large{grid-column:span 2;grid-row:span 2}
 .tile.wide{grid-column:span 2}
-.tile-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
-.more{width:28px;height:28px;border-radius:50%;background:none;font-size:14px;line-height:1;color:var(--ui-muted)}
-.more:hover,.more[aria-expanded=true]{background:var(--ui-selected);color:var(--ui-ink)}
+.tile-head{height:24px;display:flex;align-items:center;gap:6px;color:var(--ui-muted)}
+.tile-head .ui-icon-svg{width:14px;height:14px}
+.tile-head h2{flex:1;min-width:0;margin:0;font-size:12px;font-weight:700;color:var(--ui-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.head-info{display:inline-flex;cursor:help}
+.more{width:24px;height:24px;padding:0;border-radius:8px;display:inline-grid;place-items:center;background:none;color:var(--ui-muted);opacity:0;transition:opacity var(--ui-dur-hover),background-color var(--ui-dur-hover)}
+.tile:hover .more,.tile:focus-within .more,.more:focus-visible{opacity:1}
+.more:hover{background:var(--ui-hover);color:var(--ui-ink)}
+.more[aria-expanded=true]{opacity:1;background:var(--ui-hover);color:var(--ui-ink)}
+.tile-open{display:flex;flex-direction:column;gap:6px;padding:6px;margin:-6px;width:calc(100% + 12px);border-radius:8px;background:none;text-align:left;color:inherit;font:inherit;transition:background-color var(--ui-dur-hover)}
+.tile-open:hover{background:var(--ui-hover)}
 
-.rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
-.rows li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid var(--ui-rule)}
-.rows li:last-child{border-bottom:0}
-.rows.compact li{padding:4px 0;font-size:12px}
+/* Tags: plan-B style word in Galmuri Mono; colour only on the word. */
+.tag{font:400 12px/1.5 var(--ui-font-pixel-mono);white-space:nowrap;color:var(--ui-muted)}
+.tag.due{color:var(--ui-danger)}
+.tag.event{color:var(--ui-accent-2-text,var(--ui-accent-text))}
+.tag.now{color:var(--ui-accent-text)}
+.tag-line{display:flex;align-items:center;gap:6px;min-width:0}
+
+/* 지금 가장 중요한 것 */
+.focus{display:flex;flex-direction:column;gap:6px}
+.focus-title{margin:0;font-size:15px;font-weight:700;line-height:1.4;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+h3.sub,h2.sub{margin:0;font-size:12px;font-weight:400;color:var(--ui-muted)}
+.checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.checks li{height:30px;display:flex;align-items:center;gap:8px;min-width:0}
+.checks label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;cursor:pointer}
 .title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.when{flex-shrink:0;font-size:12px;color:var(--ui-muted)}
-.when.urgent{color:var(--ui-ink);font-weight:600}
-.big{font-size:28px;font-weight:600;line-height:1.3;margin:0}
-.lead{font-size:14px;font-weight:600;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.checks .title{flex:1}
 
-.weather-row{display:flex;align-items:center;gap:16px}
-.rain{font-size:14px;margin:0}.rain.alert{font-weight:600;padding:4px 12px;border-radius:12px;background:var(--ui-selected);align-self:flex-start}
-#weather-body{display:flex;flex-direction:column;gap:8px}
-.chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.chips li{display:flex;align-items:center;border-radius:12px;background:var(--ui-surface);border:1px solid var(--ui-edge);max-width:100%}
-.chips .open{padding:4px 4px 4px 12px;background:none;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
-.chips .remove{width:28px;height:28px;background:none;color:var(--ui-muted);font-size:14px;border-radius:50%}
-.chips .remove:hover{color:var(--ui-ink);background:var(--ui-selected)}
-#shortcut-add{align-self:flex-start}
-#shortcut-form{display:flex;flex-direction:column;gap:8px}
-#shortcut-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ui-muted)}
-#shortcut-form input{font:inherit;font-size:14px;color:var(--ui-ink);padding:4px 8px;border-radius:8px;border:1px solid var(--ui-control-edge,var(--ui-edge));background:var(--ui-field,var(--ui-surface))}
-.form-actions{display:flex;justify-content:flex-end;gap:8px}
-.error{font-size:12px;margin:0;color:var(--ui-danger,var(--ui-ink))}.error:empty{display:none}
+/* Plain rows (other events, apps, news) */
+.rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.rows li{height:28px;display:flex;align-items:center;gap:8px;min-width:0}
+.rows li .title{flex:1}
 
-.undo{position:sticky;bottom:0;margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-radius:12px;background:var(--ui-solid,var(--ui-surface));border:1px solid var(--ui-edge);font-size:12px}
-.tile-menu{position:absolute;z-index:5;padding:4px;border-radius:12px;background:var(--ui-solid,var(--ui-surface));border:1px solid var(--ui-edge)}
-.tile-menu button{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:8px;background:none;font-size:14px}
-.tile-menu button:hover,.tile-menu button:focus-visible{background:var(--ui-selected)}
+/* 날씨 */
+.weather-body{display:flex;align-items:center;gap:12px;min-width:0}
+.weather-body .sky .ui-icon-svg{width:32px;height:32px;color:var(--ui-accent-text)}
+.weather-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin-left:auto;min-width:0}
+.rain{display:flex;align-items:center;gap:5px;color:var(--ui-accent-2-text,var(--ui-accent-text))}
+.rain .ui-icon-svg{width:14px;height:14px}
+.setup{color:var(--ui-accent-text);font-weight:700}
 
-@media (max-width:560px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:380px){.board{grid-template-columns:minmax(0,1fr)}.tile.large,.tile.wide{grid-column:span 1}}
-/* Step 3: most important now */
-.focus{display:flex;flex-direction:column;gap:4px;padding-bottom:8px;border-bottom:1px solid var(--ui-rule)}
-.focus .reason{font-size:12px;margin:0;color:var(--ui-muted)}.focus .reason.urgent{color:var(--ui-ink);font-weight:600}
-.focus-title{font-size:20px;font-weight:600;line-height:1.4;margin:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-h3.sub{font-size:12px;font-weight:600;color:var(--ui-muted);margin:4px 0 0}
-.rows li.todo label{display:flex;align-items:center;gap:8px;min-width:0;cursor:pointer}
-.rows li.todo input{width:16px;height:16px;flex-shrink:0;accent-color:var(--ui-accent);margin:0}
-/* Step 4: PC status */
-.pc-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%;padding:8px;border-radius:12px;background:none;text-align:left}
-.pc-summary:hover{background:var(--ui-selected)}
-.metric{display:flex;flex-direction:column;min-width:0}.metric .k{font-size:12px;color:var(--ui-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.metric .v{font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pc-alert{font-size:12px;font-weight:600;margin:0;padding:4px 12px;border-radius:12px;background:var(--ui-selected)}
-.pc-view{display:flex;flex-direction:column;gap:12px}
-.pc-head{display:flex;align-items:center;gap:12px}.pc-head h1{flex:1}
-.pc-duck-row{display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:16px;background:var(--ui-hover);border:1px solid var(--ui-edge)}
-.pc-mood{margin:0;font-size:14px}
-.duck{width:64px;height:64px;flex-shrink:0;overflow:visible}
-.duck-white{fill:#fff;stroke:var(--ui-ink);stroke-width:1.5}.duck-beak{fill:#f2994a;stroke:var(--ui-ink);stroke-width:1}.duck-eye{fill:var(--ui-ink);stroke:none}
-.duck-sweat{fill:#8ec5ff;stroke:none;opacity:0;transition:opacity .2s}
+/* Meters: 4px bars (6px in the detail view); battery in the success colour, high load in the warning colour. */
+.meter-bar{display:block;height:4px;border-radius:2px;background:var(--ui-hover);overflow:hidden}
+.meter-bar>span{display:block;height:100%;width:0;border-radius:inherit;background:var(--ui-accent);transition:width .3s}
+.meter-bar.good>span{background:var(--ui-success)}
+.meter-bar.high>span{background:var(--ui-warning)}
+.meter-bar.thick{height:6px;border-radius:3px}
+.pc-cells{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;width:100%}
+.pc-cell{display:flex;flex-direction:column;gap:5px;min-width:0}
+.pc-k{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ui-muted);white-space:nowrap;overflow:hidden}
+.pc-k .ui-icon-svg{width:14px;height:14px}
+.ui-status .ui-status-text{font-size:12px}
+
+/* PC detail view; the duck (7-7b) uses theme tokens only: outline body, accent beak, accent-2 sweat. */
+.pc-duck-row{display:flex;align-items:center;gap:12px}
+.pc-duck-row .ui-status{flex:1;min-width:0}
+.duck{width:48px;height:48px;flex-shrink:0;overflow:visible}
+.duck-white{fill:var(--ui-solid);stroke:var(--ui-ink);stroke-width:1.5}
+.duck-beak{fill:var(--ui-accent);stroke:var(--ui-ink);stroke-width:1}
+.duck-eye{fill:var(--ui-ink);stroke:none}
+.duck-sweat{fill:var(--ui-accent-2,var(--ui-accent));stroke:none;opacity:0;transition:opacity .2s}
 .duck .duck-body{transform-origin:32px 56px;animation:duck-bob 3s ease-in-out infinite}
-.duck.busy .duck-body{animation:duck-shake .35s ease-in-out infinite}.duck.busy .duck-sweat{opacity:1;animation:duck-drip 1s ease-in infinite}
+.duck.busy .duck-body{animation:duck-shake .35s ease-in-out infinite}
+.duck.busy .duck-sweat{opacity:1;animation:duck-drip 1s ease-in infinite}
 @keyframes duck-bob{50%{transform:translateY(-2px)}}
 @keyframes duck-shake{25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
 @keyframes duck-drip{from{transform:translateY(0)}to{transform:translateY(4px)}}
 html[data-motion=reduced] .duck .duck-body,html[data-motion=reduced] .duck .duck-sweat{animation:none}
-.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-.meter{display:flex;flex-direction:column;gap:4px;padding:12px 16px;border-radius:16px;background:var(--ui-hover);border:1px solid var(--ui-edge)}
-.meter-head{display:flex;justify-content:space-between;font-size:14px}.meter-head span:last-child{font-weight:600}
-.bar{height:8px;border-radius:4px;background:var(--ui-rule);overflow:hidden}.bar span{display:block;height:100%;width:0;background:var(--ui-accent);transition:width .3s}
-.spark{width:100%;height:28px}.spark polyline{fill:none;stroke:var(--ui-accent);stroke-width:1;vector-effect:non-scaling-stroke}
-.rows li.culprit .title{font-weight:600}
-/* Step 6: waiting list */
-.pending-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.pending{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-radius:12px;background:var(--ui-surface);border:1px solid var(--ui-edge)}
-.pending-head{display:flex;justify-content:space-between;gap:8px;font-weight:600}
-/* Step 9: news and timer */
-.tile-open{display:flex;flex-direction:column;gap:4px;padding:8px;margin:-8px;width:calc(100% + 16px);border-radius:12px;background:none;text-align:left;color:inherit;font:inherit}
-.tile-open:hover{background:var(--ui-selected)}
-.news-body{display:flex;flex-direction:column;gap:4px;min-width:0}
-.news-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-width:0}
-.news-body .lead,.news-body .muted{display:block}
-/* Step 8: edit screen */
-.head-actions{display:flex;gap:8px;flex-shrink:0}
-.edit-view{display:flex;flex-direction:column;gap:12px}
-.edit-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
-.edit-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:12px;background:var(--ui-hover);border:1px solid var(--ui-edge)}
-.edit-list label{display:flex;align-items:center;gap:12px;min-width:0;cursor:pointer}
-.edit-list input{width:16px;height:16px;flex-shrink:0;accent-color:var(--ui-accent);margin:0}
+.view-head{height:44px;display:flex;align-items:center;gap:6px}
+.view-title{margin:0;font-size:15px;font-weight:700}
+.pc-view,.edit-view{display:flex;flex-direction:column;gap:14px;padding:0 4px}
+.meters{display:flex;flex-direction:column;gap:14px}
+.meter{display:flex;flex-direction:column;gap:6px}
+.meter-head{display:flex;align-items:baseline;gap:8px;font-size:13px}
+.app-columns{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.app-columns h2.sub{font-weight:700;margin-bottom:4px}
+.view-foot{margin-top:4px}
+
+/* 확인 대기 */
+.pending-group{display:flex;flex-direction:column;gap:6px}
+.pending-rows li{height:24px}
+.pending-actions{display:flex;align-items:center;gap:6px}
+
+/* 바로가기: 28px chips + dashed add */
+.chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.chips li{display:flex;align-items:center;height:28px;border-radius:8px;border:1px solid var(--ui-edge);max-width:100%}
+.chips .open{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 8px;background:none;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px;color:var(--ui-ink)}
+.chips .open .ui-icon-svg{width:14px;height:14px;color:var(--ui-muted)}
+.chips .remove{width:24px;height:24px;padding:0;display:grid;place-items:center;background:none;color:var(--ui-muted);border-radius:6px}
+.chips .remove .ui-icon-svg{width:12px;height:12px}
+.chips .remove:hover{color:var(--ui-ink);background:var(--ui-hover)}
+.chips li.add{border-style:dashed}
+.chips .add button{width:26px;height:26px;padding:0;display:grid;place-items:center;background:none;color:var(--ui-muted)}
+.form-actions{display:flex;justify-content:flex-end;gap:6px}
+
+/* Undo bar, tile menu */
+.undo{position:sticky;bottom:0;margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px;border-radius:8px;background:var(--ui-solid);border:1px solid var(--ui-edge);font-size:12px}
+.tile-menu{position:absolute;z-index:5;padding:4px;border-radius:8px;background:var(--ui-solid);border:1px solid var(--ui-edge)}
+.tile-menu button{display:block;width:100%;height:32px;text-align:left;padding:0 10px;border-radius:8px;background:none;font-size:13px}
+.tile-menu button:hover,.tile-menu button:focus-visible{background:var(--ui-hover)}
+
+/* Edit view: 32px rows, web toggle (same look as Ui.Toggle), up/down icon buttons */
+.edit-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.edit-list li{min-height:32px;display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--ui-rule)}
+.edit-list label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer}
 .edit-text{display:flex;flex-direction:column;min-width:0}
-.edit-moves{display:flex;gap:4px;flex-shrink:0}
-.edit-moves .move{width:28px;height:28px;border-radius:50%;background:none;font-size:14px;color:var(--ui-ink)}
-.edit-moves .move:hover:not(:disabled){background:var(--ui-selected)}
-.edit-moves .move:disabled{color:var(--ui-muted);opacity:.4}
-/* Settings entry points */
-.weather-row{display:flex}.weather-side{display:flex;flex-direction:column;min-width:0}
-#weather-body .lead,#weather-body .muted,#weather-body .rain{display:block}
-#weather-body .setup{color:var(--ui-accent-text)}
-.edit-moves{align-items:center}
+.edit-moves{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.edit-moves .ui-btn--icon{width:28px;height:28px}
+
+@media (max-width:560px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}.app-columns{grid-template-columns:1fr}}
+@media (max-width:380px){.board{grid-template-columns:minmax(0,1fr)}.tile.large,.tile.wide{grid-column:span 1}.pc-cells{grid-template-columns:repeat(2,minmax(0,1fr))}}

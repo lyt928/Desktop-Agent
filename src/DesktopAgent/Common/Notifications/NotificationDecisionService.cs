@@ -68,7 +68,8 @@ public sealed class NotificationDecisionService
                             new NotificationKey(item.Id, NotificationKind.StartReminder, reminderAt),
                             item.Title,
                             $"{localStart.ToString("M월 d일 HH:mm", CultureInfo.GetCultureInfo("ko-KR"))} · {progress}",
-                            SourceVersion: SourceVersion(source), ExpiresAtUtc: endAt, OriginalScheduledForUtc: reminderAt));
+                            SourceVersion: SourceVersion(source), ExpiresAtUtc: endAt, OriginalScheduledForUtc: reminderAt,
+                            AtUtc: startAt, Location: item.Location));
                     }
                 }
                 else if (item.Type == WorkItemType.Todo && item.DueAt is DateTimeOffset dueAt)
@@ -81,7 +82,8 @@ public sealed class NotificationDecisionService
                             new NotificationKey(item.Id, NotificationKind.StartReminder, reminderAt),
                             item.Title,
                             $"기한 {localDue.ToString("M월 d일 HH:mm", CultureInfo.GetCultureInfo("ko-KR"))}",
-                            SourceVersion: SourceVersion(source), OriginalScheduledForUtc: reminderAt));
+                            SourceVersion: SourceVersion(source), OriginalScheduledForUtc: reminderAt,
+                            AtUtc: dueAt, Location: item.Location, IsDue: true));
                     }
                 }
             }

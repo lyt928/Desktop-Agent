@@ -182,9 +182,9 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         {
             if (taskTools is not null) await taskTools.Storage.LoadAsync();
             var sessionTask = create();
-            var avatarTask = CharacterAssets.LoadAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Character"));
+            var avatarTask = SpriteSheet.LoadAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Character"));
             session = await sessionTask;
-            try { avatar = (await avatarTask).Idle; }
+            try { avatar = (await avatarTask).Sheet?.FirstFrame(SpriteSheetData.Idle); }
             catch (Exception) { avatar = null; }
             if (closed) { session.Dispose(); return; }
             await session.PruneAsync();
@@ -647,6 +647,7 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         if (avatar is not null)
         {
             face = new Image { Source = avatar, Width = 34, Height = 34, Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.NearestNeighbor);
         }
         else
         {

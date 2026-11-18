@@ -1,29 +1,282 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:a="clr-namespace:DesktopAgent.Appearance">
+  <!-- Shared parts, design rule 2-1 (docs/features/menu-redesign.md). Same look as the web .ui-* classes in WebUI/appearance.css.
+       Keyed Ui.* styles are the parts; the implicit styles below them keep older screens working until each screen is redone (step 7). -->
+
+  <!-- Buttons: height 32, corner 8, 13px Medium. States: hover, pressed, disabled 45%. Use a:UiPart.Icon="name" for a 16px Lucide icon. -->
+  <ControlTemplate x:Key="Ui.ButtonTemplate" TargetType="Button">
+    <Grid>
+      <Border x:Name="chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" SnapsToDevicePixels="True"/>
+      <Border x:Name="tint" CornerRadius="8" Margin="1" Background="{TemplateBinding a:UiPart.Tint}" Visibility="Collapsed" IsHitTestVisible="False"/>
+      <StackPanel Orientation="Horizontal" Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" TextElement.Foreground="{TemplateBinding Foreground}">
+        <a:LucideIcon x:Name="icon" Kind="{TemplateBinding a:UiPart.Icon}" Size="16" Margin="0,0,6,0" VerticalAlignment="Center"/>
+        <ContentPresenter x:Name="label" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+      </StackPanel>
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="a:UiPart.Icon" Value="{x:Null}"><Setter TargetName="icon" Property="Visibility" Value="Collapsed"/></Trigger>
+      <Trigger Property="Content" Value="{x:Null}"><Setter TargetName="icon" Property="Margin" Value="0"/><Setter TargetName="label" Property="Visibility" Value="Collapsed"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tint" Property="Visibility" Value="Visible"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="tint" Property="Visibility" Value="Collapsed"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/><Setter TargetName="chrome" Property="BorderThickness" Value="2"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
+  <!-- 보통: field + edge; hover lays hover-strong over the field; pressed = selected. -->
+  <Style x:Key="Ui.Button" TargetType="Button">
+    <Setter Property="a:UiPart.Kind" Value="normal"/>
+    <Setter Property="Template" Value="{StaticResource Ui.ButtonTemplate}"/>
+    <Setter Property="Height" Value="32"/><Setter Property="MinWidth" Value="0"/><Setter Property="Padding" Value="12,0"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="Background" Value="{DynamicResource Theme.field}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Theme.edge}"/><Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="a:UiPart.Tint" Value="{DynamicResource Theme.hover-strong}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Style.Triggers><Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource Theme.selected}"/></Trigger></Style.Triggers>
+  </Style>
+  <!-- 주요: accent fill. One per screen or area. -->
+  <Style x:Key="Ui.Button.Primary" TargetType="Button" BasedOn="{StaticResource Ui.Button}">
+    <Setter Property="a:UiPart.Kind" Value="primary"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.accent-ink}"/><Setter Property="Background" Value="{DynamicResource Theme.accent}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Theme.accent}"/><Setter Property="a:UiPart.Tint" Value="{x:Null}"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Theme.primary-hover}"/><Setter Property="BorderBrush" Value="{DynamicResource Theme.primary-hover}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource Theme.primary-pressed}"/><Setter Property="BorderBrush" Value="{DynamicResource Theme.primary-pressed}"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- 조용한: no fill until hover. -->
+  <Style x:Key="Ui.Button.Quiet" TargetType="Button" BasedOn="{StaticResource Ui.Button}">
+    <Setter Property="a:UiPart.Kind" Value="quiet"/>
+    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="a:UiPart.Tint" Value="{x:Null}"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Theme.hover}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource Theme.selected}"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- 위험: danger text, danger-soft on hover and press. -->
+  <Style x:Key="Ui.Button.Danger" TargetType="Button" BasedOn="{StaticResource Ui.Button.Quiet}">
+    <Setter Property="a:UiPart.Kind" Value="danger"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.danger}"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Theme.danger-soft}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource Theme.danger-soft}"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- 아이콘만: 32x32 quiet button. Always give AutomationProperties.Name and a ToolTip. -->
+  <Style x:Key="Ui.Button.Icon" TargetType="Button" BasedOn="{StaticResource Ui.Button.Quiet}">
+    <Setter Property="a:UiPart.Kind" Value="icon"/>
+    <Setter Property="Width" Value="32"/><Setter Property="Padding" Value="0"/>
+  </Style>
+  <!-- Text action inside a status line: Galmuri Mono 12px in accent text, "[다시 시도]". -->
+  <Style x:Key="Ui.Button.Action" TargetType="Button">
+    <Setter Property="a:UiPart.Kind" Value="action"/>
+    <Setter Property="Height" Value="24"/><Setter Property="Padding" Value="6,0"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FontFamily" Value="{DynamicResource Theme.PixelMonoFont}"/><Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.accent-text}"/><Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="chrome" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+        <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" RecognizesAccessKey="True"/>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="chrome" Property="Background" Value="{DynamicResource Theme.hover}"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
+  <!-- Older buttons (no Ui.* style yet). Corner 8 and pressed colour follow rule 2-1; sizes and colours unchanged. -->
   <Style TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="Background" Value="{DynamicResource Theme.hover}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Theme.edge}"/><Setter Property="BorderThickness" Value="1"/>
     <Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Medium"/>
     <Setter Property="Padding" Value="12,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="30"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border x:Name="chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" RenderTransformOrigin=".5,.5">
-        <Border.RenderTransform><ScaleTransform/></Border.RenderTransform><ContentPresenter x:Name="label" TextElement.Foreground="{TemplateBinding Foreground}" Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+      <Border x:Name="chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+        <ContentPresenter x:Name="label" TextElement.Foreground="{TemplateBinding Foreground}" Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="chrome" Property="Background" Value="{DynamicResource Theme.hover-strong}"/><Setter TargetName="label" Property="TextElement.Foreground" Value="{DynamicResource Theme.ink}"/></Trigger>
-        <Trigger Property="IsPressed" Value="True"><Setter TargetName="chrome" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX=".94" ScaleY=".94"/></Setter.Value></Setter></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="chrome" Property="Background" Value="{DynamicResource Theme.selected}"/></Trigger>
         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/><Setter TargetName="chrome" Property="BorderThickness" Value="2"/></Trigger>
-        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+
+  <!-- Text box. Older screens keep their size (font 14, padding 10,7, control-edge border); corner 8, focus band and
+       a:UiPart.Invalid follow rule 2-1. New screens use Ui.Input (32px, 13px, edge border) below.
+       Note: Padding applies twice here (template margin + the text host itself); Ui.Input's padding accounts for it. -->
   <Style TargetType="TextBox">
     <Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="Background" Value="{DynamicResource Theme.field}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Theme.accent}"/><Setter Property="SelectionBrush" Value="{DynamicResource Theme.accent-soft}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Theme.control-edge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/>
     <Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="10,7"/><Setter Property="VerticalContentAlignment" Value="Center"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+      <Grid>
+        <Border x:Name="ring" Margin="-3" CornerRadius="11" BorderThickness="3" BorderBrush="{DynamicResource Theme.accent}" Opacity="0" IsHitTestVisible="False"/>
+        <Border x:Name="chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border>
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.accent}"/><Setter TargetName="ring" Property="Opacity" Value=".18"/></Trigger>
+        <Trigger Property="a:UiPart.Invalid" Value="True"><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.danger}"/><Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource Theme.danger}"/><Setter TargetName="ring" Property="Opacity" Value=".15"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="14"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="box" Width="19" Height="19" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource Theme.control-edge}" Background="{DynamicResource Theme.field}" VerticalAlignment="Center"><Path x:Name="tick" Visibility="Collapsed" Data="M 3,8 L 7,12 L 14,4" Stroke="{DynamicResource Theme.accent-ink}" StrokeThickness="2"/></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center" Margin="5,3,0,3" RecognizesAccessKey="True"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="box" Property="Background" Value="{DynamicResource Theme.accent}"/><Setter TargetName="tick" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/><Setter TargetName="box" Property="BorderThickness" Value="2"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+  <!-- Input (rule 2-1): 32px, corner 8, 13px, field + edge. Focus: accent border + faint accent band (3px). Error: a:UiPart.Invalid. -->
+  <Style x:Key="Ui.Input" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+    <Setter Property="a:UiPart.Kind" Value="input"/>
+    <Setter Property="Height" Value="32"/><Setter Property="FontSize" Value="13"/><Setter Property="Padding" Value="4,0"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Theme.edge}"/>
+  </Style>
+  <!-- Long text: same look, at least 72px, grows with content and starts at the top. -->
+  <Style x:Key="Ui.TextArea" TargetType="TextBox" BasedOn="{StaticResource Ui.Input}">
+    <Setter Property="Height" Value="NaN"/><Setter Property="MinHeight" Value="72"/><Setter Property="Padding" Value="4,3"/>
+    <Setter Property="AcceptsReturn" Value="True"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalContentAlignment" Value="Top"/>
+    <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+  </Style>
+  <!-- Label 12px above a field; error message one line below it. -->
+  <Style x:Key="Ui.FieldLabel" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="Margin" Value="0,0,0,4"/>
+  </Style>
+  <Style x:Key="Ui.FieldError" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.danger}"/><Setter Property="Margin" Value="0,4,0,0"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+
+  <!-- Checkbox: 16px, corner 5, 1.5px control-edge; checked = accent fill with a Lucide check. -->
+  <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <Grid Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border x:Name="box" Width="16" Height="16" CornerRadius="5" BorderThickness="1.5" BorderBrush="{DynamicResource Theme.control-edge}" Background="Transparent" VerticalAlignment="Center">
+        <a:LucideIcon x:Name="tick" Kind="check" Size="12" StrokeWidth="2.4" Visibility="Collapsed" Foreground="{DynamicResource Theme.accent-ink}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ContentPresenter x:Name="label" Grid.Column="1" VerticalAlignment="Center" Margin="8,3,0,3" RecognizesAccessKey="True"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="Content" Value="{x:Null}"><Setter TargetName="label" Property="Margin" Value="0"/></Trigger>
+      <Trigger Property="IsChecked" Value="True"><Setter TargetName="box" Property="Background" Value="{DynamicResource Theme.accent}"/><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Theme.accent}"/><Setter TargetName="tick" Property="Visibility" Value="Visible"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/><Setter TargetName="box" Property="BorderThickness" Value="2"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter></Style>
+
+  <!-- Toggle: 32x18 track, 12px knob. Off = hover-strong + edge, control-edge knob; on = accent, accent-ink knob. -->
+  <Style x:Key="Ui.Toggle" TargetType="CheckBox">
+    <Setter Property="a:UiPart.Kind" Value="toggle"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+      <Grid Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border x:Name="track" Width="32" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource Theme.edge}" Background="{DynamicResource Theme.hover-strong}" VerticalAlignment="Center">
+          <Ellipse x:Name="knob" Width="12" Height="12" Margin="2,0" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{DynamicResource Theme.control-edge}"/>
+        </Border>
+        <ContentPresenter x:Name="label" Grid.Column="1" VerticalAlignment="Center" Margin="8,3,0,3" RecognizesAccessKey="True"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="Content" Value="{x:Null}"><Setter TargetName="label" Property="Margin" Value="0"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="{DynamicResource Theme.accent}"/><Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource Theme.accent}"/><Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="knob" Property="Fill" Value="{DynamicResource Theme.accent-ink}"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
+  <!-- Tab group: a Border with Ui.TabGroup holding RadioButtons with Ui.Tab (same GroupName). Only the selected tab is marked. -->
+  <Style x:Key="Ui.TabGroup" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Theme.hover}"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="2"/><Setter Property="HorizontalAlignment" Value="Left"/>
+  </Style>
+  <Style x:Key="Ui.Tab" TargetType="RadioButton">
+    <Setter Property="a:UiPart.Kind" Value="tab"/>
+    <Setter Property="Height" Value="26"/><Setter Property="Padding" Value="10,0"/><Setter Property="Margin" Value="0,0,2,0"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+      <Border x:Name="chrome" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="chrome" Property="Background" Value="{DynamicResource Theme.hover}"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="chrome" Property="Background" Value="{DynamicResource Theme.selected}"/><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.accent}"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
+  <!-- List rows: Ui.List on the ListBox, Ui.ListRow (one line, 32px) or Ui.ListRow.Two (title + caption, 40px) on items.
+       Hover = faint fill; selected = accent 1px border + selected fill (same as the menu). Caption text: Ui.RowCaption. -->
+  <Style x:Key="Ui.List" TargetType="ListBox">
+    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="13"/>
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+    <Setter Property="ItemContainerStyle" Value="{DynamicResource Ui.ListRow}"/>
+  </Style>
+  <Style x:Key="Ui.ListRow" TargetType="ListBoxItem">
+    <Setter Property="MinHeight" Value="32"/><Setter Property="Padding" Value="8,0"/><Setter Property="Margin" Value="0,0,0,2"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+      <Border x:Name="chrome" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="chrome" Property="Background" Value="{DynamicResource Theme.hover}"/></Trigger>
+        <Trigger Property="IsSelected" Value="True"><Setter TargetName="chrome" Property="Background" Value="{DynamicResource Theme.selected}"/><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.accent}"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="chrome" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Ui.ListRow.Two" TargetType="ListBoxItem" BasedOn="{StaticResource Ui.ListRow}">
+    <Setter Property="MinHeight" Value="40"/><Setter Property="Padding" Value="10,0"/>
+  </Style>
+  <Style x:Key="Ui.RowCaption" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="11"/><Setter Property="Foreground" Value="{DynamicResource Theme.muted}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+
+  <!-- Empty state: see a:EmptyState. -->
+  <Style TargetType="a:EmptyState">
+    <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Padding" Value="8,20"/>
+    <Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="a:EmptyState">
+      <StackPanel Margin="{TemplateBinding Padding}" HorizontalAlignment="Center">
+        <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Theme.accent-soft}" HorizontalAlignment="Center">
+          <a:LucideIcon Kind="{TemplateBinding Icon}" Size="20" Foreground="{DynamicResource Theme.accent-text}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <TextBlock Text="{TemplateBinding Title}" Margin="0,10,0,0" FontSize="14" FontWeight="Bold" TextAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap"/>
+        <TextBlock x:Name="text" Text="{TemplateBinding Text}" Margin="0,10,0,0" FontSize="13" LineHeight="21" Foreground="{DynamicResource Theme.muted}" TextAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="320"/>
+        <ContentPresenter x:Name="action" Margin="0,10,0,0" HorizontalAlignment="Center"/>
+      </StackPanel>
+      <ControlTemplate.Triggers>
+        <Trigger Property="Text" Value="{x:Null}"><Setter TargetName="text" Property="Visibility" Value="Collapsed"/></Trigger>
+        <Trigger Property="Content" Value="{x:Null}"><Setter TargetName="action" Property="Visibility" Value="Collapsed"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
+  <!-- Status line (plan B): see a:StatusLine. Tag colour and word come from Kind. -->
+  <Style TargetType="a:StatusLine">
+    <Setter Property="MinHeight" Value="28"/><Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="13"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="a:StatusLine">
+      <DockPanel MinHeight="{TemplateBinding MinHeight}" LastChildFill="True">
+        <TextBlock x:Name="tag" DockPanel.Dock="Left" Text="알림" Margin="0,0,8,0" VerticalAlignment="Center" FontFamily="{DynamicResource Theme.PixelMonoFont}" FontSize="12" Foreground="{DynamicResource Theme.muted}"/>
+        <Button x:Name="PART_Action" DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Ui.Button.Action}" Command="{TemplateBinding ActionCommand}">
+          <TextBlock><Run Text="["/><Run Text="{Binding ActionText,RelativeSource={RelativeSource TemplatedParent}}"/><Run Text="]"/></TextBlock>
+        </Button>
+        <TextBlock Text="{TemplateBinding Text}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+      <ControlTemplate.Triggers>
+        <Trigger Property="ActionText" Value="{x:Null}"><Setter TargetName="PART_Action" Property="Visibility" Value="Collapsed"/></Trigger>
+        <Trigger Property="Kind" Value="Success"><Setter TargetName="tag" Property="Text" Value="완료"/><Setter TargetName="tag" Property="Foreground" Value="{DynamicResource Theme.success}"/></Trigger>
+        <Trigger Property="Kind" Value="Warning"><Setter TargetName="tag" Property="Text" Value="주의"/><Setter TargetName="tag" Property="Foreground" Value="{DynamicResource Theme.warning}"/></Trigger>
+        <Trigger Property="Kind" Value="Error"><Setter TargetName="tag" Property="Text" Value="오류"/><Setter TargetName="tag" Property="Foreground" Value="{DynamicResource Theme.danger}"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
   <Style TargetType="RadioButton"><Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="14"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Grid Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Border x:Name="box" Width="19" Height="19" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource Theme.control-edge}" Background="{DynamicResource Theme.field}" VerticalAlignment="Center"><Path x:Name="tick" Visibility="Collapsed" Data="M 3,8 L 7,12 L 14,4" Stroke="{DynamicResource Theme.accent-ink}" StrokeThickness="2"/></Border><ContentPresenter Grid.Column="1" VerticalAlignment="Center" Margin="5,3,0,3" RecognizesAccessKey="True"/></Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="box" Property="Background" Value="{DynamicResource Theme.accent}"/><Setter TargetName="tick" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Theme.focus}"/><Setter TargetName="box" Property="BorderThickness" Value="2"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
   <Style TargetType="ListBox"><Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Setter Property="Background" Value="{DynamicResource Theme.field}"/><Setter Property="BorderBrush" Value="{DynamicResource Theme.edge}"/><Setter Property="FontFamily" Value="{DynamicResource Theme.Font}"/><Setter Property="FontSize" Value="14"/></Style>
   <Style TargetType="ListBoxItem"><Setter Property="Padding" Value="8,6"/><Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource Theme.selected}"/><Setter Property="Foreground" Value="{DynamicResource Theme.ink}"/></Trigger></Style.Triggers></Style>

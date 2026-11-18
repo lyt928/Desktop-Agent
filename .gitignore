@@ -19,3 +19,4 @@ client-token.dpapi
 # Claude Code personal settings (shared settings in .claude/settings.json stay versioned)
 .claude/settings.local.json
 CLAUDE.local.md
+scripts/setup-aseprite.ps1

@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -11,13 +10,8 @@ namespace DesktopAgent;
 
 public partial class CharacterWindow
 {
-    private readonly Stopwatch playClock = new();
-    private readonly Stopwatch greetingClock = new();
     private MoveButtons moveButtons;
-    private double manualFractionX, manualFractionY;
     private IntPtr previousForeground;
-    public bool IsGreeting => greetingClock.IsRunning && greetingClock.Elapsed.TotalSeconds < CharacterPlayMotion.GreetingSeconds;
-    public double DanceElapsed => Mode == CompanionMode.Dance ? playClock.Elapsed.TotalSeconds : 0;
 
     public void ToggleManualControl()
     {
@@ -35,7 +29,7 @@ public partial class CharacterWindow
             if (!IsActive) { SetMode(CompanionMode.Normal); return; }
             Keyboard.Focus(this);
             if (!IsKeyboardFocusWithin) { SetMode(CompanionMode.Normal); return; }
-            EndManualButton.Visibility = IsMouseOver ? Visibility.Visible : Visibility.Collapsed;
+            ManualBar.Visibility = IsMouseOver ? Visibility.Visible : Visibility.Collapsed;
         }));
     }
 
@@ -49,9 +43,8 @@ public partial class CharacterWindow
     private void EndPlayInput(bool wasManual)
     {
         moveButtons = MoveButtons.None;
-        manualFractionX = manualFractionY = 0;
-        playClock.Reset(); greetingClock.Reset();
-        EndManualButton.Visibility = Visibility.Collapsed;
+        locomotion.Reset();
+        ManualBar.Visibility = Visibility.Collapsed;
         var handle = new WindowInteropHelper(this).Handle;
         if (wasManual && handle != IntPtr.Zero)
         {
@@ -59,7 +52,6 @@ public partial class CharacterWindow
             Focusable = false;
             NativeWindow.RestoreForeground(previousForeground, handle);
         }
-        InteractionTilt.Angle = InteractionLift.Y = 0;
     }
 
     private void OnPlayKeyDown(object sender, KeyEventArgs e)
@@ -69,7 +61,8 @@ public partial class CharacterWindow
         MoveButtons button = ButtonFor(e.Key);
         if (button == MoveButtons.None) return;
         moveButtons |= button;
-        UpdatePose();
+        Director.SetManualMoving(true, button == MoveButtons.Left ? -1 : button == MoveButtons.Right ? 1 : 0);
+        Render();
         e.Handled = true;
     }
 
@@ -79,8 +72,9 @@ public partial class CharacterWindow
         MoveButtons button = ButtonFor(e.Key);
         if (button == MoveButtons.None) return;
         moveButtons &= ~button;
-        if (moveButtons == MoveButtons.None) manualFractionX = manualFractionY = 0;
-        UpdatePose(); e.Handled = true;
+        if (moveButtons == MoveButtons.None) locomotion.Reset();
+        Director.SetManualMoving(moveButtons != MoveButtons.None);
+        Render(); e.Handled = true;
     }
 
     private static MoveButtons ButtonFor(Key key) => key switch
@@ -88,33 +82,4 @@ public partial class CharacterWindow
         Key.Left => MoveButtons.Left, Key.Right => MoveButtons.Right,
         Key.Up => MoveButtons.Up, Key.Down => MoveButtons.Down, _ => MoveButtons.None
     };
-
-    private bool AdvancePlayFrame(double seconds)
-    {
-        if (Mode == CompanionMode.Dance && playClock.Elapsed.TotalSeconds >= CharacterPlayMotion.DanceSeconds)
-        { SetMode(CompanionMode.Normal); return true; }
-        if (Mode == CompanionMode.Manual && IsActive && !menuOpen)
-        {
-            var delta = CharacterPlayMotion.Movement(moveButtons, seconds);
-            manualFractionX += delta.X * VisualTreeHelperDpi();
-            manualFractionY += delta.Y * VisualTreeHelperDpi();
-            int dx = (int)manualFractionX, dy = (int)manualFractionY;
-            manualFractionX -= dx; manualFractionY -= dy;
-            if (dx != 0 || dy != 0)
-            {
-                var handle = new WindowInteropHelper(this).Handle;
-                var bounds = NativeWindow.Bounds(handle);
-                NativeWindow.MoveWithinWorkArea(handle, bounds.X + dx, bounds.Y + dy);
-                if (dx != 0) Facing.ScaleX = dx > 0 ? -1 : 1;
-            }
-        }
-        return false;
-    }
-
-    private void ApplyPlayPose(PlayPose pose)
-    {
-        (Pose.ScaleX, Pose.ScaleY) = (pose.ScaleX, pose.ScaleY);
-        InteractionTilt.Angle = pose.Angle;
-        InteractionLift.Y = pose.Lift;
-    }
 }

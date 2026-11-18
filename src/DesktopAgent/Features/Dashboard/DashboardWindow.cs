@@ -54,6 +54,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
         Width = Math.Min(720, SystemParameters.WorkArea.Width); Height = Math.Min(600, SystemParameters.WorkArea.Height - 52);
         MinWidth = Math.Min(360, Width); MinHeight = Math.Min(360, Height);
         ResizeMode = ResizeMode.CanResize;
+        ShowPinButton = true; // 7-6b: title bar pin (frame otherwise as before)
         WindowStartupLocation = anchor is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.Manual;
         Background = Brushes.Transparent;
         web.DefaultBackgroundColor = System.Drawing.Color.Transparent;
@@ -135,7 +136,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
     {
         if (closed) return;
         refreshTimer.Stop(); watchdog.Stop();
-        Content = new System.Windows.Controls.TextBlock { Text = $"대시보드 화면을 열지 못했습니다. 창을 닫고 다시 열어 주세요.\n({detail})",
+        Content = new System.Windows.Controls.TextBlock { Text = $"한눈에 보기 화면 열기 실패 · 창을 닫고 다시 열기\n({detail})",
             Foreground = Appearance.AppTheme.Brush("ink"), Margin = new Thickness(24), TextWrapping = TextWrapping.Wrap };
     }
 
@@ -169,8 +170,8 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                         if (items.Count > 0 && type.GetString() == "pending-confirm")
                         {
                             var page = items[0].Page is int p ? $" {p}쪽" : "";
-                            AnnouncementWindow.OpenDrafts(PendingCandidates.ToDrafts(items),
-                                $"출처: {items[0].Source}{page}\n(원문은 보관하지 않았어요. 내용이 더 필요하면 파일을 오리에게 다시 넣어 주세요.)");
+                            Planner.PlannerWindow.OpenNoticeDrafts(PendingCandidates.ToDrafts(items),
+                                $"출처: {items[0].Source}{page}\n원문 보관 안 함 · 내용이 더 필요하면 파일을 오리에게 다시 넣기");
                         }
                         // Confirming hands the items to the card screen, ignoring drops them: either way they leave the list.
                         await PendingCandidates.RemoveBatchAsync(batch);
@@ -183,7 +184,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                 case "reopen-todo":
                     bool done = type.GetString() == "complete-todo";
                     if (!Guid.TryParse(Text("id"), out var todoId) || !await SetTodoCompletedAsync(todoId, done))
-                        Post(new { type = "notice", message = "할 일을 저장하지 못했습니다. 할 일 창에서 다시 확인해 주세요." });
+                        Post(new { type = "notice", message = "할 일 저장 실패 · 계획 창에서 확인" });
                     else if (done) Post(new { type = "todo-done", id = todoId.ToString("D") });
                     await PublishAsync();
                     break;
@@ -191,18 +192,18 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                 case "hide":
                 case "show":
                     if (Text("tile") is string tile && !await settings.SetTileVisibleAsync(tile, type.GetString() == "show"))
-                        Post(new { type = "notice", message = "설정을 저장하지 못했습니다." });
+                        Post(new { type = "notice", message = "설정 저장 실패" });
                     await PublishAsync();
                     break;
                 case "layout":
                     string[] Ids(string name) => root.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
                         ? list.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!).ToArray() : Array.Empty<string>();
                     if (!await settings.SaveLayoutAsync(Ids("order"), Ids("hidden")))
-                        Post(new { type = "notice", message = "편집한 내용을 저장하지 못했습니다." });
+                        Post(new { type = "notice", message = "편집 저장 실패" });
                     await PublishAsync();
                     break;
                 case "reset-layout":
-                    if (!await settings.ResetLayoutAsync()) Post(new { type = "notice", message = "기본값으로 되돌리지 못했습니다." });
+                    if (!await settings.ResetLayoutAsync()) Post(new { type = "notice", message = "기본값 되돌리기 실패" });
                     await PublishAsync();
                     break;
                 case "add-shortcut":
@@ -212,7 +213,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                     break;
                 case "remove-shortcut":
                     if (Text("id") is string removeId && !await settings.RemoveShortcutAsync(removeId))
-                        Post(new { type = "notice", message = "바로가기를 지우지 못했습니다." });
+                        Post(new { type = "notice", message = "바로가기 삭제 실패" });
                     await PublishAsync();
                     break;
                 case "open-shortcut":
@@ -224,7 +225,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
-        { Post(new { type = "notice", message = "요청을 처리하지 못했습니다." }); }
+        { Post(new { type = "notice", message = "요청 처리 실패" }); }
     }
 
     /// <summary>
@@ -237,7 +238,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
         {
             try
             {
-                var store = PersonalOrganizerWindow.CreateStore();
+                var store = Features.Todos.TodoView.CreateStore();
                 var baseline = await store.LoadAsync();
                 var edited = baseline.Items.Select(i => JsonSerializer.Deserialize<Todos.TodoItem>(JsonSerializer.Serialize(i))!).ToList();
                 var target = edited.FirstOrDefault(i => i.Id == id);
@@ -245,6 +246,7 @@ public sealed class DashboardWindow : Appearance.ProductWindow
                 if (target.Completed == completed) return true;
                 target.Completed = completed;
                 await store.SaveAsync(baseline, edited);
+                if (completed) Character.DuckReactions.Send(Character.DuckReaction.Success);
                 return true;
             }
             catch (IOException) when (attempt == 0) { } // another window saved in between: reload once
@@ -306,13 +308,15 @@ public sealed class DashboardWindow : Appearance.ProductWindow
         if (timer.Engine.IsActive)
         {
             var e = timer.Engine;
+            // total: length of the current phase, for the tile's progress bar (7-6b).
+            int minutes = e.Phase switch { Timer.PomodoroPhase.Focus => e.Options.FocusMinutes, Timer.PomodoroPhase.Break => e.Options.BreakMinutes, _ => e.Options.LongBreakMinutes };
             state = new { kind = "pomodoro", phase = e.Phase.ToString().ToLowerInvariant(), round = e.FocusNumber, rounds = e.TotalFocusCount,
-                seconds = (long)Math.Ceiling(e.RemainingMilliseconds / 1000d), paused = e.State == Timer.PomodoroState.Paused };
+                seconds = (long)Math.Ceiling(e.RemainingMilliseconds / 1000d), total = minutes * 60L, paused = e.State == Timer.PomodoroState.Paused };
         }
         else if (timer.Countdown.IsActive)
         {
             var c = timer.Countdown;
-            state = new { kind = "countdown", seconds = (long)Math.Ceiling(c.RemainingMilliseconds / 1000d), paused = c.State == Timer.CountdownState.Paused };
+            state = new { kind = "countdown", seconds = (long)Math.Ceiling(c.RemainingMilliseconds / 1000d), total = (long)c.DurationSeconds, paused = c.State == Timer.CountdownState.Paused };
         }
         string key = JsonSerializer.Serialize(state, Json);
         if (key == lastTimer) return;
