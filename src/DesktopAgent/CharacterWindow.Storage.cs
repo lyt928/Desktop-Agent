@@ -74,10 +74,7 @@ public partial class CharacterWindow
         StoragePresentationCount++;
         if (!storageReactionClock.IsRunning || storageReactionClock.Elapsed >= TimeSpan.FromSeconds(2))
         {
-            if (Behavior.State is Character.BehaviorState.Idle or Character.BehaviorState.Walking or Character.BehaviorState.Resting)
-            {
-                Behavior.React(); storageReactionActive = true; UpdatePose();
-            }
+            if (Director.React()) { storageReactionActive = true; Render(); }
             storageReactionClock.Restart();
         }
     }
@@ -112,7 +109,7 @@ public partial class CharacterWindow
     {
         pendingStorageNotice = null;
         if (storageBubble) HideBubble();
-        if (storageReactionActive && Behavior.State == Character.BehaviorState.Reacting) { Behavior.Cancel(); UpdatePose(); }
+        if (storageReactionActive) { Director.EndReaction(); Render(); }
         storageReactionActive = false;
     }
 }

@@ -16,24 +16,20 @@ public partial class CharacterWindow : Window
 {
     public Task AssetLoad { get; private set; } = Task.CompletedTask;
     public string AssetStatus { get; private set; } = "오리 도형";
-    public bool IsPlaceholder => Sprite.Source is null;
-    public Behavior Behavior { get; }
-    private readonly DispatcherTimer timer = new();
+    public bool IsPlaceholder => sheet is null;
+    /// <summary>Decides what the duck does; this window only shows it and passes input on.</summary>
+    public DuckDirector Director { get; }
+    private readonly Locomotion locomotion = new();
+    private SpriteSheet? sheet;
+    // One clock drives frames, life timing and walking: 33 ms while something moves, 100 ms while still, off when nothing is scheduled.
+    private readonly DispatcherTimer frameTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly Stopwatch frameClock = new();
     private readonly DispatcherTimer bubbleTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-    private readonly Stopwatch clock = new();
-    private readonly DispatcherTimer motionTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
-    private readonly Stopwatch motionClock = new();
-    private CharacterMotion? motion;
-    private BehaviorState poseState;
-    private double poseMilliseconds;
-    public bool IsMotionTimerRunning => motionTimer.IsEnabled;
     private System.Drawing.Point pressPoint;
     private System.Drawing.Rectangle pressBounds;
-    private double fractionalMove;
     private bool menuOpen;
     private bool storageDragOver;
-    public bool IsBehaviorTimerRunning => timer.IsEnabled;
-    public CompanionMode Mode { get; private set; }
+    public CompanionMode Mode => Director.Mode;
     public bool IsNotificationSuppressed => Mode == CompanionMode.Focus;
     public bool IsDotBubbleVisible => DotBubble.Visibility == Visibility.Visible;
     public bool IsNotificationVisible => NotificationBubble.IsOpen;
@@ -57,10 +53,9 @@ public partial class CharacterWindow : Window
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         bool wasSuppressed = IsNotificationSuppressed;
         bool wasManual = Mode == CompanionMode.Manual;
-        Mode = mode;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        Director.SetMode(mode);
         EndPlayInput(wasManual);
-        Behavior.Cancel();
-        if (mode == CompanionMode.Dance) playClock.Restart();
         bubblePending = mode == CompanionMode.WatchTogether;
         UpdateActivity();
         RaiseNotificationSuppressionChanged(wasSuppressed);
@@ -79,7 +74,7 @@ public partial class CharacterWindow : Window
 
     public CharacterWindow(Func<double> random)
     {
-        Behavior = new Behavior(random);
+        Director = new DuckDirector(random);
         InitializeComponent();
         AllowDrop = true;
         DragOver += (_, e) =>
@@ -102,16 +97,8 @@ public partial class CharacterWindow : Window
         SourceInitialized += (_, _) =>
             NativeWindow.Configure(new WindowInteropHelper(this).Handle);
         ContentRendered += (_, _) => ReturnToPrimaryScreen();
-        timer.Tick += (_, _) => Tick();
-        motionTimer.Tick += (_, _) =>
-        {
-            double seconds = Math.Min(motionClock.Elapsed.TotalSeconds, 0.1);
-            motionClock.Restart();
-            if (AdvancePlayFrame(seconds)) return;
-            if (!timer.IsEnabled) Behavior.Tick(seconds);
-            poseMilliseconds += seconds * 1000;
-            UpdatePose();
-        };
+        frameTimer.Tick += (_, _) => Step();
+        DpiChanged += (_, _) => ApplyPixelSize();
         bubbleTimer.Tick += (_, _) => { if (NotificationBubble.IsOpen) FadeOutNotification(); else HideBubble(); };
         // 7-7a: the notice can be clicked (opens its window) but never takes activation.
         NotificationBubble.Opened += (_, _) => {
@@ -150,7 +137,7 @@ public partial class CharacterWindow : Window
             // The popup's owner HWND is restored after this event; reopen once loaded.
             if (IsVisible) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateTimerBadgeVisibility));
         };
-        Closed += (_, _) => { EndPlayInput(Mode == CompanionMode.Manual); DisconnectStorageFeedback(); timer.Stop(); motionTimer.Stop(); motionClock.Reset(); HideBubble();
+        Closed += (_, _) => { EndPlayInput(Mode == CompanionMode.Manual); DisconnectStorageFeedback(); frameTimer.Stop(); frameClock.Reset(); HideBubble();
             timerBadgeActive = false; TimerBadge.IsOpen = false; };
         PreviewKeyDown += OnPlayKeyDown;
         PreviewKeyUp += OnPlayKeyUp;
@@ -163,25 +150,36 @@ public partial class CharacterWindow : Window
         MouseLeftButtonUp += OnRelease;
         LostMouseCapture += (_, _) =>
         {
-            if (Behavior.State is BehaviorState.Pressed or BehaviorState.Dragging) Behavior.Cancel();
-            UpdatePose();
+            if (Director.Activity is DuckActivity.Pressed or DuckActivity.Dragging) Director.Cancel();
+            Render();
         };
         AssetLoad = LoadCharacterAsync();
     }
 
     private async Task LoadCharacterAsync()
     {
-        var result = await CharacterAssets.LoadAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Character"));
-        Width = result.Manifest.BaseWidthDip * result.Manifest.Scale;
-        Height = result.Manifest.BaseHeightDip * result.Manifest.Scale;
-        Sprite.Source = result.Idle;
-        motion = new CharacterMotion(result);
-        Behavior.LandingDuration = motion.Has("land") ? motion.Duration("land") / 1000.0 : 0.45;
-        Placeholder.Visibility = result.Idle is null ? Visibility.Visible : Visibility.Collapsed;
-        Sprite.Visibility = result.Idle is null ? Visibility.Collapsed : Visibility.Visible;
-        AssetStatus = result.Status;
+        var (loaded, status) = await SpriteSheet.LoadAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Character"));
+        sheet = loaded;
+        Director.UseSheet(loaded?.Data);
+        Placeholder.Visibility = loaded is null ? Visibility.Visible : Visibility.Collapsed;
+        Sprite.Visibility = loaded is null ? Visibility.Collapsed : Visibility.Visible;
+        AssetStatus = status;
         Title = $"Desktop Agent · {AssetStatus}";
+        ApplyPixelSize();
         ReturnToPrimaryScreen();
+    }
+
+    /// <summary>
+    /// Window = 48 × k physical pixels, k = round(2 × display scale): every art pixel is a whole k×k block,
+    /// drawn nearest-neighbour (100% → 96 px, 125%/150% → 144 px, 175%/200% → 192 px).
+    /// </summary>
+    private void ApplyPixelSize()
+    {
+        double scale = System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int k = Math.Max(1, (int)Math.Round(2 * scale, MidpointRounding.AwayFromZero));
+        double size = SpriteSheetData.Size * k / scale;
+        Width = Height = size;
+        Sprite.Width = Sprite.Height = size;
     }
 
     public void ReturnToPrimaryScreen()
@@ -202,11 +200,10 @@ public partial class CharacterWindow : Window
 
     private void CancelInteraction()
     {
-        Behavior.Cancel();
-        greetingClock.Reset();
+        Director.Cancel();
         if (IsMouseCaptured) ReleaseMouseCapture();
-        fractionalMove = 0;
-        UpdatePose();
+        locomotion.Reset();
+        Render();
     }
 
     private void EndStorageDrag()
@@ -214,19 +211,18 @@ public partial class CharacterWindow : Window
         storageDragOver = false;
         ToolTip = null;
         UpdateActivity();
-        UpdatePose();
     }
 
     private void UpdateActivity()
     {
-        if ((!IsVisible && Mode is CompanionMode.Manual or CompanionMode.Dance) ||
-            (Mode == CompanionMode.Dance && playClock.Elapsed.TotalSeconds >= CharacterPlayMotion.DanceSeconds))
+        if ((!IsVisible && Mode is CompanionMode.Manual or CompanionMode.Dance) || Director.ModeExpired)
         { SetMode(CompanionMode.Normal); return; }
         UpdateTimerBadgeVisibility();
         if (!CanShowStorageReaction) ClearStorageReaction();
-        Behavior.Suspended = !IsVisible || menuOpen || storageDragOver || Mode != CompanionMode.Normal;
-        if (Behavior.Suspended) { CancelInteraction(); timer.Stop(); clock.Reset(); }
-        else { clock.Restart(); timer.Interval = TimeSpan.FromMilliseconds(100); timer.Start(); }
+        // Rule 7: hidden, menu open or a file over the duck -> life and reactions stop; a held press is let go.
+        bool quiet = !IsVisible || menuOpen || storageDragOver;
+        if (quiet && !Director.Quiet && IsMouseCaptured) ReleaseMouseCapture();
+        Director.SetQuiet(quiet);
         if (!IsVisible || menuOpen || Mode == CompanionMode.Focus)
         {
             HideBubble();
@@ -244,7 +240,7 @@ public partial class CharacterWindow : Window
             bubbleTimer.Interval = TimeSpan.FromSeconds(2);
             bubbleTimer.Start();
         }
-        UpdatePose();
+        Render();
     }
 
     private void HideBubble()
@@ -357,21 +353,44 @@ public partial class CharacterWindow : Window
         NotificationCard.BeginAnimation(OpacityProperty, fade);
     }
 
-    private void Tick()
+    private void Step()
     {
-        double elapsed = clock.Elapsed.TotalSeconds;
-        clock.Restart();
-        fractionalMove += Behavior.Tick(elapsed) * VisualTreeHelperDpi();
+        double seconds = frameClock.Elapsed.TotalSeconds;
+        frameClock.Restart();
+        if (Director.ModeExpired) { SetMode(CompanionMode.Normal); return; }
+        double walk = Director.Tick(seconds);
         var handle = new WindowInteropHelper(this).Handle;
-        var bounds = NativeWindow.Bounds(handle);
-        int movement = (int)fractionalMove;
-        fractionalMove -= movement;
-        // Also repairs disconnected-monitor / work-area changes while stationary.
-        if (Behavior.State is not (BehaviorState.Pressed or BehaviorState.Dragging) &&
-            NativeWindow.MoveWithinWorkArea(handle, bounds.X + movement, bounds.Y))
-        { Behavior.Boundary(); fractionalMove = 0; }
-        UpdatePose();
-        timer.Interval = TimeSpan.FromMilliseconds(Behavior.State == BehaviorState.Walking ? 33 : 100);
+        if (Mode == CompanionMode.Manual)
+        {
+            if (IsActive && !menuOpen && moveButtons != MoveButtons.None)
+            {
+                var (x, y) = Locomotion.Manual(moveButtons, seconds);
+                locomotion.Step(handle, x, y, VisualTreeHelperDpi(), out int dx);
+                if (dx != 0) Director.SetManualMoving(true, dx);
+            }
+        }
+        // Rule 3: only walking moves the window. The step also pulls the duck back if the work area changed.
+        else if (Mode == CompanionMode.Normal && !Director.Quiet &&
+                 Director.Activity is not (DuckActivity.Pressed or DuckActivity.Dragging) &&
+                 locomotion.Step(handle, walk, 0, VisualTreeHelperDpi(), out _))
+            Director.Boundary();
+        Render();
+    }
+
+    /// <summary>Shows the director's current frame, facing and (until the art exists) stand-in pose.</summary>
+    private void Render()
+    {
+        if (sheet is not null && Director.Animator is { } animator) Sprite.Source = sheet.Frames[animator.Frame];
+        Facing.ScaleX = Director.Direction > 0 ? -1 : 1;
+        CharacterVisual.Opacity = storageDragOver ? 0.65 : Mode == CompanionMode.Focus ? 0.75 : 1;
+        var pose = StandInPose.For(Director.StandIn, Director.StandInSeconds, Appearance.AppTheme.ReducedMotion);
+        (Pose.ScaleX, Pose.ScaleY) = (pose.ScaleX, pose.ScaleY);
+        InteractionTilt.Angle = pose.Angle;
+        InteractionLift.Y = pose.Lift;
+        if (!Director.NeedsTime) { frameTimer.Stop(); frameClock.Reset(); return; }
+        var interval = TimeSpan.FromMilliseconds(Director.IsStill ? 100 : 33);
+        if (frameTimer.Interval != interval) frameTimer.Interval = interval;
+        if (!frameTimer.IsEnabled) { frameClock.Restart(); frameTimer.Start(); }
     }
 
     private double VisualTreeHelperDpi() => System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
@@ -387,14 +406,13 @@ public partial class CharacterWindow : Window
             return;
         }
         if (Mode is CompanionMode.Manual or CompanionMode.Dance) SetMode(CompanionMode.Normal);
-        greetingClock.Reset();
         storageReactionActive = false; // Pointer interaction owns subsequent poses.
         pressPoint = Forms.Cursor.Position;
         pressBounds = NativeWindow.Bounds(new WindowInteropHelper(this).Handle);
-        Behavior.Press();
-        fractionalMove = 0;
-        if (!CaptureMouse()) Behavior.Cancel();
-        UpdatePose();
+        Director.Press();
+        locomotion.Reset();
+        if (!CaptureMouse()) Director.Cancel();
+        Render();
         e.Handled = true;
     }
 
@@ -410,74 +428,20 @@ public partial class CharacterWindow : Window
         var point = Forms.Cursor.Position;
         int dx = point.X - pressPoint.X, dy = point.Y - pressPoint.Y;
         if (Math.Abs(dx) >= SystemParameters.MinimumHorizontalDragDistance * VisualTreeHelperDpi() ||
-            Math.Abs(dy) >= SystemParameters.MinimumVerticalDragDistance * VisualTreeHelperDpi()) Behavior.Drag();
-        if (Behavior.State == BehaviorState.Dragging)
+            Math.Abs(dy) >= SystemParameters.MinimumVerticalDragDistance * VisualTreeHelperDpi()) Director.Drag();
+        if (Director.Activity == DuckActivity.Dragging)
             NativeWindow.MoveWithinWorkArea(new WindowInteropHelper(this).Handle,
                 pressBounds.X + dx, pressBounds.Y + dy, followPointer: true);
-        UpdatePose();
+        Render();
     }
 
     private void OnRelease(object sender, MouseButtonEventArgs e)
     {
         if (!IsMouseCaptured) return;
         MovePointer();
-        bool greet = Behavior.State == BehaviorState.Pressed;
-        Behavior.Release();
-        if (greet) greetingClock.Restart();
+        Director.Release();
         ReleaseMouseCapture();
-        UpdatePose();
+        Render();
         e.Handled = true;
-    }
-
-    private void UpdatePose()
-    {
-        if (poseState != Behavior.State)
-        {
-            poseState = Behavior.State;
-            poseMilliseconds = 0;
-            motionClock.Restart();
-        }
-        string clip = Mode == CompanionMode.Manual && moveButtons != MoveButtons.None ? "walk" : Behavior.State switch
-        {
-            BehaviorState.Walking => "walk",
-            BehaviorState.Dragging => "drag",
-            BehaviorState.Landing => "land",
-            _ => "idle"
-        };
-        bool effects = IsVisible && !menuOpen && !storageDragOver &&
-            (Mode != CompanionMode.Focus || IsGreeting || Behavior.State is BehaviorState.Pressed or BehaviorState.Dragging or BehaviorState.Landing);
-        bool animated = effects && motion?.Has(clip) == true && clip != "idle";
-        if (motion is not null) Sprite.Source = motion.Frame(animated ? clip : "idle", poseMilliseconds, clip == "walk");
-        if (animated && Mode != CompanionMode.Manual) Facing.ScaleX = Behavior.Direction > 0 ? -1 : 1;
-        // Held poses stop ticking after the final frame; user input can still replace them immediately.
-        bool ticking = effects && ((animated && (clip == "walk" || poseMilliseconds < motion!.Duration(clip))) ||
-            IsGreeting || Mode == CompanionMode.Dance || (Mode == CompanionMode.Manual && moveButtons != MoveButtons.None) ||
-            (Behavior.Suspended && Behavior.State is BehaviorState.Reacting or BehaviorState.Landing));
-        if (ticking && !motionTimer.IsEnabled) { motionClock.Restart(); motionTimer.Start(); }
-        else if (!ticking) { motionTimer.Stop(); motionClock.Reset(); }
-        InteractionTilt.Angle = InteractionLift.Y = 0;
-        CharacterVisual.Opacity = storageDragOver ? 0.65 : Mode == CompanionMode.Focus ? 0.75 : 1;
-        if (effects && Mode == CompanionMode.Dance)
-        { ApplyPlayPose(CharacterPlayMotion.Dance(playClock.Elapsed.TotalSeconds, Appearance.AppTheme.ReducedMotion)); return; }
-        if (effects && IsGreeting)
-        { ApplyPlayPose(CharacterPlayMotion.Greeting(greetingClock.Elapsed.TotalSeconds, Appearance.AppTheme.ReducedMotion)); return; }
-        if (Mode == CompanionMode.WatchTogether &&
-            Behavior.State is not (BehaviorState.Pressed or BehaviorState.Dragging or BehaviorState.Landing))
-        {
-            (Pose.ScaleX, Pose.ScaleY) = (1.05, 0.85);
-            CharacterVisual.Opacity = 1;
-            return;
-        }
-        if (animated || !effects) { (Pose.ScaleX, Pose.ScaleY) = (1, 1); return; }
-        // Existing rest/click cues and fallback packs retain simple transforms.
-        (Pose.ScaleX, Pose.ScaleY) = Behavior.State switch
-        {
-            BehaviorState.Resting => (1.05, 0.85),
-            BehaviorState.Dragging => (0.9, 1.1),
-            BehaviorState.Reacting => (1.08, 1.08),
-            BehaviorState.Landing => (1.1, 0.9),
-            BehaviorState.Walking => (1.0, 0.97),
-            _ => (1.0, 1.0)
-        };
     }
 }

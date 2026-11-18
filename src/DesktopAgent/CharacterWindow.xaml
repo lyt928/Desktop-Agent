@@ -26,7 +26,7 @@
                     <Path Fill="#E7E4DE" Data="M 60,64 H 75 V 67 H 79 V 73 H 70 V 76 H 57 V 72 H 60 Z"/>
                 </Canvas>
             </Viewbox>
-            <Image x:Name="Sprite" Visibility="Collapsed" Stretch="Uniform"
+            <Image x:Name="Sprite" Visibility="Collapsed" Stretch="Fill" HorizontalAlignment="Left" VerticalAlignment="Top"
                    RenderOptions.BitmapScalingMode="NearestNeighbor" RenderTransformOrigin="0.5,0.5">
                 <Image.RenderTransform><ScaleTransform x:Name="Facing" /></Image.RenderTransform>
             </Image>
