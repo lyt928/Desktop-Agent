@@ -161,7 +161,7 @@ public sealed class TimerWindow : ProductWindow
         Closing += (_, e) =>
         {
             foreach (var input in Inputs) input.Commit();
-            if (!ownsSession && !this.session.IsDisposed) { e.Cancel = true; Hide(); }
+            if (!ownsSession && !this.session.IsDisposed) { e.Cancel = true; HideClean(); } // no old frame on reopen
         };
         Closed += (_, _) =>
         {

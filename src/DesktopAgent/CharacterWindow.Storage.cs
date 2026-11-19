@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using DesktopAgent.Features.FileOrganization;
@@ -13,7 +12,6 @@ public partial class CharacterWindow
     private bool storageDispatchPending;
     private bool storageBubble;
     private bool storageReactionActive;
-    private readonly Stopwatch storageReactionClock = new();
     public bool StorageEffectsEnabled { get; private set; } = true;
     public bool IsStorageBubbleVisible => storageBubble && IsDotBubbleVisible;
     public string StorageCueText => IsStorageBubbleVisible ? storageCueWord : "";
@@ -72,14 +70,17 @@ public partial class CharacterWindow
         DotBubble.Visibility = Visibility.Visible;
         bubbleTimer.Stop(); bubbleTimer.Interval = TimeSpan.FromSeconds(2); bubbleTimer.Start();
         StoragePresentationCount++;
-        if (!storageReactionClock.IsRunning || storageReactionClock.Elapsed >= TimeSpan.FromSeconds(2))
+        // §7: checking → think (held until the next cue) · registered → hop · needs a look → alert. Rule 4 is in the director.
+        Director.EndHold(Character.DuckReaction.Think);
+        Character.DuckReaction? reaction = notice.Cue switch
         {
-            if (Behavior.State is Character.BehaviorState.Idle or Character.BehaviorState.Walking or Character.BehaviorState.Resting)
-            {
-                Behavior.React(); storageReactionActive = true; UpdatePose();
-            }
-            storageReactionClock.Restart();
-        }
+            "확인" or "저장" => Character.DuckReaction.Think,
+            "등록" or "등록!" => Character.DuckReaction.Success,
+            "확인!" => Character.DuckReaction.Alert,
+            _ => null
+        };
+        if (reaction is { } r && Director.React(r, Now)) storageReactionActive = true;
+        Render();
     }
     // 7-7a: the cue words become icons; the word stays as the screen-reader name and the message as the tooltip.
     // 접수 download · 확인 loader-circle (turning) · 저장 save · 등록 check (success; with exclusions a small warning)
@@ -112,7 +113,7 @@ public partial class CharacterWindow
     {
         pendingStorageNotice = null;
         if (storageBubble) HideBubble();
-        if (storageReactionActive && Behavior.State == Character.BehaviorState.Reacting) { Behavior.Cancel(); UpdatePose(); }
+        if (storageReactionActive) { Director.EndHold(Character.DuckReaction.Think); Render(); }
         storageReactionActive = false;
     }
 }

@@ -120,7 +120,7 @@ public sealed partial class RecordingWindow
             {
                 try { await Session.DiscardAsync(); }
                 catch { throw new InvalidOperationException("녹음 버리기 실패 · 아직 녹음 중 · 다시 시도하거나 중지·저장"); }
-                await LoadRowsAsync(); badge.Hide();
+                await LoadRowsAsync(); badge.HideClean();
             });
         };
         liveTools.Children.Add(discard);

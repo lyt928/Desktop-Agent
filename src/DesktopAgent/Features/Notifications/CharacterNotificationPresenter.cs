@@ -61,11 +61,17 @@ public sealed class CharacterNotificationPresenter : INotificationPresenter
             }
 
             var existingKeys = new HashSet<NotificationKey>(visibleItems.Select(item => item.Key));
+            bool newReminder = false;
             foreach (NotificationCandidate item in batch.Items)
             {
                 if (existingKeys.Add(item.Key))
+                {
                     visibleItems.Add(item);
+                    newReminder |= item.Key.Kind != NotificationKind.MorningBriefing;
+                }
             }
+            // duck-motion §7·§8: a new calendar reminder gets the alert pose and a short sound (the morning briefing does not).
+            if (newReminder) character.Alert(Character.DuckReaction.Reminder);
 
             bubble.SetItems(visibleItems);
             if (!bubble.IsVisible)

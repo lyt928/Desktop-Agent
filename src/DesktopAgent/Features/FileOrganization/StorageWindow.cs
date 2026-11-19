@@ -56,8 +56,18 @@ public sealed partial class StorageWindow : DesktopAgent.Appearance.ProductWindo
         Close();
     }
 
-    /// <summary>The storage window hides instead of closing; the close motion starts while it is still visible.</summary>
-    internal void HideWithMotion() { if (IsVisible) Appearance.WindowMotion.Close(this); Hide(); }
+    /// <summary>
+    /// The storage window hides instead of closing; the close motion starts while it is still visible, then the
+    /// window hides without leaving its last frame behind (<see cref="Appearance.ProductWindow.HideClean"/>).
+    /// </summary>
+    internal void HideWithMotion()
+    {
+        if (IsVisible) Appearance.WindowMotion.Close(this);
+        HideClean();
+    }
+
+    /// <summary>Call right before Show(): cancels a transparent hide still waiting, and restores the opacity.</summary>
+    internal void PrepareShow() => CancelCleanHide();
 
     public async Task ImportAsync(IEnumerable<string> paths)
     {
@@ -255,6 +265,7 @@ public sealed class StorageController
     {
         if (window is null) { window = new StorageWindow(session, scanner, Feedback); window.Initialization = window.InitializeAsync(); }
         window.SelectTab(tab);
+        window.PrepareShow();
         window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         if (window.OpenRefresh.IsCompleted) window.OpenRefresh = window.RefreshAfterOpenAsync();
         window.Activate(); return window;

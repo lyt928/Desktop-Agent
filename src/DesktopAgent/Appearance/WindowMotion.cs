@@ -219,7 +219,7 @@ internal static class WindowMotion
 
     private static async System.Threading.Tasks.Task BeginAfterFramesAsync(Action begin){await FramesAsync(2);begin();}
     /// <summary>Waits for the given number of WPF render frames (bounded, in case rendering is paused).</summary>
-    private static async System.Threading.Tasks.Task FramesAsync(int count)
+    internal static async System.Threading.Tasks.Task FramesAsync(int count)
     {
         var painted=new System.Threading.Tasks.TaskCompletionSource();int frames=0;
         EventHandler render=(_,_)=>{if(++frames>=count)painted.TrySetResult();};
