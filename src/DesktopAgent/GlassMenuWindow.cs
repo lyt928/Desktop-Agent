@@ -149,14 +149,20 @@ public sealed class GlassMenuWindow : Window
     private async Task HideAfterTimeoutAsync(int ticket)
     {await Task.Delay(240);HideNow(ticket);}
 
-    private void HideNow(int ticket)
+    private async void HideNow(int ticket)
     {
         if(closing||open||ticket!=generation)return;
         if(web.CoreWebView2!=null)Post(new{type="sleep"});
-        Hide();Opacity=0;Topmost=false;
+        // Windows keeps a hidden layered window's last frame and shows it again on the next Show(), before the new
+        // Opacity applies: hiding at full opacity flashed the previous menu (with its submenu) for one frame on open
+        // (duck-motion.md 12장 뒤 확인, 11-19). So the window first presents a fully transparent frame, then hides.
+        Opacity=0;Topmost=false;
         var handle=new WindowInteropHelper(this).Handle;
         if(handle!=IntPtr.Zero)NativeWindow.SetMenuPassive(handle,true);
         if(ownsMenuPause){ownsMenuPause=false;character.SetMenuOpen(false);}
+        await PresentationFramesAsync();
+        if(closing||open||ticket!=generation)return; // reopened meanwhile: Open() already set everything up
+        Hide();
     }
 
     private void Fail(string message)

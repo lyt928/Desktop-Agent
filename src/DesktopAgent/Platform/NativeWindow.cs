@@ -59,6 +59,19 @@ internal static class NativeWindow
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
+    /// <summary>
+    /// Puts the window's top-left at a saved point (physical pixels), kept inside the work area of the monitor that
+    /// point is on now (or the nearest one, if that monitor is gone).
+    /// </summary>
+    public static void PlaceAt(IntPtr handle, int x, int y)
+    {
+        var bounds = Bounds(handle);
+        var work = Screen.FromRectangle(new System.Drawing.Rectangle(x, y, bounds.Width, bounds.Height)).WorkingArea;
+        var position = Character.WorkArea.Clamp(x, y, bounds.Width, bounds.Height, work);
+        if (!SetWindowPos(handle, IntPtr.Zero, position.X, position.Y, 0, 0, 0x0001 | 0x0004 | 0x0010))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
     /// <summary>Seconds since the last keyboard or mouse input in this session (0 if unknown).</summary>
     public static double InputIdleSeconds()
     {

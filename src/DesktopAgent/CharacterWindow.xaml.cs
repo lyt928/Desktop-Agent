@@ -171,6 +171,7 @@ public partial class CharacterWindow : Window
             if (Director.Activity is DuckActivity.Pressed or DuckActivity.Dragging) Director.Cancel();
             Render();
         };
+        SetUpToolBar();
         AssetLoad = LoadCharacterAsync();
     }
 
@@ -178,6 +179,7 @@ public partial class CharacterWindow : Window
     {
         var (loaded, status) = await SpriteSheet.LoadAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Character"));
         sheet = loaded;
+        if (loaded is not null) feetCenterX = loaded.FeetCenterX;
         Director.UseSheet(loaded?.Data);
         Placeholder.Visibility = loaded is null ? Visibility.Visible : Visibility.Collapsed;
         Sprite.Visibility = loaded is null ? Visibility.Collapsed : Visibility.Visible;
@@ -191,24 +193,34 @@ public partial class CharacterWindow : Window
     /// <summary>
     /// App start (§7): once the sheet is loaded and the window has rendered, the duck walks in from the right edge of
     /// the primary work area to its usual place, then greets. Reduced motion: placed at once, then greets.
+    /// Pinned last time (§12): back at the saved place without the walk, greets, then sits down.
     /// </summary>
     private void StartWhenReady()
     {
         if (!sheetLoaded || !rendered || entranceStarted) return;
         entranceStarted = true;
         // Runs after the pixel-size change has reached the window handle.
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(async () =>
         {
-            CharacterVisual.Visibility = Visibility.Visible;
             var handle = new WindowInteropHelper(this).Handle;
-            if (handle == IntPtr.Zero || !IsVisible || menuOpen) { ReturnToPrimaryScreen(); return; }
             ReturnToPrimaryScreen();
-            if (Appearance.AppTheme.ReducedMotion) { Director.Greet(); Render(); return; }
+            bool pinned = await RestorePinnedAsync(handle);
+            if (handle == IntPtr.Zero || !IsVisible || menuOpen || pinned || Appearance.AppTheme.ReducedMotion)
+            {
+                if (handle != IntPtr.Zero && IsVisible && !menuOpen) Director.Greet();
+                CharacterVisual.Visibility = Visibility.Visible;
+                Render();
+                return;
+            }
             // PlaceOnPrimaryScreen leaves 24 physical pixels to the right edge; widen into them and start the duck
             // just past the window's right edge, where the window bounds hide it.
-            Width = duckSize + 24 / VisualTreeHelperDpi();
-            entranceShift.X = Width;
+            // Order matters: a transparent window redraws at once when its size changes, so the duck must already be
+            // pushed out before the resize, and shown only last — otherwise it flashes at its usual place for a frame.
+            double wide = duckSize + 24 / VisualTreeHelperDpi();
+            entranceShift.X = wide;
             Director.StartEntrance();
+            Width = wide;
+            CharacterVisual.Visibility = Visibility.Visible;
             Render();
         }));
     }
@@ -285,6 +297,7 @@ public partial class CharacterWindow : Window
         { SetMode(CompanionMode.Normal); return; }
         UpdateTimerBadgeVisibility();
         if (!CanShowStorageReaction) ClearStorageReaction();
+        if (!CanShowToolBar) HideToolBar();
         // Rule 7: hidden or menu open -> life and reactions stop; a held press is let go.
         // (A file over the duck is no longer quiet: the duck answers it with `catch`.)
         bool quiet = !IsVisible || menuOpen;
@@ -333,7 +346,7 @@ public partial class CharacterWindow : Window
             : new System.Windows.Media.LinearGradientBrush(Appearance.AppTheme.Brush("accent").Color, Appearance.AppTheme.Brush("accent-2").Color,
                 new Point(0, 0), new Point(1, 1));
         if (border.CanFreeze) border.Freeze();
-        foreach (var cell in new[] { DotBubble, NotificationCard, ManualBar, TimerBadgeCard }) cell.BorderBrush = border;
+        foreach (var cell in new[] { DotBubble, NotificationCard, ManualBar, TimerBadgeCard, ToolBarCard }) cell.BorderBrush = border;
     }
 
     public void SetTimerBadge(string? time, bool paused = false)
@@ -346,7 +359,7 @@ public partial class CharacterWindow : Window
 
     private void UpdateTimerBadgeVisibility()
     {
-        bool visible = timerBadgeActive && IsVisible && !menuOpen;
+        bool visible = timerBadgeActive && IsVisible && !menuOpen && !ToolBarPopup.IsOpen;
         if (visible && !TimerBadge.IsOpen) EnsureTimerBadgeSpace();
         TimerBadge.IsOpen = visible;
     }
@@ -508,6 +521,7 @@ public partial class CharacterWindow : Window
         int dx = point.X - pressPoint.X, dy = point.Y - pressPoint.Y;
         if (Math.Abs(dx) >= SystemParameters.MinimumHorizontalDragDistance * VisualTreeHelperDpi() ||
             Math.Abs(dy) >= SystemParameters.MinimumVerticalDragDistance * VisualTreeHelperDpi()) Director.Drag();
+        if (Director.Activity == DuckActivity.Dragging) HideToolBar();
         if (Director.Activity == DuckActivity.Dragging)
             NativeWindow.MoveWithinWorkArea(new WindowInteropHelper(this).Handle,
                 pressBounds.X + dx, pressBounds.Y + dy, followPointer: true);
@@ -521,6 +535,7 @@ public partial class CharacterWindow : Window
         Director.Release();
         ReleaseMouseCapture();
         Render();
+        if (IsMouseOver) ShowToolBar(); // back after a drag, if the pointer is still on the duck
         e.Handled = true;
     }
 }

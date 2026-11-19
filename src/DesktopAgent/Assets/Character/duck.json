@@ -718,6 +718,105 @@
     "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
     "sourceSize": { "w": 48, "h": 48 },
     "duration": 150
+   },
+   {
+    "filename": "duck 80.aseprite",
+    "frame": { "x": 3840, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 70
+   },
+   {
+    "filename": "duck 81.aseprite",
+    "frame": { "x": 3888, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 160
+   },
+   {
+    "filename": "duck 82.aseprite",
+    "frame": { "x": 3936, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 900
+   },
+   {
+    "filename": "duck 83.aseprite",
+    "frame": { "x": 3984, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 600
+   },
+   {
+    "filename": "duck 84.aseprite",
+    "frame": { "x": 4032, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 80
+   },
+   {
+    "filename": "duck 85.aseprite",
+    "frame": { "x": 4080, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 80
+   },
+   {
+    "filename": "duck 86.aseprite",
+    "frame": { "x": 4128, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 80
+   },
+   {
+    "filename": "duck 87.aseprite",
+    "frame": { "x": 4176, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 80
+   },
+   {
+    "filename": "duck 88.aseprite",
+    "frame": { "x": 4224, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 80
+   },
+   {
+    "filename": "duck 89.aseprite",
+    "frame": { "x": 4272, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 90
+   },
+   {
+    "filename": "duck 90.aseprite",
+    "frame": { "x": 4320, "y": 0, "w": 48, "h": 48 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 48, "h": 48 },
+    "sourceSize": { "w": 48, "h": 48 },
+    "duration": 80
    }
  ],
  "meta": {
@@ -725,7 +824,7 @@
   "version": "1.3.18.6-dev",
   "image": "duck.png",
   "format": "RGBA8888",
-  "size": { "w": 3840, "h": 48 },
+  "size": { "w": 4368, "h": 48 },
   "scale": "1",
   "frameTags": [
    { "name": "idle", "from": 0, "to": 1, "direction": "forward", "color": "#000000ff", "data": "loop" },
@@ -749,7 +848,11 @@
    { "name": "eat", "from": 63, "to": 66, "direction": "forward", "color": "#000000ff", "data": "once;next=idle" },
    { "name": "preen", "from": 67, "to": 71, "direction": "forward", "color": "#000000ff", "data": "once;next=idle" },
    { "name": "yawn", "from": 72, "to": 75, "direction": "forward", "color": "#000000ff", "data": "once;next=idle" },
-   { "name": "dance", "from": 76, "to": 79, "direction": "forward", "color": "#000000ff", "data": "loop" }
+   { "name": "dance", "from": 76, "to": 79, "direction": "forward", "color": "#000000ff", "data": "loop" },
+   { "name": "notice", "from": 80, "to": 81, "direction": "forward", "color": "#000000ff", "data": "once;next=attend" },
+   { "name": "attend", "from": 82, "to": 83, "direction": "forward", "color": "#000000ff", "data": "loop" },
+   { "name": "sit-down", "from": 84, "to": 86, "direction": "forward", "color": "#000000ff", "data": "once;next=sit" },
+   { "name": "stand-up", "from": 87, "to": 90, "direction": "forward", "color": "#000000ff", "data": "once;next=idle" }
   ]
  }
 }

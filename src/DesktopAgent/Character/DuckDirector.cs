@@ -6,8 +6,8 @@ namespace DesktopAgent.Character;
 
 public enum DuckActivity
 {
-    // life
-    Idle, Walking, Resting, Fidget, Sleeping, Waking,
+    // life (Attending: the pointer is over the duck — §12; SittingDown/StandingUp: pin on/off)
+    Idle, Walking, Resting, Fidget, Sleeping, Waking, Attending, SittingDown, StandingUp,
     // user input
     Entering, Pressed, Dragging, Landing, Greeting, Petting, Sulking,
     // reactions
@@ -20,6 +20,7 @@ public enum DuckActivity
 /// (idle · walk · rest · fidget · sleep). A higher layer cuts a lower one at once; when it ends the duck returns
 /// to the mode, or to idle. Hidden / menu open (<see cref="Quiet"/>) and focus mode stop life and reactions.
 /// Pure: elapsed time, the current time and random numbers all come from the caller.
+/// §12: the pointer over the duck stops it (<c>notice</c> → <c>attend</c>); pinned, it sits and never walks.
 /// </summary>
 public sealed class DuckDirector
 {
@@ -47,7 +48,7 @@ public sealed class DuckDirector
     private readonly List<double> turns = new();
     private double hoverX = double.NaN;
     private int hoverDirection;
-    private bool pressedWhileAsleep, pressedDuringSulk, bubbleOpen, bigShown;
+    private bool pressedWhileAsleep, pressedDuringSulk, bubbleOpen, bigShown, noticed;
 
     public Animator? Animator { get; private set; }
     public DuckActivity Activity { get; private set; } = DuckActivity.Idle;
@@ -55,6 +56,10 @@ public sealed class DuckDirector
     public CompanionMode Mode { get; private set; }
     public bool Quiet { get; private set; }
     public bool ManualMoving { get; private set; }
+    /// <summary>§12 고정: sits (<c>sit-down</c> → <c>sit</c>) and never walks; returns to sitting after any moment.</summary>
+    public bool Pinned { get; private set; }
+    /// <summary>The pointer is over the duck or its tool bar (§12).</summary>
+    public bool Hovered { get; private set; }
     /// <summary>-1 faces left (as drawn), 1 faces right (mirrored).</summary>
     public int Direction { get; private set; } = -1;
 
@@ -73,7 +78,10 @@ public sealed class DuckDirector
     public bool HasTag(string tag) => sheet?.Has(tag) == true;
 
     private bool OneOff => Activity is DuckActivity.Landing or DuckActivity.Greeting or DuckActivity.Reacting or
-        DuckActivity.Fidget or DuckActivity.Waking or DuckActivity.Sulking;
+        DuckActivity.Fidget or DuckActivity.Waking or DuckActivity.Sulking or DuckActivity.SittingDown or DuckActivity.StandingUp;
+    private bool Calm => Activity is DuckActivity.Idle or DuckActivity.Walking or DuckActivity.Resting or DuckActivity.Fidget;
+    /// <summary>Pinned and resting in the normal mode: the base pose is <c>sit</c>.</summary>
+    private bool Seated => Pinned && Mode == CompanionMode.Normal && !Quiet;
 
     /// <summary>Nothing changes on screen until the next input or life step (the timer may slow down).</summary>
     public bool IsStill => !IsMoving && (Animator?.IsStill ?? true) && !OneOff && Activity != DuckActivity.Petting;
@@ -103,14 +111,20 @@ public sealed class DuckDirector
             case DuckActivity.Petting:
                 if ((petIdle += seconds) > PetLinger) End();
                 break;
+            case DuckActivity.Attending:
+                // notice plays once, then attend loops until the pointer leaves.
+                if (!noticed && (!HasTag("notice") || requested == "notice" && Animator?.Finished != false)) noticed = true;
+                break;
             case DuckActivity.Sleeping:
                 if (!LifeActive) End();
                 else if (userIdle < SleepAfter) Enter(DuckActivity.Waking, FallbackSeconds);
                 break;
             case DuckActivity.Idle or DuckActivity.Walking or DuckActivity.Resting when LifeActive:
                 if (userIdle >= SleepAfter) { Enter(DuckActivity.Sleeping, 0); break; }
-                if (Activity != DuckActivity.Walking && (fidgetIn -= seconds) <= 0 && StartFidget()) break;
+                // Pinned: no walking and no fidgets (they are standing poses); sleep still comes.
+                if (!Pinned && Activity != DuckActivity.Walking && (fidgetIn -= seconds) <= 0 && StartFidget()) break;
                 if ((remaining -= seconds) > 0) break;
+                if (Pinned) { remaining = 2 + random() * 2; break; }
                 if (Activity == DuckActivity.Idle)
                 {
                     Direction = random() < .5 ? -1 : 1;
@@ -128,7 +142,7 @@ public sealed class DuckDirector
     /// <summary>App start: walk in from off-screen (the window moves it), then greet on <see cref="Arrived"/>.</summary>
     public void StartEntrance() { Direction = -1; Enter(DuckActivity.Entering, 0); Apply(); }
     public void Arrived() { if (Activity == DuckActivity.Entering) Greet(); }
-    /// <summary>Greets in place (start without the walk, e.g. reduced motion).</summary>
+    /// <summary>Greets in place (start without the walk, e.g. reduced motion or a pinned start).</summary>
     public void Greet() { Enter(DuckActivity.Greeting, FallbackSeconds); Apply(restart: true); }
 
     // ── user input (top priority) ──
@@ -193,6 +207,38 @@ public sealed class DuckDirector
         return true;
     }
     public void HoverEnd() { hoverX = double.NaN; hoverDirection = 0; turns.Clear(); }
+
+    // ── §12 pointer over the duck, pin ──
+    /// <summary>
+    /// The pointer came over the duck (or its tool bar) / left both for 0.6 s. While calm in the normal mode the duck
+    /// stops and looks up (<c>notice</c> → <c>attend</c>). A pinned duck stays seated.
+    /// </summary>
+    public void SetHover(bool hovered)
+    {
+        if (Hovered == hovered) return;
+        Hovered = hovered;
+        if (hovered && !Pinned && LifeActive && Calm) { noticed = false; Enter(DuckActivity.Attending, 0); Apply(restart: true); }
+        else if (!hovered && Activity == DuckActivity.Attending) { End(); Apply(); }
+    }
+
+    /// <summary>
+    /// 고정 on: <c>sit-down</c> → <c>sit</c>; off: <c>stand-up</c> → idle. <paramref name="animate"/> false sets it silently
+    /// (restoring a pinned start, which then greets and sits down).
+    /// </summary>
+    public void SetPinned(bool pinned, bool animate = true)
+    {
+        if (Pinned == pinned) return;
+        Pinned = pinned;
+        if (animate && LifeActive)
+        {
+            if (pinned && (Calm || Activity == DuckActivity.Attending)) Enter(DuckActivity.SittingDown, FallbackSeconds);
+            else if (!pinned && Activity is DuckActivity.Idle or DuckActivity.Resting or DuckActivity.SittingDown)
+                Enter(DuckActivity.StandingUp, FallbackSeconds);
+            Apply(restart: true);
+            return;
+        }
+        Apply();
+    }
 
     // ── reactions ──
     /// <summary>
@@ -272,6 +318,9 @@ public sealed class DuckDirector
             DuckActivity.Waking => "wake",
             DuckActivity.Sleeping => "sleep",
             DuckActivity.Fidget => fidgetTag,
+            DuckActivity.Attending => noticed ? "attend" : "notice",
+            DuckActivity.SittingDown => "sit-down",
+            DuckActivity.StandingUp => "stand-up",
             DuckActivity.Reacting or DuckActivity.Holding when Reaction is { } reaction => DuckReactions.Tag(reaction),
             DuckActivity.Pressed => SpriteSheetData.Idle,
             _ => Mode switch
@@ -280,6 +329,8 @@ public sealed class DuckDirector
                 CompanionMode.Dance => "dance",
                 CompanionMode.Manual => ManualMoving ? "walk" : SpriteSheetData.Idle,
                 CompanionMode.Normal when Activity == DuckActivity.Walking => "walk",
+                CompanionMode.Normal when Seated => "sit",
+                CompanionMode.Focus when Pinned => "sit",
                 _ => SpriteSheetData.Idle
             }
         };
@@ -304,7 +355,17 @@ public sealed class DuckDirector
         End();
     }
 
-    private void End() => Enter(DuckActivity.Idle, 2 + random() * 2);
+    /// <summary>
+    /// A moment ended: pinned → sit down again (unless that was the sit-down); pointer still over the duck → attend;
+    /// otherwise idle.
+    /// </summary>
+    private void End()
+    {
+        if (Seated && Activity is not (DuckActivity.SittingDown or DuckActivity.Idle or DuckActivity.Resting))
+            Enter(DuckActivity.SittingDown, FallbackSeconds);
+        else if (Hovered && !Pinned && LifeActive) { noticed = true; Enter(DuckActivity.Attending, 0); }
+        else Enter(DuckActivity.Idle, 2 + random() * 2);
+    }
 
     private void Enter(DuckActivity activity, double seconds)
     {

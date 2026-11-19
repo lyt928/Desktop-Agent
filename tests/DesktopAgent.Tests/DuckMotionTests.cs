@@ -180,4 +180,56 @@ public class DuckMotionTests
         drawn.SetMode(CompanionMode.WatchTogether);
         Assert.Equal("sit", drawn.Animator!.Tag.Name);
     }
+
+    // §12: pointer over the duck → it stops and looks up; pinned → it sits, never walks, and sits again after a moment.
+    [Fact]
+    public void Hover_stops_the_duck_and_pin_keeps_it_seated()
+    {
+        var director = new DuckDirector(() => 0.1);
+        director.UseSheet(SpriteSheetData.Parse(Sheet("""
+            {"name":"idle","from":0,"to":1,"direction":"forward","data":"loop"},
+            {"name":"notice","from":2,"to":2,"direction":"forward","data":"once;next=attend"},
+            {"name":"attend","from":3,"to":3,"direction":"forward","data":"loop"},
+            {"name":"sit-down","from":4,"to":4,"direction":"forward","data":"once;next=sit"},
+            {"name":"sit","from":5,"to":5,"direction":"forward","data":"loop"},
+            {"name":"stand-up","from":6,"to":6,"direction":"forward","data":"once;next=idle"},
+            {"name":"walk","from":7,"to":8,"direction":"forward","data":"loop"}
+            """)));
+        for (int i = 0; i < 26; i++) director.Tick(.1);
+        Assert.Equal(DuckActivity.Walking, director.Activity);
+
+        // Hover: the walk stops, notice → attend; a reaction plays and the duck looks up again.
+        director.SetHover(true);
+        Assert.Equal("notice", director.Animator!.Tag.Name);
+        Assert.Equal(0, director.Tick(.1));
+        director.Tick(.1);
+        Assert.Equal("attend", director.Animator.Tag.Name);
+        Assert.True(director.React(DuckReaction.Alert, now: 0));
+        for (int i = 0; i < 7; i++) director.Tick(.1);
+        Assert.Equal(("attend", DuckActivity.Attending), (director.Animator.Tag.Name, director.Activity));
+        director.SetHover(false);
+        Assert.Equal(DuckActivity.Idle, director.Activity);
+
+        // Pin: sit-down → sit, and no walking however long it waits.
+        director.SetPinned(true);
+        Assert.Equal("sit-down", director.Animator.Tag.Name);
+        for (int i = 0; i < 2; i++) director.Tick(.1);
+        Assert.Equal("sit", director.Animator.Tag.Name);
+        for (int i = 0; i < 100; i++) Assert.Equal(0, director.Tick(.1));
+        Assert.Equal("sit", director.Animator.Tag.Name);
+
+        // A click greets (standing), then the duck sits down again; hovering a seated duck keeps it seated.
+        director.Press(now: 10); director.Release();
+        for (int i = 0; i < 7; i++) director.Tick(.1);
+        Assert.Equal("sit-down", director.Animator.Tag.Name);
+        for (int i = 0; i < 2; i++) director.Tick(.1);
+        director.SetHover(true);
+        Assert.Equal("sit", director.Animator.Tag.Name);
+
+        // Unpin: stand-up, then (pointer still there) attend.
+        director.SetPinned(false);
+        Assert.Equal("stand-up", director.Animator.Tag.Name);
+        for (int i = 0; i < 2; i++) director.Tick(.1);
+        Assert.Equal("attend", director.Animator.Tag.Name);
+    }
 }

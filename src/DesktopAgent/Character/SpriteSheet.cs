@@ -154,6 +154,28 @@ public sealed class SpriteSheet
 
     public BitmapSource FirstFrame(string tag) => Frames[Animator.FirstFrame(Data.Resolve(tag))];
 
+    /// <summary>
+    /// Horizontal centre of the feet in art pixels (0–48, duck facing left as drawn): the middle of the lowest opaque
+    /// row of the first <c>idle</c> frame. The tool bar under the duck lines up with it (§12). 24 if the row is empty.
+    /// </summary>
+    public double FeetCenterX
+    {
+        get
+        {
+            var frame = FirstFrame(SpriteSheetData.Idle);
+            var pixels = new byte[SpriteSheetData.Size * SpriteSheetData.Size * 4];
+            frame.CopyPixels(pixels, SpriteSheetData.Size * 4, 0);
+            for (int y = SpriteSheetData.Size - 1; y >= 0; y--)
+            {
+                int left = -1, right = -1;
+                for (int x = 0; x < SpriteSheetData.Size; x++)
+                    if (pixels[(y * SpriteSheetData.Size + x) * 4 + 3] > 0) { if (left < 0) left = x; right = x; }
+                if (left >= 0) return (left + right + 1) / 2.0;
+            }
+            return SpriteSheetData.Size / 2.0;
+        }
+    }
+
     /// <summary>Decodes off the UI thread. Never throws for a bad file: returns null and a status line.</summary>
     public static Task<(SpriteSheet? Sheet, string Status)> LoadAsync(string directory) => Task.Run(() => Load(directory));
 

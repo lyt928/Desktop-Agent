@@ -29,9 +29,11 @@ public class ProductWindow : Window
         SetResourceReference(ForegroundProperty,"Theme.ink");
         SourceInitialized+=(_,_)=>BuildFrame();
         IsVisibleChanged+=(_,_)=> {
-            if(IsVisible){WindowMotion.ReserveOrigin(this);if(!SkipEntrance)WindowMotion.PrepareOpen(this);}
+            // Restore a transparent hide first, so the open motion records the real opacity.
+            if(IsVisible){CancelCleanHide();WindowMotion.ReserveOrigin(this);if(!SkipEntrance)WindowMotion.PrepareOpen(this);}
             if(IsVisible && !SkipEntrance) Dispatcher.InvokeAsync(()=> { if(IsVisible && glass is not null&&WindowMotion.IsPreparing(this)) WindowMotion.Open(this); },System.Windows.Threading.DispatcherPriority.ContextIdle);
-            else if(!IsVisible&&!closing)WindowMotion.Stop(this);
+            // Stopping a motion restores the window's opacity; a transparent hide keeps 0 until shown again.
+            else if(!IsVisible&&!closing){WindowMotion.Stop(this);if(hiddenTransparent)Opacity=0;}
         };
         PreviewKeyDown+=(_,_)=>WindowMotion.Stop(this);
         PreviewMouseDown+=(_,_)=>WindowMotion.Stop(this);
@@ -41,6 +43,37 @@ public class ProductWindow : Window
         Closed+=(_,_)=> {if(!closing)WindowMotion.Stop(this);};
         Loaded+=(_,_)=>ThemeElements.ApplyTree(this);
     }
+    private int cleanHideTicket;
+    private bool hiddenTransparent;
+
+    /// <summary>
+    /// Hides a window that is kept for reuse (closing it only hides it) without leaving its last opaque frame behind.
+    /// Windows shows a hidden layered window's last frame again on the next Show(), before the open motion's
+    /// transparent start applies, so hiding it opaque flashed the old window once on every reopen (2026-11-19:
+    /// menu, 펫 창고, 타이머, 회의록). The window first presents a fully transparent frame, then hides.
+    /// Showing it again restores the opacity (see <see cref="CancelCleanHide"/>).
+    /// </summary>
+    internal async void HideClean()
+    {
+        int ticket=++cleanHideTicket;
+        if(!IsVisible){Hide();return;}
+        if(WindowMotion.IsPreparing(this))WindowMotion.ReleasePreparation(this);
+        hiddenTransparent=true;Opacity=0;
+        await WindowMotion.FramesAsync(2);
+        if(ticket==cleanHideTicket&&IsVisible)Hide();
+    }
+
+    /// <summary>
+    /// Undoes <see cref="HideClean"/>: runs automatically when the window becomes visible again; call it before Show()
+    /// as well when the window may be reopened while the hide is still waiting for its transparent frame.
+    /// Kept windows are fully opaque when shown, so the opacity goes back to 1.
+    /// </summary>
+    internal void CancelCleanHide()
+    {
+        cleanHideTicket++;
+        if(hiddenTransparent){hiddenTransparent=false;Opacity=1;}
+    }
+
     private void BuildFrame()
     {
         if(PreserveSurface||glass is not null || Content is not UIElement body)return;

@@ -7,6 +7,23 @@
         AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
         ShowActivated="False" Topmost="True" Focusable="False"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <Window.Resources>
+        <!-- §12 tool bar half: flat icon cell; hover / pressed tint over its own background (pin on = accent-soft). -->
+        <Style x:Key="DuckBar.Half" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/><Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Theme.muted}"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <Grid Background="{TemplateBinding Background}">
+                    <Border x:Name="tint" Background="{DynamicResource Theme.hover}" Visibility="Collapsed"/>
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tint" Property="Visibility" Value="Visible"/></Trigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="tint" Property="Background" Value="{DynamicResource Theme.hover-strong}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+    </Window.Resources>
     <Grid Background="{x:Null}">
         <Grid x:Name="CharacterVisual" Background="{x:Null}">
             <Viewbox x:Name="Placeholder" Stretch="Fill">
@@ -67,6 +84,28 @@
                         AutomationProperties.Name="직접 조작 종료" AutomationProperties.HelpText="방향키로 이동 · Esc로 끝"/>
             </StackPanel>
         </Border>
+        <!-- §12: one pill-shaped bar under the duck, split by a 1px rule: chat (not ready yet) | pin toggle.
+             80×32, solid fill + B2 border (set in code). The inner grid is clipped to the pill so the halves' tints follow it. -->
+        <Popup x:Name="ToolBarPopup" PlacementTarget="{Binding ElementName=CharacterVisual}"
+               Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" StaysOpen="True" Focusable="False">
+            <Border x:Name="ToolBarCard" Width="80" Height="32" CornerRadius="16" BorderThickness="1"
+                    Background="{DynamicResource Theme.solid}">
+                <Border.RenderTransform><TranslateTransform x:Name="ToolBarShift"/></Border.RenderTransform>
+                <Grid>
+                    <Grid.Clip><RectangleGeometry Rect="0,0,78,30" RadiusX="15" RadiusY="15"/></Grid.Clip>
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <Button x:Name="ChatButton" Style="{StaticResource DuckBar.Half}" ToolTip="채팅 · 준비 중"
+                            AutomationProperties.Name="채팅" AutomationProperties.HelpText="준비 중">
+                        <a:LucideIcon Kind="message-circle" Size="16"/>
+                    </Button>
+                    <Rectangle Grid.Column="1" Width="1" Fill="{DynamicResource Theme.rule}"/>
+                    <Button x:Name="PinButton" Grid.Column="2" Style="{StaticResource DuckBar.Half}" ToolTip="이 자리에 고정"
+                            AutomationProperties.Name="고정">
+                        <a:LucideIcon Kind="pin" Size="16"/>
+                    </Button>
+                </Grid>
+            </Border>
+        </Popup>
         <Popup x:Name="TimerBadge" PlacementTarget="{Binding ElementName=CharacterVisual}"
                Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" StaysOpen="True"
                Focusable="False" IsHitTestVisible="False">

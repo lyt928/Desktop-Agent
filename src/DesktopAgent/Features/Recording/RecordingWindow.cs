@@ -33,7 +33,7 @@ public sealed partial class RecordingWindow : ProductWindow
     private CancellationTokenSource? operationCancellation;
     private Task<RecordingOperation>? managementTask;
     private readonly MediaPlayer player;
-    private readonly Window badge;
+    private readonly ProductWindow badge;
     private readonly TextBlock badgeText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer ticker = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private RecordingResult? transcript;
@@ -82,8 +82,9 @@ public sealed partial class RecordingWindow : ProductWindow
         BadgeButton(badgePanel, "회의록 열기", () => { Show(); Activate(); return Task.CompletedTask; });
         BadgeButton(badgePanel, "중지·저장", async () => { await Session.StopAsync(); await LoadRowsAsync(Session.CurrentId); });
         badge = new ProductWindow { Title = "녹음 중", Width = 280, Height = 190, Topmost = true, ShowInTaskbar = true, Content = badgePanel, ResizeMode = ResizeMode.NoResize };
-        badge.Closing += (_, e) => { if (!shuttingDown && Session.Active) { e.Cancel = true; Show(); } else if (!shuttingDown) { e.Cancel = true; badge.Hide(); } };
-        Closing += (_, e) => { if (!shuttingDown) { e.Cancel = true; Hide(); StopPlayback(); } };
+        // Both windows are kept and only hidden; HideClean leaves no old frame to flash on the next Show().
+        badge.Closing += (_, e) => { if (!shuttingDown && Session.Active) { e.Cancel = true; Show(); } else if (!shuttingDown) { e.Cancel = true; badge.HideClean(); } };
+        Closing += (_, e) => { if (!shuttingDown) { e.Cancel = true; HideClean(); StopPlayback(); } };
         Activated += async (_, _) => { if (!busy && !Session.Active && !shuttingDown && IsLoaded) await RefreshListAsync(); };
         ticker.Tick += (_, _) => UpdateState(); ticker.Start();
         player.MediaOpened += (_, _) => { if (playbackRequested && !shuttingDown) { player.Position = TimeSpan.FromSeconds(pendingSeek); player.Play(); } };
