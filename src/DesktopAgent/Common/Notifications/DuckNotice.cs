@@ -5,7 +5,7 @@ using System.Globalization;
 namespace DesktopAgent.Common.Notifications;
 
 /// <summary>Which window a duck notice opens when clicked.</summary>
-public enum DuckNoticeTarget { None, Timer, News, Weather }
+public enum DuckNoticeTarget { None, Timer, News, Weather, PcDiagnostics }
 
 /// <summary>A Galmuri Mono value next to the icon; <paramref name="Color"/> is a theme role (e.g. "accent-2-text"), null = ink.</summary>
 public sealed record DuckNoticeValue(string Text, string? Color = null);

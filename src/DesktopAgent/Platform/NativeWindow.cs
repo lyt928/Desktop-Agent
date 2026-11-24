@@ -40,7 +40,9 @@ internal static class NativeWindow
     {
         var style = GetWindowLongPtr(handle, ExtendedStyle).ToInt64();
         Marshal.SetLastPInvokeError(0);
-        var previous = SetWindowLongPtr(handle, ExtendedStyle, new IntPtr(style | ToolWindow | NoActivate | (clickThrough ? 0x20L : 0L)));
+        var configured = (style | ToolWindow | NoActivate) & ~0x20L;
+        if (clickThrough) configured |= 0x20L;
+        var previous = SetWindowLongPtr(handle, ExtendedStyle, new IntPtr(configured));
         if (previous == IntPtr.Zero && Marshal.GetLastPInvokeError() != 0)
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         // WS_EX_TRANSPARENT is reserved for passive notifications, never the character.
