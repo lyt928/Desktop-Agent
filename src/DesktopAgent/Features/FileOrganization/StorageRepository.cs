@@ -207,13 +207,13 @@ public sealed partial class StorageSession
     {
         name = name.Trim();
         if (name.Length is 0 or > 40 || name is "전체" or "미분류" || d.Categories.Any(c => c.Id != id && Same(c.Name, name)))
-            throw new InvalidOperationException("분류 이름은 1~40자로, 전체·미분류와 중복 이름을 제외하세요.");
+            throw new InvalidOperationException("분류 이름 1~40자 · 전체·미분류·같은 이름 불가");
         return name;
     }
     public Task RenameCategoryAsync(string id, string name) => MutateAsync(d =>
     {
         int index = d.Categories.FindIndex(c => c.Id == id);
-        if (index < 0) throw new InvalidOperationException("분류를 선택하세요.");
+        if (index < 0) throw new InvalidOperationException("분류 선택 필요");
         d.Categories[index] = new(id, ValidName(d, name, id));
     });
     public Task DeleteCategoryAsync(string id) => MutateAsync(d =>
@@ -236,4 +236,19 @@ public sealed partial class StorageSession
         d.Registrations.RemoveAll(r => Same(r.Root, item.Path));
         if (!d.Exclusions.Any(e => Same(e, item.Path))) d.Exclusions.Add(item.Path);
     });
+
+    public Task UnregisterManyAsync(IEnumerable<string> paths)
+    {
+        string[] selected = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (selected.Length is < 1 or > 10000) throw new InvalidOperationException("1~10,000개 선택 필요");
+        return MutateAsync(d =>
+        {
+            var registered = Items.Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (selected.Any(p => !registered.Contains(p))) throw new InvalidOperationException("선택이 바뀜 · 다시 선택");
+            var removed = selected.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            d.Registrations.RemoveAll(r => removed.Contains(r.Root));
+            foreach (string path in selected)
+                if (!d.Exclusions.Any(e => Same(e, path))) d.Exclusions.Add(path);
+        });
+    }
 }

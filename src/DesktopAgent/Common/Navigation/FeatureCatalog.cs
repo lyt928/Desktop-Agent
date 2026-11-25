@@ -5,8 +5,8 @@ using DesktopAgent.Features;
 using DesktopAgent.Features.StickyNotes;
 using DesktopAgent.Features.Campus;
 using DesktopAgent.Features.ClipboardShelf;
-using DesktopAgent.Features.Search;
 using DesktopAgent.Features.Calendar;
+using DesktopAgent.Features.Planner;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -40,30 +40,23 @@ public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<Feature
 
 public static class FeatureCatalog
 {
+    public static Action? OpenPcDiagnostics { get; set; }
     public static Action? OpenTimer { private get; set; }
     private static Action? calendarOpen;
     private static Action? recordingOpen;
     private static Action? chatOpen;
-    private static Action? newsOpen;
-    private static Action? weatherOpen;
     private static SubtitleWindow? translation;
     public static Task StopTranslationAsync() => translation?.ShutdownAsync() ?? Task.CompletedTask;
+    /// <summary>The open subtitle window, if any (설정 › 음성 자막 changes its model there).</summary>
+    internal static SubtitleWindow? Subtitle => translation;
     private static void OpenTranslation()
     {
         if (translation is not null) { translation.Activate(); return; }
         var window = translation = new SubtitleWindow { Owner = Application.Current.MainWindow };
         window.Closed += (_, _) => { if (ReferenceEquals(translation, window)) translation = null; };
-        window.Loaded += (_, _) =>
-        {
-            var owner = window.Owner; if (owner is null) return;
-            var area = SystemParameters.WorkArea;
-            window.Left = Math.Clamp(owner.Left + (owner.Width - window.ActualWidth) / 2, area.Left, Math.Max(area.Left, area.Right - window.ActualWidth));
-            window.Top = Math.Clamp(owner.Top + owner.Height + 10, area.Top, Math.Max(area.Top, area.Bottom - window.ActualHeight));
-        };
+        // 7-7c: the band places itself at the bottom centre of the screen.
         window.Show();
     }
-    public static void ConfigureWeather(Action? open) { weatherOpen = open; Groups = BuildGroups(); }
-    public static void ConfigureNews(Action? open) { newsOpen = open; Groups = BuildGroups(); }
     public static void ConfigureChat(Action? open) { chatOpen = open; Groups = BuildGroups(); }
     public static void ConfigureRecording(Action? open) { recordingOpen = open; Groups = BuildGroups(); }
 
@@ -77,41 +70,35 @@ public static class FeatureCatalog
         Groups = BuildGroups();
     }
 
+    // Menu order and names: docs/features/menu-redesign.md 4장 4단계. Ids never change (menu-visibility.json keys).
     private static IReadOnlyList<FeatureGroup> BuildGroups() => Array.AsReadOnly(new[]
     {
-        new FeatureGroup("Recording", "녹음·같이보기", Array.AsReadOnly(new[] {
-            new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),
-            new FeatureEntry("WatchTogether", "같이보기"),
-            new FeatureEntry("Translation", "음성 자막", FeatureAvailability.Available, OpenTranslation)
-        })),
-
-        new FeatureGroup("Schedule", "일정·메모", Array.AsReadOnly(new[] {
-            calendarOpen is null
-                ? new FeatureEntry("Calendar", "캘린더")
-                : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
-            new FeatureEntry("Gantt", "간트 차트", FeatureAvailability.Available, GanttWindow.Open),
-            new FeatureEntry("Todos", "Todo list", FeatureAvailability.Available, PersonalOrganizerWindow.OpenTodos),
-            new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew),
-            new FeatureEntry("CampusAnnouncement", "수업 공지 붙여넣기·등록", FeatureAvailability.Available, AnnouncementWindow.Open),
-            new FeatureEntry("ScheduleAutomation", "일정 등록", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
+        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
 
         new FeatureGroup("Files", "펫 창고", Array.AsReadOnly(new[] {
             new FeatureEntry("StorageOpen", "펫 창고", FeatureAvailability.Available,
                 () => ((App)System.Windows.Application.Current).Storage.Show()) })),
 
-        new FeatureGroup("Chat", "채팅", Array.AsReadOnly(new[] { new FeatureEntry("Chat", "채팅", chatOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, chatOpen) })),
+        new FeatureGroup("Schedule", "계획", Array.AsReadOnly(new[] {
+            calendarOpen is null
+                ? new FeatureEntry("Calendar", "캘린더")
+                : new FeatureEntry("Calendar", "캘린더", FeatureAvailability.Available, calendarOpen),
+            new FeatureEntry("Todos", "할 일", FeatureAvailability.Available, () => PlannerWindow.Open(PlannerTab.Todo)),
+            new FeatureEntry("Gantt", "간트 차트", FeatureAvailability.Available, () => PlannerWindow.Open(PlannerTab.Timeline)),
+            new FeatureEntry("CampusAnnouncement", "공지에서 일정 찾기", FeatureAvailability.Available, PlannerWindow.OpenNoticePanel) })),
 
-        new FeatureGroup("Automation", "자동화", Array.AsReadOnly(new[] {
-            new FeatureEntry("News", "데일리 신문", newsOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, newsOpen),
-            new FeatureEntry("Weather", "날씨 안내", weatherOpen is null ? FeatureAvailability.Planned : FeatureAvailability.Available, weatherOpen),
-            new FeatureEntry("AiDocumentManagement", "AI 문서 관리", FeatureAvailability.Available, AiDocumentWindow.Open)
-        })),
+        new FeatureGroup("Recording", "기록", Array.AsReadOnly(new[] {
+            new FeatureEntry("RecordingSummary", "회의록 녹음·요약", recordingOpen == null ? FeatureAvailability.Planned : FeatureAvailability.Available, recordingOpen),
+            new FeatureEntry("Translation", "음성 자막", FeatureAvailability.Available, OpenTranslation),
+            new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew) })),
 
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
-            new FeatureEntry("UnifiedSearch", "통합 검색", FeatureAvailability.Available, UnifiedSearchWindow.Open),
-            new FeatureEntry("ClipboardShelf", "클립보드 서랍", FeatureAvailability.Available, ClipboardShelfWindow.Open),
-            new FeatureEntry("Timer", "포모도로 & 타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
-            new FeatureEntry("Resources", "리소스 모니터링") }))
+            new FeatureEntry("Timer", "포모도로·타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
+            new FeatureEntry("PcDiagnostics", "PC 문제 진단", FeatureAvailability.Available, () => OpenPcDiagnostics?.Invoke()),
+            new FeatureEntry("AiDocumentManagement", "AI 문서 관리", FeatureAvailability.Available, AiDocumentWindow.Open) }))
+            // Removed entries: '통합 검색' (7-4c) and '클립보드 서랍' (7-8; the 글 tab opens only inside 펫 창고).
+            // Stored hidden ids 'UnifiedSearch' / 'ClipboardShelf' are skipped on load by MenuVisibility (unknown ids
+            // are ignored and dropped at the next save), so old settings still load.
     });
 
 }

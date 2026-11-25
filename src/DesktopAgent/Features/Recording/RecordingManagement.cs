@@ -5,8 +5,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("DesktopAgent.SmokeTests")]
-
 namespace DesktopAgent.Features.Recording;
 
 public sealed record RecordingChange(string Id, string Kind, string RecordingId, string SourceHash,
@@ -41,11 +39,11 @@ public sealed partial class RecordingStore
     {
         using var gate = ManagementLock();
         if (!Guid.TryParseExact(change.Id, "N", out _)) throw new ArgumentException("Invalid operation ID");
-        if (File.Exists(OperationPath(change.Id))) throw new InvalidOperationException("이미 기록된 작업입니다. 작업 기록을 확인해 주세요.");
+        if (File.Exists(OperationPath(change.Id))) throw new InvalidOperationException("이미 기록된 작업 · ⋯ › 최근 파일 작업 확인");
         var info = Read(change.RecordingId);
         CheckChangeKind(info, change.Kind);
         if (info.Sha256 != change.SourceHash || info.State != change.SourceState || info.DeletedAt != change.PreviousDeletedAt)
-            throw new InvalidOperationException("미리보기 이후 녹음 상태가 바뀌었습니다. 다시 선택해 주세요.");
+            throw new InvalidOperationException("확인 뒤 녹음 상태가 바뀜 · 다시 선택");
         using var original = OpenVerifiedOriginal(info);
         if (original.Length != change.Bytes) throw new InvalidDataException("원본 크기가 바뀌었습니다.");
         if (change.Kind == "Export") ValidateDestination(change.Destination!);
@@ -166,10 +164,10 @@ public sealed partial class RecordingStore
     private static void CheckChangeKind(RecordingInfo info, string kind)
     {
         if (info.State is not ("Saved" or "Interrupted") || info.Sha256 == null)
-            throw new InvalidOperationException("녹음 저장·복구를 마친 뒤 사용할 수 있습니다.");
+            throw new InvalidOperationException("녹음 저장·복구 중 · 끝난 뒤 다시");
         if (kind is not ("Export" or "Trash" or "Restore")) throw new ArgumentException("Unknown change");
         if ((kind == "Restore") != (info.DeletedAt != null))
-            throw new InvalidOperationException("현재 목록 상태와 맞지 않는 작업입니다. 새로고침해 주세요.");
+            throw new InvalidOperationException("목록 상태와 맞지 않음 · 창을 다시 열어 목록 새로 읽기");
     }
     private FileStream OpenVerifiedOriginal(RecordingInfo info)
     {
@@ -186,41 +184,41 @@ public sealed partial class RecordingStore
     {
         var info = Read(id);
         if (info.DeletedAt != null || info.State is not ("Saved" or "Interrupted"))
-            throw new InvalidOperationException("저장된 녹음을 복원한 뒤 재생해 주세요.");
+            throw new InvalidOperationException("휴지통의 녹음 · 복원 후 재생");
         if (!double.IsFinite(seconds) || seconds < 0 || seconds >= info.DurationSeconds)
-            throw new InvalidOperationException("녹음 범위 안의 재생 시점을 선택해 주세요.");
+            throw new InvalidOperationException("녹음 범위 밖의 재생 시점");
         using var file = OpenVerifiedOriginal(info);
         return AudioPath(id);
     }
     private string ValidateDestination(string destination, bool requireAbsent = true)
     {
         if (string.IsNullOrWhiteSpace(destination) || !Path.IsPathFullyQualified(destination))
-            throw new InvalidOperationException("로컬 저장 위치를 선택해 주세요.");
+            throw new InvalidOperationException("이 컴퓨터의 저장 위치 선택 필요");
         string full = Path.GetFullPath(destination);
         CheckLocalPath(full);
         string managed = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
         if (full.StartsWith(managed, StringComparison.OrdinalIgnoreCase) || !string.Equals(Path.GetExtension(full), ".wav", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("앱 녹음 폴더 밖의 WAV 파일을 선택해 주세요.");
+            throw new InvalidOperationException("앱 녹음 폴더 밖에 저장 필요");
         if (!Directory.Exists(Path.GetDirectoryName(full))) throw new DirectoryNotFoundException();
         if (Directory.Exists(full) || (requireAbsent && File.Exists(full)))
-            throw new InvalidOperationException("같은 이름의 항목이 있습니다. 다른 이름을 선택해 주세요.");
+            throw new InvalidOperationException("같은 이름 있음 · 다른 이름 선택");
         return full;
     }
     private static void CheckLocalPath(string full)
     {
         if (full.StartsWith(@"\\", StringComparison.Ordinal) || full.IndexOf(':', 2) >= 0)
-            throw new InvalidOperationException("네트워크·특수 경로는 지원하지 않습니다.");
+            throw new InvalidOperationException("네트워크·특수 경로 지원 안 함");
         if (new DriveInfo(Path.GetPathRoot(full)!).DriveType == DriveType.Network)
-            throw new InvalidOperationException("네트워크 드라이브는 지원하지 않습니다.");
+            throw new InvalidOperationException("네트워크 드라이브 지원 안 함");
         for (string? current = full; current != null; current = Path.GetDirectoryName(current))
         {
             string name = Path.GetFileName(current).Split('.')[0].TrimEnd(' ', '.');
             if (System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                throw new InvalidOperationException("예약된 장치 이름은 지원하지 않습니다.");
+                throw new InvalidOperationException("예약된 장치 이름 지원 안 함");
             if (!File.Exists(current) && !Directory.Exists(current)) continue;
             var attributes = File.GetAttributes(current);
             if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
-                throw new InvalidOperationException("링크 또는 클라우드 전용 경로는 지원하지 않습니다.");
+                throw new InvalidOperationException("링크·클라우드 전용 경로 지원 안 함");
         }
     }
 }

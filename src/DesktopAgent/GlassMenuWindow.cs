@@ -1,3 +1,4 @@
+using DesktopAgent.Common.Services;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -22,7 +23,7 @@ namespace DesktopAgent;
 public sealed class GlassMenuWindow : Window
 {
     private readonly CharacterWindow character;
-    private readonly Action settings, exit;
+    private readonly Action settings;
     private System.Drawing.Point anchor;
     private string? initialGroup;
     private readonly string profile;
@@ -42,9 +43,12 @@ public sealed class GlassMenuWindow : Window
     public GlassMenuWindow(CharacterWindow character,Action settings,Action exit,
         System.Drawing.Point anchor,string? initialGroup=null,string? profile=null)
     {
-        this.character=character;this.settings=settings;this.exit=exit;this.anchor=anchor;this.initialGroup=initialGroup;
+        this.character=character;this.settings=settings;this.anchor=anchor;this.initialGroup=initialGroup;
+        void VisibilityChanged(){if(open)Dismiss(false);if(IsPrepared)Publish("model");}
+        MenuVisibility.Changed+=VisibilityChanged;
+        Closed+=(_,_)=>MenuVisibility.Changed-=VisibilityChanged;
         this.profile=profile??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopAgent","MenuWebView");
-        Title="메뉴";Width=480;Height=520;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+        Title="메뉴";Width=420;Height=320;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
         AllowsTransparency=true;Background=Brushes.Transparent;ShowInTaskbar=false;
         ShowActivated=false;Opacity=0;
         web.DefaultBackgroundColor=System.Drawing.Color.Transparent;Content=web;
@@ -73,25 +77,17 @@ public sealed class GlassMenuWindow : Window
             // It never activates or accepts input and is hidden once the page is prepared.
             if(File.Exists(profile))throw new IOException("WebView profile path is a file.");
             Show();await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            var env=await CoreWebView2Environment.CreateAsync(null,profile).WaitAsync(TimeSpan.FromSeconds(8));
-            if(closing)return;
-            await web.EnsureCoreWebView2Async(env).WaitAsync(TimeSpan.FromSeconds(8));
-            if(closing)return;
-            var core=web.CoreWebView2;
-            core.Settings.AreHostObjectsAllowed=false;core.Settings.AreDevToolsEnabled=false;
-            core.Settings.AreDefaultContextMenusEnabled=false;core.Settings.IsStatusBarEnabled=false;core.Settings.IsZoomControlEnabled=false;
-            core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-            core.NewWindowRequested+=(_,e)=>e.Handled=true;
-            core.DownloadStarting+=(_,e)=>e.Cancel=true;
-            core.NavigationStarting+=(_,e)=>{if(!Trusted(e.Uri))e.Cancel=true;};
-            core.ProcessFailed+=(_,_)=>Fail("웹 메뉴가 중단되었습니다.");
-            core.SetVirtualHostNameToFolderMapping("menu.local",Path.Combine(AppContext.BaseDirectory,"WebUI"),CoreWebView2HostResourceAccessKind.DenyCors);
+            var core = await LocalWebSurface.InitializeAsync(web, profile, TimeSpan.FromSeconds(8), () => closing);
+            if (core is null) return;
+            LocalWebSurface.Configure(core, "menu.local", Trusted, disableZoom: true);
+            core.ProcessFailed+=(_,_)=>{ LocalDiagnostics.Record(FailureArea.MenuProcess); Fail("웹 메뉴가 중단되었습니다."); };
             core.WebMessageReceived+=(_,e)=>{if(!closing&&Trusted(e.Source))Receive(e.WebMessageAsJson);};
+            Appearance.WebTheme.Connect(this,core,Trusted);
             core.Navigate("https://menu.local/index.html");
             await Ready.WaitAsync(TimeSpan.FromSeconds(20));
         }
         catch(Exception e) when(e is not OutOfMemoryException)
-        {if(!closing)Fail("웹 메뉴를 준비할 수 없습니다.");}
+        {LocalDiagnostics.Record(FailureArea.MenuInitialize, e); if(!closing)Fail("웹 메뉴를 준비할 수 없습니다.");}
     }
 
     public bool Open(System.Drawing.Point? point=null,string? group=null)
@@ -104,18 +100,41 @@ public sealed class GlassMenuWindow : Window
         var origin=pet is { } p?new System.Drawing.Point(p.Left+p.Width/2,p.Top+p.Height/2):anchor;
         var work=Forms.Screen.FromPoint(origin).WorkingArea;
         var dpi=VisualTreeHelper.GetDpi(this);
-        var arrangement=MenuPlacement.Arrange(work,pet,origin,(int)(480*dpi.DpiScaleX),(int)(520*dpi.DpiScaleY),(int)(16*dpi.DpiScaleX));
+        // CSS metrics from menu.css: 34px per row (32 + 2 gap), 152px of title, search, rules, character row and footer.
+        int rows=FeatureCatalog.MenuGroups.Count;
+        int submenuRows=Math.Max(FeatureCatalog.MenuGroups.Select(g=>g.Entries.Count).DefaultIfEmpty(0).Max(),Controls().Length);
+        double mainHeight=rows*34+152, height=Math.Max(mainHeight,submenuRows*34+10);
+        var arrangement=MenuPlacement.Arrange(work,pet,origin,(int)(200*dpi.DpiScaleX),(int)(200*dpi.DpiScaleX),
+            (int)Math.Ceiling(mainHeight*dpi.DpiScaleY),(int)Math.Ceiling(height*dpi.DpiScaleY),(int)(10*dpi.DpiScaleX),(int)(12*dpi.DpiScaleX));
         var placement=arrangement.Viewport;
         Width=placement.Width/dpi.DpiScaleX;Height=placement.Height/dpi.DpiScaleY;
         NativeWindow.PlaceMenu(handle,placement.Left,placement.Top,work);
         object Box(System.Drawing.Rectangle r)=>new{x=r.X/dpi.DpiScaleX,y=r.Y/dpi.DpiScaleY,width=r.Width/dpi.DpiScaleX,height=r.Height/dpi.DpiScaleY};
-        layout=new{root=Box(arrangement.Root),detail=Box(arrangement.Detail),centered=arrangement.Centered,mode=arrangement.Linear?"linear":"ring"};
+        layout=new{main=Box(arrangement.Main),side=arrangement.MenuLeftOfCharacter?"left":"right",submenu=arrangement.SubmenuLeft?"left":"right"};
         var local=PointFromScreen(new Point(origin.X,origin.Y));
         open=true;ownsMenuPause=true;character.SetMenuOpen(true);web.IsHitTestVisible=true;
         Publish("open",new{x=local.X,y=local.Y});
-        NativeWindow.SetMenuPassive(handle,false);ShowActivated=true;Opacity=1;Topmost=true;
+        // Keep the old composition texture invisible until this generation's initial
+        // animation frame has reached the page compositor.
+        NativeWindow.SetMenuPassive(handle,false);ShowActivated=true;Opacity=.01;Topmost=true;
         Show();Activate();web.Focus();
+        _=CheckPresentationAsync(generation);
         return true;
+    }
+
+    private async Task CheckPresentationAsync(int ticket)
+    {
+        await Task.Delay(3000);
+        if(!closing&&open&&generation==ticket&&Opacity<.02)Fail("메뉴 화면을 표시하지 못했습니다.");
+    }
+
+    private static async Task PresentationFramesAsync()
+    {
+        var painted=new TaskCompletionSource();int frames=0;
+        EventHandler render=(_,_)=>{if(++frames==2)painted.TrySetResult();};
+        CompositionTarget.Rendering+=render;
+        try {await Task.WhenAny(painted.Task,Task.Delay(250));}
+        finally {CompositionTarget.Rendering-=render;}
     }
 
     public void Dismiss(bool animate=true)
@@ -130,14 +149,20 @@ public sealed class GlassMenuWindow : Window
     private async Task HideAfterTimeoutAsync(int ticket)
     {await Task.Delay(240);HideNow(ticket);}
 
-    private void HideNow(int ticket)
+    private async void HideNow(int ticket)
     {
         if(closing||open||ticket!=generation)return;
         if(web.CoreWebView2!=null)Post(new{type="sleep"});
-        Hide();Opacity=0;Topmost=false;
+        // Windows keeps a hidden layered window's last frame and shows it again on the next Show(), before the new
+        // Opacity applies: hiding at full opacity flashed the previous menu (with its submenu) for one frame on open
+        // (duck-motion.md 12장 뒤 확인, 11-19). So the window first presents a fully transparent frame, then hides.
+        Opacity=0;Topmost=false;
         var handle=new WindowInteropHelper(this).Handle;
         if(handle!=IntPtr.Zero)NativeWindow.SetMenuPassive(handle,true);
         if(ownsMenuPause){ownsMenuPause=false;character.SetMenuOpen(false);}
+        await PresentationFramesAsync();
+        if(closing||open||ticket!=generation)return; // reopened meanwhile: Open() already set everything up
+        Hide();
     }
 
     private void Fail(string message)
@@ -148,14 +173,15 @@ public sealed class GlassMenuWindow : Window
         if(wasOpen)Unavailable?.Invoke();
     }
 
-    private static bool Trusted(string uri)=>Uri.TryCreate(uri,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.Host=="menu.local"&&u.IsDefaultPort;
+    private static bool Trusted(string uri) => LocalWebSurface.IsTrusted(uri, "menu.local");
 
-    private void Receive(string json)
+    private async void Receive(string json)
     {
         try
         {
             using var document=JsonDocument.Parse(json);var root=document.RootElement;
             string? type=root.GetProperty("type").GetString();
+            if(type=="appearance-ready")return;
             if(type=="ready"){Publish("model");return;}
             if(type=="prepared"){
                 if(!ready.Task.IsCompleted){Hide();ready.TrySetResult();}return;
@@ -164,35 +190,56 @@ public sealed class GlassMenuWindow : Window
                 if(root.TryGetProperty("generation",out var t)&&t.TryGetInt32(out int ticket))HideNow(ticket);
                 return;
             }
+            if(type=="presented"){
+                if(open&&root.TryGetProperty("generation",out var shown)&&shown.TryGetInt32(out int ticket)&&ticket==generation){
+                    // Let the composition control consume the new transparent first frame.
+                    await PresentationFramesAsync();
+                    if(open&&!closing&&ticket==generation){Opacity=1;Post(new{type="reveal",generation=ticket});}
+                }
+                return;
+            }
             // A sleeping/preparing web surface cannot dispatch app commands.
             if(!open||!IsPrepared)return;
             string? id=root.TryGetProperty("id",out var value)?value.GetString():null;
+            if(type=="theme-next"){_ = NextThemeAsync();return;}
+            Point? origin=null;
+            if((type=="feature"||type=="settings")&&root.TryGetProperty("origin",out var source)&&source.ValueKind==JsonValueKind.Object&&source.TryGetProperty("x",out var xx)&&source.TryGetProperty("y",out var yy)&&xx.TryGetDouble(out var x)&&yy.TryGetDouble(out var y)&&double.IsFinite(x)&&double.IsFinite(y)&&x>=0&&y>=0&&x<=ActualWidth&&y<=ActualHeight)origin=new Point(x,y);
             Action? action=type switch{
-                "close"=>()=>Dismiss(),"settings"=>settings,"exit"=>exit,
-                "quiet"=>character.ToggleDoNotDisturb,"hide"=>character.Hide,
+                "close"=>()=>Dismiss(),"settings"=>settings,
+                "manual"=>character.ToggleManualControl,"dance"=>character.StartDance,"hide"=>character.Hide,
                 "watch"=>()=>character.ToggleMode(CompanionMode.WatchTogether),
                 "focus"=>()=>character.ToggleMode(CompanionMode.Focus),
                 "restore"=>()=>{character.Show();character.ReturnToPrimaryScreen();},
-                "feature"=>FeatureCatalog.Groups.SelectMany(g=>g.Entries).FirstOrDefault(f=>f.Id==id&&f.CanOpen)?.Open,
+                "feature"=>FeatureCatalog.MenuGroups.SelectMany(g=>g.Entries).FirstOrDefault(f=>f.Id==id&&f.CanOpen)?.Open,
                 _=>null};
             if(action==null){Error("실행할 수 없는 항목입니다.");return;}
             if(type=="close"){action();return;}
+            // Remember where the feature was launched from; its window slides in from that side.
+            if(origin is Point local)Appearance.WindowMotion.From(PointToScreen(local));
             Dismiss(false);action();
         }
         catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException)
         {if(open)Error("요청을 처리할 수 없습니다.");}
     }
 
+    private async Task NextThemeAsync()
+    {
+        int index=Appearance.AppTheme.Palettes.ToList().FindIndex(p=>p.Id==Appearance.AppTheme.Current.Id);
+        try {await Appearance.AppTheme.SaveAsync(Appearance.AppTheme.Palettes[(index+1)%Appearance.AppTheme.Palettes.Count].Id);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){Error("테마를 저장하지 못했습니다. 설정에서 다시 선택해 주세요.");}
+    }
+    private object[] Controls()=>new object[]{
+            new{id="watch",type="watch",label="같이 보기",enabled=true,status=character.Mode==CompanionMode.WatchTogether?"켜짐":""},
+            new{id="focus",type="focus",label="집중 모드",enabled=true,status=character.Mode==CompanionMode.Focus?"켜짐":""},
+            new{id="manual",type="manual",label="직접 조작",enabled=true,status="방향키 이동 · Esc 종료"},
+            new{id="dance",type="dance",label="춤추기",enabled=true,status=character.Mode==CompanionMode.Dance?"재생 중 · 누르면 중지":"10초"},
+            new{id="hide",type="hide",label="숨기기",enabled=true,status=""},
+            new{id="restore",type="restore",label="주 화면으로 가져오기",enabled=true,status=""}};
+
     private void Publish(string type,object? origin=null)
     {
-        var controls=new[]{
-            new{id="watch",type="watch",label="같이 보기",enabled=true,status=character.Mode==CompanionMode.WatchTogether?"켜짐":""},
-            new{id="focus",type="focus",label="집중",enabled=true,status=character.Mode==CompanionMode.Focus?"켜짐":""},
-            new{id="quiet",type="quiet",label="방해 금지",enabled=true,status=character.DoNotDisturb?"켜짐":""},
-            new{id="hide",type="hide",label="숨기기",enabled=true,status=""},
-            new{id="restore",type="restore",label="주 화면으로 가져오기",enabled=true,status=""},
-            new{id="exit",type="exit",label="앱 종료",enabled=true,status=""}};
-        Post(new{type,generation,origin,layout,initialGroup,controls,groups=FeatureCatalog.Groups.Select(g=>new{id=g.Id,label=g.Label,directFeatureId=g.DirectEntry?.Id,
+        var controls=Controls();
+        Post(new{type,generation,origin,layout,initialGroup,controls,groups=FeatureCatalog.MenuGroups.Select(g=>new{id=g.Id,label=g.Label,directFeatureId=g.DirectEntry?.Id,
             entries=g.Entries.Select(f=>new{id=f.Id,label=f.Label,enabled=f.CanOpen,status=f.CanOpen?"":f.Status})})});
     }
 

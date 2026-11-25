@@ -168,14 +168,8 @@ public sealed record WorkItemQuery
             return startsBeforeEnd && endsAfterStart;
         }
 
-        if (item.StartAt is not null)
-        {
-            DateTimeOffset itemEnd = item.EndAt ?? item.StartAt.Value;
-            return item.EndAt is null
-                ? item.StartAt >= startUtc && item.StartAt < endUtc
-                : item.StartAt < endUtc && itemEnd > startUtc;
-        }
-
+        // A converted calendar event may retain its start for recurrence, but the
+        // Todo's deadline is the date that must make it appear in calendar queries.
         if (item.Type == WorkItemType.Todo)
         {
             if (item.DueAt is not null)
@@ -183,6 +177,15 @@ public sealed record WorkItemQuery
             if (item.DueDate is not null)
                 return (StartDate is null || item.DueDate >= StartDate) &&
                        (EndDateExclusive is null || item.DueDate < EndDateExclusive);
+            return IncludeUnscheduled;
+        }
+
+        if (item.StartAt is not null)
+        {
+            DateTimeOffset itemEnd = item.EndAt ?? item.StartAt.Value;
+            return item.EndAt is null
+                ? item.StartAt >= startUtc && item.StartAt < endUtc
+                : item.StartAt < endUtc && itemEnd > startUtc;
         }
 
         return IncludeUnscheduled;

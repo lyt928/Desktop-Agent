@@ -1,94 +1,154 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using DesktopAgent.Common.Navigation;
+using System.Windows.Media.Animation;
+using DesktopAgent.Appearance;
 
 namespace DesktopAgent;
 
-public sealed class SettingsWindow : Window
+// 설정 (docs/features/menu-redesign.md 7-5b): the common window frame (title '설정', close only, fixed 760×600),
+// a 180px list on the left, the page on the right and one plan-B status line at the bottom. Save formats and what
+// each setting does are unchanged; settings that lived in other windows are gathered here (SettingsWindow.Pages.cs).
+public sealed partial class SettingsWindow : ProductWindow
 {
+    private const double TotalWidth = 760, TotalHeight = 600;
+    private readonly CharacterWindow character;
+    private readonly Action exit;
+    private readonly ContentControl page = new() { Focusable = false };
+    private readonly StatusLine statusLine = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border statusBar = new() { BorderThickness = new Thickness(0, 1, 0, 0), MinHeight = 32, Padding = new Thickness(16, 0, 16, 0), Visibility = Visibility.Collapsed };
+    private readonly List<(string Id, Border Row)> navRows = new();
+    private readonly Dictionary<string, Func<FrameworkElement>> pages = new();
+    private Action? statusAction;
+    private string current = "";
+
     public SettingsWindow(CharacterWindow character, Action exit)
     {
+        this.character = character; this.exit = exit;
         NameScope.SetNameScope(this, new NameScope());
         Title = "설정";
-        Width = Math.Min(720, SystemParameters.WorkArea.Width);
-        Height = Math.Min(600, SystemParameters.WorkArea.Height);
+        Width = TotalWidth; Height = TotalHeight - TitlebarHeight - 1;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        Background = UiSkin.Surface;
-        Foreground = UiSkin.Foreground;
-        FontFamily = new FontFamily("Malgun Gothic");
-        ShowInTaskbar = false;
-        Topmost = true;
-        var grid = new DockPanel { Margin = new Thickness(18) };
-        Content = new Border { BorderBrush = UiSkin.Foreground, BorderThickness = new Thickness(3), Child = grid };
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        DockPanel.SetDock(header, Dock.Top);
-        grid.Children.Add(header);
-        var close = AddButton("CloseSettings", "닫기", Close);
-        DockPanel.SetDock(close, Dock.Right);
-        header.Children.Add(close);
-        var title = new TextBlock { Text = "설정 · 기능 준비 상태", FontSize = 20, VerticalAlignment = VerticalAlignment.Center };
-        title.MouseLeftButtonDown += (_, _) => DragMove();
-        header.Children.Add(title);
-        var footer = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        DockPanel.SetDock(footer, Dock.Bottom);
-        grid.Children.Add(footer);
-        var quiet = AddButton("Quiet", "", () => { });
-        void RefreshQuiet() { quiet.Content = character.DoNotDisturb ? "✓ 방해 금지" : "방해 금지";
-            UiSkin.SetSelected(quiet, character.DoNotDisturb); }
-        quiet.Click += (_, _) => { character.ToggleDoNotDisturb(); RefreshQuiet(); };
-        RefreshQuiet();
-        footer.Children.Add(quiet);
-        footer.Children.Add(AddButton("ExitApp", "앱 종료", () => { Close(); exit(); }));
-        var list = new StackPanel();
-        grid.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-        list.Children.Add(Note("미구현 기능은 준비 중으로 표시됩니다. 메뉴를 여는 것만으로 녹음·영상 수집·외부 연결을 시작하지 않습니다."));
-        foreach (var group in FeatureCatalog.Groups)
+        ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true;
+
+        var root = new DockPanel();
+        statusLine.ActionClick += (_, _) => statusAction?.Invoke();
+        statusBar.SetResourceReference(Border.BorderBrushProperty, "Theme.rule");
+        statusBar.Child = statusLine;
+        DockPanel.SetDock(statusBar, Dock.Bottom); root.Children.Add(statusBar);
+
+        // Left list (180px): pages, then 정보 and 앱 종료 at the bottom.
+        var nav = new DockPanel { LastChildFill = false };
+        var left = new Border { Width = 180, BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(12), Child = nav };
+        left.SetResourceReference(Border.BorderBrushProperty, "Theme.rule");
+        DockPanel.SetDock(left, Dock.Left); root.Children.Add(left);
+        AutomationProperties.SetName(nav, "설정 항목");
+        foreach (var (id, label, icon) in new[] { ("Appearance", "모양", "palette"), ("Menus", "메뉴 표시", "layout-list"), ("Character", "캐릭터·집중", "face-slightly-smiling"),
+            ("Calendar", "캘린더", "calendar"), ("Weather", "날씨 안내", "cloud-sun"), ("Subtitles", "음성 자막", "captions"), ("Ai", "AI 사용", "sparkles") })
         {
-            list.Children.Add(new TextBlock { Text = group.Label, FontSize = 17, FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, 14, 0, 8) });
-            foreach (var feature in group.Entries) AddFeature(feature);
+            var row = NavRow(id, label, icon, danger: false);
+            DockPanel.SetDock(row, Dock.Top); nav.Children.Add(row);
         }
-        list.Children.Add(new TextBlock { Text = "캐릭터", FontSize = 17, FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 14, 0, 8) });
-        AddFeature(FeatureCatalog.CharacterInteraction);
-        var storageEffects = new CheckBox { Name = "StorageEffects", Content = "펫 창고 반응 표시 (이번 실행)",
-            IsChecked = character.StorageEffectsEnabled, Margin = new Thickness(0, 8, 0, 8) };
-        RegisterName("StorageEffects", storageEffects);
-        storageEffects.Checked += (_, _) => character.SetStorageEffectsEnabled(true);
-        storageEffects.Unchecked += (_, _) => character.SetStorageEffectsEnabled(false);
-        list.Children.Add(storageEffects);
-        list.Children.Add(Note("작업 속도 · 개별 배회/연출 설정 · 준비 중\n메뉴 표시 방식은 원형·세로 메뉴의 전환 버튼에서 변경합니다.\n숨김은 작업 취소나 앱 종료와 다릅니다."));
-        void AddFeature(FeatureEntry feature)
-        {
-            var row = new Border { BorderBrush = UiSkin.Foreground, BorderThickness = new Thickness(0, 0, 0, 1),
-                Padding = new Thickness(6, 9, 6, 9), Child = new TextBlock { Name = "Setting_" + feature.Id,
-                    Text = feature.Label + " · " + feature.Status, TextWrapping = TextWrapping.Wrap } };
-            RegisterName("Setting_" + feature.Id, row.Child);
-            list.Children.Add(row);
-        }
-        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
-        Closed += (_, _) => character.SetMenuOpen(false);
-        Loaded += (_, _) => close.Focus();
-        this.character = character;
+        var quit = NavRow("Exit", "앱 종료", "log-out", danger: true);
+        DockPanel.SetDock(quit, Dock.Bottom); nav.Children.Add(quit);
+        var about = NavRow("About", "정보", "info", danger: false);
+        DockPanel.SetDock(about, Dock.Bottom); nav.Children.Add(about);
+
+        var scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(20, 16, 20, 16), Focusable = false };
+        root.Children.Add(scroll);
+        Content = root;
+
+        pages["Appearance"] = AppearancePage;
+        pages["Menus"] = MenusPage;
+        pages["Character"] = CharacterPage;
+        pages["Calendar"] = CalendarPage;
+        pages["Weather"] = WeatherPage;
+        pages["Subtitles"] = SubtitlesPage;
+        pages["Ai"] = AiPage;
+        pages["About"] = AboutPage;
+        ShowPage("Appearance");
+
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && !e.Handled) { e.Handled = true; Close(); } };
+        Closed += (_, _) => { leavePage?.Invoke(); leavePage = null; character.SetMenuOpen(false); };
+        Activated += (_, _) => { if (current == "Character") ShowPage("Character"); };
     }
 
-    private readonly CharacterWindow character;
-    private static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap,
-        FontSize = 12, Margin = new Thickness(0, 4, 0, 8) };
-    private Button AddButton(string name, string label, Action action)
-    {
-        var button = UiSkin.Button(label, 140, 40);
-        button.Name = name;
-        button.Margin = new Thickness(0, 0, 8, 0);
-        button.Click += (_, _) => action();
-        RegisterName(name, button);
-        return button;
-    }
     public void Open() { character.SetMenuOpen(true); Show(); Activate(); }
+    /// <summary>Shows a page by id (Appearance, Menus, Character, Calendar, Weather, Subtitles, Ai, About).</summary>
+    internal void OpenPage(string id) { if (pages.ContainsKey(id)) ShowPage(id); }
+
+    // 32px row: icon 16 + name; selected: --selected + 1px accent. 앱 종료 uses the danger colour and asks first.
+    private Border NavRow(string id, string label, string icon, bool danger)
+    {
+        var hover = new Border { CornerRadius = new CornerRadius(8), Opacity = 0, IsHitTestVisible = false };
+        hover.SetResourceReference(Border.BackgroundProperty, "Theme.hover");
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var glyph = new LucideIcon { Kind = icon, Size = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        var text = new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        if (danger) { glyph.SetResourceReference(LucideIcon.ForegroundProperty, "Theme.danger"); text.SetResourceReference(TextBlock.ForegroundProperty, "Theme.danger"); }
+        else glyph.SetResourceReference(LucideIcon.ForegroundProperty, "Theme.muted");
+        content.Children.Add(glyph); content.Children.Add(text);
+        var row = new Border { Height = 32, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent,
+            Margin = new Thickness(0, 0, 0, 2), Focusable = true, FocusVisualStyle = null, Cursor = Cursors.Hand, Child = new Grid { Children = { hover, content } } };
+        AutomationProperties.SetName(row, label);
+        void Hover(bool on)
+        {
+            if (AppTheme.ReducedMotion) { hover.BeginAnimation(OpacityProperty, null); hover.Opacity = on ? 1 : 0; }
+            else hover.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, MotionTokens.Hover));
+        }
+        row.MouseEnter += (_, _) => Hover(true);
+        row.MouseLeave += (_, _) => Hover(row.IsKeyboardFocused);
+        row.GotKeyboardFocus += (_, _) => Hover(true);
+        row.LostKeyboardFocus += (_, _) => Hover(row.IsMouseOver);
+        void Choose() { if (id == "Exit") ConfirmExit(); else ShowPage(id); }
+        row.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(); };
+        row.KeyDown += (_, e) =>
+        {
+            if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Choose(); }
+            else if (e.Key is Key.Down or Key.Up)
+            {
+                e.Handled = true;
+                int index = navRows.FindIndex(x => x.Row == row) + (e.Key == Key.Down ? 1 : -1);
+                if (index >= 0 && index < navRows.Count) navRows[index].Row.Focus();
+            }
+        };
+        navRows.Add((id, row));
+        return row;
+    }
+
+    private void ShowPage(string id)
+    {
+        if (current != id) SetStatus(null, null);
+        current = id;
+        foreach (var (rowId, row) in navRows)
+        {
+            if (rowId == id) { row.SetResourceReference(Border.BackgroundProperty, "Theme.selected"); row.SetResourceReference(Border.BorderBrushProperty, "Theme.accent"); }
+            else { row.Background = Brushes.Transparent; row.BorderBrush = Brushes.Transparent; }
+        }
+        leavePage?.Invoke(); leavePage = null;
+        page.Content = pages[id]();
+    }
+
+    private void ConfirmExit()
+    {
+        if (ProductDialog.Show(this, "Desktop Agent 종료\n오리와 열린 창이 모두 닫힘", "앱 종료",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No, danger: true) != MessageBoxResult.Yes) return;
+        Close(); exit();
+    }
+
+    /// <summary>Bottom status line (plan B): 저장 중 / 저장됨 / 저장 실패 · 이전 설정 유지 for every page.</summary>
+    private void SetStatus(StatusKind? kind, string? text, string? actionText = null, Action? action = null, string? tip = null)
+    {
+        statusLine.Kind = kind ?? StatusKind.Info; statusLine.Text = text;
+        statusLine.ActionText = action is null ? null : actionText; statusAction = action;
+        statusLine.ToolTip = tip;
+        statusBar.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+    private void Saving() => SetStatus(StatusKind.Info, "저장 중");
+    private void Saved(string text = "저장됨") => SetStatus(StatusKind.Success, text);
+    private void SaveFailed(string? tip = null) => SetStatus(StatusKind.Error, "저장 실패 · 이전 설정 유지", tip: tip);
 }

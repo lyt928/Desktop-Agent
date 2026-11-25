@@ -2,38 +2,98 @@ using System;
 
 namespace DesktopAgent.Features.Calendar;
 
-/// <summary>
-/// A one-time, timed calendar event awaiting the user's confirmation.
-/// This model does not persist or transmit event data.
-/// </summary>
+/// <summary>A local, one-off calendar candidate that is not saved until the user confirms it.</summary>
 public sealed record CalendarEventDraft
 {
     private CalendarEventDraft(
         string summary,
-        DateTimeOffset startAt,
-        DateTimeOffset endAt,
+        DateOnly date,
+        TimeOnly? startTime,
+        TimeOnly? endTime,
+        string timeZoneId,
+        string sourceRef,
         string? description,
-        string? location)
+        string? location,
+        DateTimeOffset? startAtOverride = null,
+        DateTimeOffset? endAtOverride = null)
     {
         Summary = summary;
-        StartAt = startAt;
-        EndAt = endAt;
+        Date = date;
+        StartTime = startTime;
+        EndTime = endTime;
+        TimeZoneId = timeZoneId;
+        SourceRef = sourceRef;
         Description = NormalizeOptionalText(description);
         Location = NormalizeOptionalText(location);
+        StartAt = startAtOverride ?? Resolve(date, startTime, timeZoneId);
+        EndAt = endAtOverride ?? Resolve(date, endTime, timeZoneId);
     }
 
     public string Summary { get; }
-
-    /// <summary>An absolute start instant that retains its UTC offset.</summary>
-    public DateTimeOffset StartAt { get; }
-
-    /// <summary>An absolute end instant that retains its UTC offset.</summary>
-    public DateTimeOffset EndAt { get; }
-
+    public DateOnly Date { get; }
+    public TimeOnly? StartTime { get; }
+    public TimeOnly? EndTime { get; }
+    public string TimeZoneId { get; }
+    public string SourceRef { get; }
+    public bool AllDay => StartTime is null;
+    public DateTimeOffset? StartAt { get; }
+    public DateTimeOffset? EndAt { get; }
     public string? Description { get; }
-
     public string? Location { get; }
 
+    public static bool TryCreate(
+        string? summary,
+        DateOnly date,
+        TimeOnly? startTime,
+        TimeOnly? endTime,
+        string timeZoneId,
+        string sourceRef,
+        out CalendarEventDraft? draft,
+        out CalendarEventDraftError error,
+        string? description = null,
+        string? location = null)
+    {
+        draft = null;
+        if (string.IsNullOrWhiteSpace(summary))
+        {
+            error = CalendarEventDraftError.MissingSummary;
+            return false;
+        }
+
+        if (startTime is null && endTime is not null)
+        {
+            error = CalendarEventDraftError.StartTimeRequired;
+            return false;
+        }
+
+        if (startTime is not null && endTime is not null && endTime <= startTime)
+        {
+            error = CalendarEventDraftError.EndMustFollowStart;
+            return false;
+        }
+
+        if (!TryGetTimeZone(timeZoneId, out var zone))
+        {
+            error = CalendarEventDraftError.InvalidTimeZone;
+            return false;
+        }
+
+        if ((startTime is not null && !CanResolve(date, startTime.Value, zone)) ||
+            (endTime is not null && !CanResolve(date, endTime.Value, zone)))
+        {
+            error = CalendarEventDraftError.InvalidLocalTime;
+            return false;
+        }
+
+        draft = new CalendarEventDraft(
+            summary.Trim(), date, startTime, endTime, zone.Id,
+            string.IsNullOrWhiteSpace(sourceRef) ? Guid.NewGuid().ToString("N") : sourceRef.Trim(),
+            description, location);
+        error = CalendarEventDraftError.None;
+        return true;
+    }
+
+    // Kept for callers that already have fully resolved instants.
     public static bool TryCreate(
         string? summary,
         DateTimeOffset startAt,
@@ -44,7 +104,6 @@ public sealed record CalendarEventDraft
         string? location = null)
     {
         draft = null;
-
         if (string.IsNullOrWhiteSpace(summary))
         {
             error = CalendarEventDraftError.MissingSummary;
@@ -58,13 +117,38 @@ public sealed record CalendarEventDraft
         }
 
         draft = new CalendarEventDraft(
-            summary.Trim(),
-            startAt,
-            endAt,
-            description,
-            location);
+            summary.Trim(), DateOnly.FromDateTime(startAt.DateTime),
+            TimeOnly.FromDateTime(startAt.DateTime), TimeOnly.FromDateTime(endAt.DateTime),
+            TimeZoneInfo.Local.Id, Guid.NewGuid().ToString("N"), description, location,
+            startAt, endAt);
         error = CalendarEventDraftError.None;
         return true;
+    }
+
+    internal static bool TryGetTimeZone(string? id, out TimeZoneInfo zone)
+    {
+        zone = TimeZoneInfo.Utc;
+        if (string.IsNullOrWhiteSpace(id)) return false;
+        try
+        {
+            zone = TimeZoneInfo.FindSystemTimeZoneById(id.Trim());
+            return true;
+        }
+        catch (TimeZoneNotFoundException) { return false; }
+        catch (InvalidTimeZoneException) { return false; }
+    }
+
+    internal static bool CanResolve(DateOnly date, TimeOnly time, TimeZoneInfo zone)
+    {
+        var local = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Unspecified);
+        return DesktopAgent.Common.Events.LocalTimeResolver.Resolve(local, zone, out _) == DesktopAgent.Common.Events.LocalTimeResolution.Success;
+    }
+
+    private static DateTimeOffset? Resolve(DateOnly date, TimeOnly? time, string zoneId)
+    {
+        if (time is null || !TryGetTimeZone(zoneId, out var zone)) return null;
+        var local = DateTime.SpecifyKind(date.ToDateTime(time.Value), DateTimeKind.Unspecified);
+        return new DateTimeOffset(local, zone.GetUtcOffset(local));
     }
 
     private static string? NormalizeOptionalText(string? value)
@@ -78,5 +162,8 @@ public enum CalendarEventDraftError
 {
     None,
     MissingSummary,
-    EndMustFollowStart
+    StartTimeRequired,
+    EndMustFollowStart,
+    InvalidTimeZone,
+    InvalidLocalTime
 }

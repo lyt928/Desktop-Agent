@@ -32,7 +32,15 @@ public sealed record NotificationCandidate(
     NotificationKey Key,
     string Title,
     string Details,
-    bool ShouldDisplay = true);
+    bool ShouldDisplay = true,
+    string? SourceVersion = null,
+    DateTimeOffset? ExpiresAtUtc = null,
+    DateTimeOffset? OriginalScheduledForUtc = null,
+    // 7-7a display only (never part of the key or the saved receipts): the event start or to-do due time,
+    // the place, and whether it is a to-do deadline.
+    DateTimeOffset? AtUtc = null,
+    string? Location = null,
+    bool IsDue = false);
 
 public sealed record NotificationBatch(
     DateTimeOffset CreatedAtUtc,
@@ -49,5 +57,17 @@ public interface INotificationLogStore
 /// <summary>UI boundary for displaying an already-decided local notification batch.</summary>
 public interface INotificationPresenter
 {
-    Task PresentAsync(NotificationBatch batch, CancellationToken cancellationToken = default);
+    Task<bool> PresentAsync(NotificationBatch batch, CancellationToken cancellationToken = default);
+}
+
+public sealed record NotificationClaim(string Token, IReadOnlyList<NotificationCandidate> Items);
+
+/// <summary>Durable pending delivery; a lease prevents concurrent scanners presenting the same batch.</summary>
+public interface INotificationDeliveryStore : INotificationLogStore
+{
+    Task EnqueueAsync(IEnumerable<NotificationCandidate> items, CancellationToken cancellationToken = default);
+    Task<NotificationClaim> ClaimAsync(DateTimeOffset now, CancellationToken cancellationToken = default);
+    Task FinishAsync(NotificationClaim claim, IEnumerable<NotificationKey> keys, bool delivered, CancellationToken cancellationToken = default);
+    Task ReleaseAsync(NotificationClaim claim, CancellationToken cancellationToken = default);
+    Task<bool> SnoozeAsync(NotificationCandidate original, NotificationCandidate next, CancellationToken cancellationToken = default);
 }

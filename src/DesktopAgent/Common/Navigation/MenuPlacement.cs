@@ -4,31 +4,48 @@ using System.Linq;
 
 namespace DesktopAgent.Common.Navigation;
 
-/// <summary>Physical pixels. The root ring surrounds the real character; details occupy separate free space.</summary>
+/// <summary>Physical pixels. Menu shape D: a list beside the character and a submenu on its far side.</summary>
 public static class MenuPlacement
 {
-    public sealed record Layout(Rectangle Viewport, Rectangle Root, Rectangle Detail, bool Centered, bool Linear);
+    /// <param name="Main">List rectangle relative to <paramref name="Viewport"/>.</param>
+    /// <param name="MenuLeftOfCharacter">The list sits left of the character, so it slides in from the right.</param>
+    /// <param name="SubmenuLeft">Submenus open on the list's left side.</param>
+    public sealed record Layout(Rectangle Viewport, Rectangle Main, bool MenuLeftOfCharacter, bool SubmenuLeft);
 
-    public static Layout Arrange(Rectangle work, Rectangle? character, Point anchor, int width, int height, int gap)
+    /// <summary>
+    /// Places the list <paramref name="gap"/> away from the character (or at <paramref name="anchor"/> without one).
+    /// The viewport also reserves the submenu column and <paramref name="slide"/> pixels on the character side for the opening motion.
+    /// </summary>
+    public static Layout Arrange(Rectangle work, Rectangle? character, Point anchor, int mainWidth, int submenuWidth,
+        int mainHeight, int height, int gap, int slide)
     {
-        // The ring center is (240,235) in the 480x520 root, above the footer.
-        var root=new Rectangle(anchor.X-width/2,anchor.Y-(int)Math.Round(height*235d/520),width,height);
-        bool linear=!work.Contains(root)||(character is { } pet&&!ContainsCharacter(root,pet,width/480d));
-        bool centered=!linear&&character.HasValue;
-        if(linear)
-            root=Calculate(work,character,anchor,(int)Math.Round(width*280d/480),(int)Math.Round(height*440d/520),gap);
-        var detail=linear?root:Calculate(work,character,anchor,(int)Math.Round(width*380d/480),(int)Math.Round(height*420d/520),gap);
-        var viewport=Rectangle.Union(root,detail);
-        return new Layout(viewport,new Rectangle(root.X-viewport.X,root.Y-viewport.Y,root.Width,root.Height),
-            new Rectangle(detail.X-viewport.X,detail.Y-viewport.Y,detail.Width,detail.Height),centered,linear);
-    }
-
-    private static bool ContainsCharacter(Rectangle root,Rectangle pet,double scale)
-    {
-        if(root.Width<480*scale||root.Height<520*scale)return false;
-        double cx=root.Left+240*scale,cy=root.Top+235*scale,r=109*scale;
-        return new[]{new Point(pet.Left,pet.Top),new Point(pet.Right,pet.Top),new Point(pet.Left,pet.Bottom),new Point(pet.Right,pet.Bottom)}
-            .All(p=>Math.Pow(p.X-cx,2)+Math.Pow(p.Y-cy,2)<=r*r);
+        int column = mainWidth + gap / 2 + submenuWidth;
+        bool menuLeft, submenuLeft;
+        int mainX, centerY;
+        if (character is { } pet && work.IntersectsWith(pet))
+        {
+            int right = work.Right - (pet.Right + gap), left = pet.Left - gap - work.Left;
+            menuLeft = right < column && (left >= column || left > right);
+            mainX = menuLeft ? pet.Left - gap - mainWidth : pet.Right + gap;
+            // Prefer the far side; when only the list fits, the submenu opens back over the character.
+            int far = menuLeft ? left : right;
+            submenuLeft = far >= column ? menuLeft : !menuLeft;
+            centerY = pet.Top + pet.Height / 2;
+        }
+        else
+        {
+            menuLeft = false; mainX = anchor.X;
+            submenuLeft = work.Right - mainX < column;
+            centerY = anchor.Y + mainHeight / 2;
+        }
+        int subX = submenuLeft ? mainX - gap / 2 - submenuWidth : mainX + mainWidth + gap / 2;
+        int x0 = Math.Min(mainX, subX), x1 = Math.Max(mainX + mainWidth, subX + submenuWidth);
+        if (character.HasValue) { if (menuLeft) x1 += slide; else x0 -= slide; }
+        var viewport = Fit(work, x0, centerY - mainHeight / 2, x1 - x0, Math.Max(height, mainHeight));
+        // Fit may shift or shrink the viewport; keep the list inside it on its own column.
+        int localX = Math.Clamp(mainX - viewport.X, 0, Math.Max(0, viewport.Width - mainWidth));
+        return new Layout(viewport, new Rectangle(localX, 0, Math.Min(mainWidth, viewport.Width), Math.Min(mainHeight, viewport.Height)),
+            menuLeft, submenuLeft);
     }
 
     public static Rectangle Calculate(Rectangle work, Rectangle? character, Point anchor, int width, int height, int gap)

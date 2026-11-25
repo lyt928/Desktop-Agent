@@ -47,6 +47,7 @@ public sealed partial class RecordingStore(string root)
     // Called only before capture begins, never concurrently with an active writer.
     public void Recover()
     {
+        RecoverDiscardedCaptures();
         RecoverOperations();
         foreach (var info in List().Where(x => x.State == "Recording"))
         {
@@ -66,8 +67,8 @@ public sealed partial class RecordingStore(string root)
     public RecordingResult TranscribeFixture(string id)
     {
         var info = Read(id);
-        if (info.DeletedAt != null) throw new InvalidOperationException("휴지통에서 복원한 뒤 사용해 주세요.");
-        if (!info.Synthetic || info.State != "Saved" || info.Sha256 == null) throw new InvalidOperationException("실제 녹음의 외부 전사는 연결되지 않았습니다.");
+        if (info.DeletedAt != null) throw new InvalidOperationException("휴지통의 녹음 · 복원 후 사용");
+        if (!info.Synthetic || info.State != "Saved" || info.Sha256 == null) throw new InvalidOperationException("모형 전사는 합성 시험 자료만");
         VerifySource(info);
         return new(id, info.Sha256, [new(id + ":0", 0, 2, "[합성 예문] 다음 회의에서 시안을 검토합니다."), new(id + ":1", 2, 4, "[합성 예문] 담당자와 기한은 미정입니다.")], []);
     }
@@ -99,7 +100,7 @@ public sealed partial class RecordingStore(string root)
     }
     private void VerifySource(RecordingInfo info)
     {
-        if (info.DeletedAt != null) throw new InvalidOperationException("휴지통에서 복원한 뒤 사용해 주세요.");
+        if (info.DeletedAt != null) throw new InvalidOperationException("휴지통의 녹음 · 복원 후 사용");
         using var stream = File.OpenRead(AudioPath(info.Id));
         if (Convert.ToHexString(SHA256.HashData(stream)) != info.Sha256) throw new InvalidDataException("원본이 변경되었습니다.");
     }

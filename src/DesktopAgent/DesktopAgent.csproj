@@ -7,12 +7,18 @@
     <Nullable>enable</Nullable>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- duck-motion.md 13장: exe · taskbar · Alt+Tab. WPF windows without their own Icon take this one from the exe. -->
+    <ApplicationIcon>..\..\art\icon\duck.ico</ApplicationIcon>
     <!-- WPF owns startup and DPI awareness via manifest; WinForms is tray-only. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
     <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.1" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
@@ -20,9 +26,16 @@
     <PackageReference Include="Whisper.net.Runtime" Version="1.5.0" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="DesktopAgent.Tests" />
+    <InternalsVisibleTo Include="ParserEval" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Fonts\*.ttf" />
+    <!-- Same file for the tray icon (TrayController reads the size that fits the display scale). -->
+    <Resource Include="..\..\art\icon\duck.ico" Link="Assets\Icons\duck.ico" />
+    <Content Include="Assets\Fonts\LICENSE-Pretendard.txt;Assets\Fonts\LICENSE-HadaSans.txt;Assets\Fonts\LICENSE-Galmuri.txt;Assets\Icons\LICENSE-Lucide.txt;Assets\Themes.json;WebUI\*.woff2" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\weather-api.local.json" Link="weather-api.local.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Condition="Exists('..\..\weather-api.local.json')" />
-    <Content Include="Assets\Character\character.json;Assets\Character\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Assets\UI\*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\Character\duck.json;Assets\Character\duck.png;Assets\Sounds\*.wav" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="WebUI\*.html;WebUI\*.js;WebUI\*.css" Exclude="WebUI\input.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

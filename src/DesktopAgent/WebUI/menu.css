@@ -1,25 +1,47 @@
-@font-face{font-family:MenuSans;src:local('Noto Sans KR');font-weight:100 900}
-:root{--accent:185,166,255;color-scheme:dark;font-family:MenuSans,'Segoe UI','Malgun Gothic',sans-serif;color:#f7f8ff}
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}button{font:inherit;color:inherit;cursor:pointer;border:0}button:focus-visible{outline:2px solid #fff;outline-offset:4px}button:disabled{cursor:default;color:#c1c7dc}svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}[hidden]{display:none!important}
-#root{position:absolute;width:480px;height:520px}#ring{position:absolute;left:25px;top:20px;width:430px;height:430px;border-radius:50%;background:radial-gradient(190px at var(--mx,25%) var(--my,15%),#ffffff70,transparent 80%),linear-gradient(145deg,rgba(var(--accent),.40),#bbc5e72a 38%,#ffffff08 64%,rgba(var(--accent),.45));border:1px solid #ffffff77;box-shadow:inset 0 2px 3px #fff8,inset 0 -2px 8px #ffffff44,0 10px 32px #0c102c35,0 0 20px rgba(var(--accent),.22);mask:radial-gradient(circle,transparent 111px,#000 113px);pointer-events:none}
-.group{position:absolute;width:100px;height:82px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:28px;background:linear-gradient(145deg,#ffffff2b,#ffffff06),#202638d9;border:1px solid #ffffff80;box-shadow:inset 0 1px 1px #fff7,0 9px 20px #080c2144;backdrop-filter:blur(18px) saturate(1.4);font-size:13px;font-weight:500;opacity:0;transition:translate 180ms cubic-bezier(.16,1,.3,1),scale 140ms,background 160ms,box-shadow 160ms}
-.group:hover{background-color:#303852ee;box-shadow:inset 0 1px #fff9,0 6px 24px rgba(var(--accent),.45);translate:0 -3px}.group:active{scale:.96}
-footer{left:0;right:0;bottom:20px}footer button{height:38px;min-width:38px;padding:0 13px;border-radius:19px;background:#202638ee;box-shadow:inset 0 1px #ffffff65,0 5px 12px #0003;font-size:12px}footer svg{width:17px;height:17px}footer button:hover{background:#42475d}
-#panel{left:50px;top:36px;width:380px;height:420px;border-radius:32px;padding:24px;background:linear-gradient(140deg,#ffffff13,transparent 55%),#1c2235f2;border:1px solid #ffffff66;box-shadow:inset 0 1px #ffffff66,0 14px 32px #080c2144;backdrop-filter:blur(22px);opacity:0}header{margin-bottom:20px}#back{width:36px;height:36px;display:grid;place-items:center;background:#ffffff14;border-radius:50%}#entries{padding:5px 5px 8px;min-height:0}#entries button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;min-height:52px;flex-shrink:0;padding:12px 14px;border-radius:14px;background:#ffffff10;font-size:13px;line-height:1.6}#entries button:not(:disabled):hover{background:rgba(var(--accent),.22)}#entries small{font-size:11px;color:#ccd0e4;white-space:nowrap}#error{position:absolute;bottom:3px;left:30px;right:30px;text-align:center;background:#30384d;border-radius:12px;font-size:12px;padding:8px}::selection{background:rgba(var(--accent),.5)}*{scrollbar-width:thin;scrollbar-color:#7d8097 transparent}
-#ring,footer{opacity:0}body[inert]{pointer-events:none}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-/* The same glass buttons form a single connected column when the centered ring cannot fit. */
-body[data-mode=linear] #groups{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:48px;align-content:start;gap:8px;padding:18px 16px 18px;height:calc(100% - 76px);overflow:auto}
-body[data-mode=linear] #ring{left:43px;top:42px;width:1px;height:max(0px,min(280px,calc(100% - 136px)));border:0;border-radius:0;mask:none;background:linear-gradient(180deg,rgba(var(--accent),.65),#ffffff55,rgba(var(--accent),.65));box-shadow:0 0 12px rgba(var(--accent),.55)}
-body[data-mode=linear] .group{position:static!important;width:auto;height:48px;flex-direction:row;justify-content:flex-start;gap:12px;padding:0 16px;border-radius:18px;font-size:13px}
-body[data-mode=linear] .group:hover{translate:2px 0}
-body[data-mode=linear] footer{z-index:2;left:0;bottom:20px;flex-wrap:wrap;padding:0 12px}
-body[data-mode=linear] #panel{padding:20px;border-radius:24px}
-body[data-mode=linear] #entries button{min-height:44px}
-body[data-narrow=true] #groups{height:calc(100% - 124px)}
-body[data-narrow=true] .group{gap:8px;padding:0 12px}
-body[data-narrow=true] #panel{padding:16px}
-body[data-narrow=true] #panel header{gap:8px}
-body[data-narrow=true] #panel h1{font-size:15px}
-body[data-narrow=true] #entries button{padding:10px;flex-wrap:wrap;gap:3px}
-body[data-narrow=true] #entries small{white-space:normal}
+/* Menu shape D: a 200px list beside the character and a side submenu.
+   Metrics (title 23, row 32, gap 2, panel padding 5, rule 11, footer 28) are mirrored by
+   the height calculation in GlassMenuWindow.Open; change both together. */
+/* Fonts, G2/B2 (.ui-panel), Galmuri classes and motion tokens come from appearance.css. */
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
+body{font-size:13px;line-height:1.4;color:var(--ui-ink);user-select:none}
+#menu-title{height:20px;margin:0 0 3px;padding:0 5px;line-height:20px;color:var(--ui-accent-text);flex-shrink:0}
+body[inert]{pointer-events:none}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;margin:0}
+button:disabled{cursor:default}
+svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+
+/* #menu and #sub carry .ui-panel for the surface, border and radius. */
+#menu,#sub{position:absolute;display:flex;flex-direction:column;width:200px;padding:5px;box-shadow:none;opacity:0}
+#sub{gap:2px;overflow-y:auto}
+
+.search{margin-bottom:5px;flex-shrink:0}
+#search{display:block;width:100%;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--ui-edge);background:var(--ui-field);font:inherit;font-size:13px;outline:none;transition:border-color var(--ui-dur-hover)}
+#search:focus{border-color:var(--ui-accent-text)}
+#search::-webkit-search-cancel-button{display:none}
+
+#list{display:flex;flex-direction:column;gap:2px;min-height:0;overflow-y:auto}
+#menu>#empty{margin:0;padding:8px 10px;font-size:12px;color:var(--ui-muted)}
+#list:empty:not(.searching)::after{content:'표시할 메뉴가 없습니다. 설정에서 다시 켤 수 있어요.';display:block;padding:8px 10px;font-size:12px;line-height:1.5;color:var(--ui-muted)}
+hr{margin:5px 4px;border:0;border-top:1px solid var(--ui-rule);flex-shrink:0}
+
+.row{display:flex;align-items:center;gap:9px;width:100%;height:32px;flex-shrink:0;padding:0 9px;border-radius:8px;border:1px solid transparent;text-align:left;transition:background-color var(--ui-dur-hover),border-color var(--ui-dur-hover)}
+.row svg{color:var(--ui-accent-text)}
+.row .label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .mark,.row small{flex-shrink:0;font-size:12px;color:var(--ui-muted)}
+.row .mark{width:12px;text-align:center}
+.row small{max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row:hover:not(:disabled){background:var(--ui-hover)}
+.row[aria-expanded=true]{border-color:var(--ui-accent);background:var(--ui-selected)}
+.row:disabled{color:var(--ui-muted)}
+.row:focus-visible,.mini:focus-visible{outline:2px solid var(--ui-accent-text);outline-offset:-2px}
+.row:active,.mini:active{transform:none}
+
+footer{display:flex;align-items:center;gap:2px;flex-shrink:0}
+footer .fill{flex:1}
+.mini{height:28px;min-width:28px;padding:0 9px;border-radius:8px;font-size:12px;color:var(--ui-muted);display:inline-grid;place-items:center;transition:background-color var(--ui-dur-hover),color var(--ui-dur-hover)}
+.mini.icon{padding:0}
+.mini:hover{background:var(--ui-hover);color:var(--ui-ink)}
+
+#error{position:absolute;left:5px;right:5px;bottom:5px;margin:0;padding:6px 9px;border-radius:8px;background:var(--ui-solid);border:1px solid var(--ui-edge);font-size:12px}

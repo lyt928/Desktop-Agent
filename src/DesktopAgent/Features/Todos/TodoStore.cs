@@ -13,6 +13,9 @@ namespace DesktopAgent.Features.Todos;
 
 internal sealed record TodoSnapshot(List<TodoItem> Items, string Version);
 
+/// <summary>The list changed elsewhere since it was loaded (still an IOException for existing callers).</summary>
+internal sealed class TodoConflictException(string message) : IOException(message);
+
 // Uses the shared database and work_items records; only view state and migration receipts are Todo-specific.
 internal sealed class TodoStore(LocalProvider provider, string legacyPath)
 {
@@ -52,9 +55,12 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
             EnsureSchema(db, transaction);
             var current = Read(db, transaction);
             if (current.Version != baseline.Version)
-                throw new IOException("다른 창이나 앱에서 목록이 변경되었습니다. 편집을 복사해 둔 뒤 '새로 읽기'로 최신 목록을 확인하세요.");
-            if (baseline.Items.Any(old => edited.All(item => item.Id != old.Id)))
-                throw new InvalidOperationException("할 일은 영구 삭제할 수 없습니다. 휴지통으로 옮겨주세요.");
+                throw new TodoConflictException("다른 창이나 앱에서 목록이 바뀜 · 편집을 복사해 둔 뒤 '새로 읽기'로 최신 목록 확인");
+            // Only items already in the trash (in the baseline) may be removed for good (7-1b 완전히 삭제).
+            var removed = baseline.Items.Where(old => edited.All(item => item.Id != old.Id)).ToList();
+            if (removed.Any(old => !old.Deleted))
+                throw new InvalidOperationException("휴지통에 있는 할 일만 완전히 삭제 가능 · 먼저 휴지통으로 옮기기");
+            foreach (var old in removed) Remove(db, transaction, old.Id);
             foreach (var item in edited)
             {
                 var old = baseline.Items.SingleOrDefault(x => x.Id == item.Id);
@@ -125,7 +131,8 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
         using var command = db.CreateCommand(); command.Transaction = transaction;
         command.CommandText = """
             SELECT w.id,w.title,w.due_date,w.status,v.completed,v.archived,v.deleted,
-                   w.updated_at_utc,w.body,w.due_at_utc,w.remind_at_utc,v.active_status,w.time_zone_id
+                   w.updated_at_utc,w.body,w.due_at_utc,w.remind_at_utc,v.active_status,w.time_zone_id,
+                   w.location,w.start_at_utc,w.recurrence_rule
             FROM work_items w LEFT JOIN todo_view_state v ON v.item_id=w.id
             WHERE w.type='todo' ORDER BY w.created_at_utc,w.id
             """;
@@ -137,10 +144,14 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
             signature.Append(JsonSerializer.Serialize(raw));
             items.Add(new TodoItem {
                 Id = Guid.Parse(reader.GetString(0)), Title = reader.GetString(1),
+                Body = reader.IsDBNull(8) ? null : reader.GetString(8),
                 DueDate = reader.IsDBNull(2) ? null : DateOnly.Parse(reader.GetString(2)).ToDateTime(TimeOnly.MinValue),
                 DueAt = reader.IsDBNull(9) ? null : DateTimeOffset.Parse(reader.GetString(9), System.Globalization.CultureInfo.InvariantCulture),
                 RemindAt = reader.IsDBNull(10) ? null : DateTimeOffset.Parse(reader.GetString(10), System.Globalization.CultureInfo.InvariantCulture),
                 TimeZoneId = reader.IsDBNull(12) ? null : reader.GetString(12),
+                Location = reader.IsDBNull(13) ? null : reader.GetString(13),
+                StartAt = reader.IsDBNull(14) ? null : DateTimeOffset.Parse(reader.GetString(14), System.Globalization.CultureInfo.InvariantCulture),
+                RecurrenceRule = reader.IsDBNull(15) ? null : reader.GetString(15),
                 ReminderEnabled = !reader.IsDBNull(9) && (reader.GetString(3) == "confirmed" ||
                     (reader.GetString(3) is "done" or "cancelled" && !reader.IsDBNull(11) && reader.GetString(11) == "confirmed")),
                 Completed = reader.GetString(3) == "done" || (reader.GetString(3) == "cancelled" && !reader.IsDBNull(4) && reader.GetInt64(4) != 0),
@@ -151,11 +162,24 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
         return new(items, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature.ToString()))));
     }
 
+    // Same statement as LocalProvider.DeleteAsync; todo_view_state goes with it (ON DELETE CASCADE).
+    private static void Remove(SqliteConnection db, SqliteTransaction transaction, Guid id)
+    {
+        using var command = db.CreateCommand(); command.Transaction = transaction;
+        command.CommandText = "DELETE FROM work_items WHERE id=$id AND type='todo'";
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        if (command.ExecuteNonQuery() != 1) throw new IOException("할 일 저장 대상이 변경되었습니다.");
+    }
+
     private static void Write(SqliteConnection db, SqliteTransaction transaction, TodoItem item, TodoItem? old)
     {
         using var command = db.CreateCommand(); command.Transaction = transaction;
         command.Parameters.AddWithValue("$id", item.Id.ToString("D"));
         command.Parameters.AddWithValue("$title", item.Title);
+        // Body carries the memo (plain text, or the announcement / calendar JSON written by CalendarTodoBridge).
+        command.Parameters.AddWithValue("$body", (object?)item.Body ?? DBNull.Value);
+        command.Parameters.AddWithValue("$location", (object?)item.Location ?? DBNull.Value);
+        command.Parameters.AddWithValue("$start_at", item.StartAt is DateTimeOffset startAt ? startAt.ToUniversalTime().ToString("O") : DBNull.Value);
         command.Parameters.AddWithValue("$due", item.DueDate is DateTime date ? date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : DBNull.Value);
         command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
         // Preserve the previous active state for items originating in other consumers.
@@ -169,12 +193,12 @@ internal sealed class TodoStore(LocalProvider provider, string legacyPath)
         command.Parameters.AddWithValue("$status", item.Deleted || item.Archived ? "cancelled" : item.Completed ? "done" : active);
         if (old is null)
             command.CommandText = """
-                INSERT INTO work_items(id,type,title,all_day,due_date,due_at_utc,remind_at_utc,time_zone_id,status,source,created_at_utc,updated_at_utc)
-                VALUES($id,'todo',$title,0,$due,$due_at,$remind_at,$zone,$status,'manual',$now,$now)
+                INSERT INTO work_items(id,type,title,body,location,start_at_utc,all_day,due_date,due_at_utc,remind_at_utc,time_zone_id,status,source,created_at_utc,updated_at_utc)
+                VALUES($id,'todo',$title,$body,$location,$start_at,0,$due,$due_at,$remind_at,$zone,$status,'manual',$now,$now)
                 """;
         else
         {
-            command.CommandText = "UPDATE work_items SET title=$title,status=$status,updated_at_utc=$now," +
+            command.CommandText = "UPDATE work_items SET title=$title,body=$body,location=$location,start_at_utc=$start_at,status=$status,updated_at_utc=$now," +
                 "due_date=$due,due_at_utc=$due_at,remind_at_utc=$remind_at,time_zone_id=$zone WHERE id=$id AND type='todo'";
         }
         if (command.ExecuteNonQuery() != 1) throw new IOException("할 일 저장 대상이 변경되었습니다.");

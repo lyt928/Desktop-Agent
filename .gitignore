@@ -4,5 +4,19 @@
 **/obj/
 /.vs/
 **/node_modules/
-# Weather API credentials; weather-api.example.json remains versioned
+# Local API credentials; blank *.example.json files remain versioned
 weather-api.local.json
+news-api.local.json
+.env
+.env.local
+# Windows-encrypted AI credentials, including accidental copies into the repository
+openai-key.dpapi
+client-token.dpapi
+# Local Rumi rigging workspace
+/rumi_rig/
+# All archived documents, evidence, and history backups stay local.
+/archive/
+# Claude Code personal settings (shared settings in .claude/settings.json stay versioned)
+.claude/settings.local.json
+CLAUDE.local.md
+scripts/setup-aseprite.ps1

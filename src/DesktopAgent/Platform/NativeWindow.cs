@@ -11,6 +11,22 @@ internal static class NativeWindow
     private const long ToolWindow = 0x80;
     private const long NoActivate = 0x08000000;
 
+    public static void SetKeyboardInput(IntPtr handle, bool enabled)
+    {
+        long style = GetWindowLongPtr(handle, ExtendedStyle).ToInt64();
+        style = enabled ? style & ~NoActivate : style | NoActivate;
+        Marshal.SetLastPInvokeError(0);
+        if (SetWindowLongPtr(handle, ExtendedStyle, new IntPtr(style)) == IntPtr.Zero && Marshal.GetLastPInvokeError() != 0)
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+    }
+
+    public static IntPtr Foreground => GetForegroundWindow();
+    public static void RestoreForeground(IntPtr previous, IntPtr character)
+    {
+        if (Foreground == character && previous != IntPtr.Zero && previous != character && IsWindowVisible(previous))
+            SetForegroundWindow(previous);
+    }
+
     public static void SetMenuPassive(IntPtr handle, bool passive)
     {
         var style=GetWindowLongPtr(handle,ExtendedStyle).ToInt64() | ToolWindow;
@@ -24,7 +40,9 @@ internal static class NativeWindow
     {
         var style = GetWindowLongPtr(handle, ExtendedStyle).ToInt64();
         Marshal.SetLastPInvokeError(0);
-        var previous = SetWindowLongPtr(handle, ExtendedStyle, new IntPtr(style | ToolWindow | NoActivate | (clickThrough ? 0x20L : 0L)));
+        var configured = (style | ToolWindow | NoActivate) & ~0x20L;
+        if (clickThrough) configured |= 0x20L;
+        var previous = SetWindowLongPtr(handle, ExtendedStyle, new IntPtr(configured));
         if (previous == IntPtr.Zero && Marshal.GetLastPInvokeError() != 0)
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         // WS_EX_TRANSPARENT is reserved for passive notifications, never the character.
@@ -42,6 +60,33 @@ internal static class NativeWindow
         if (!SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010))
             throw new Win32Exception(Marshal.GetLastWin32Error());
     }
+
+    /// <summary>
+    /// Puts the window's top-left at a saved point (physical pixels), kept inside the work area of the monitor that
+    /// point is on now (or the nearest one, if that monitor is gone).
+    /// </summary>
+    public static void PlaceAt(IntPtr handle, int x, int y)
+    {
+        var bounds = Bounds(handle);
+        var work = Screen.FromRectangle(new System.Drawing.Rectangle(x, y, bounds.Width, bounds.Height)).WorkingArea;
+        var position = Character.WorkArea.Clamp(x, y, bounds.Width, bounds.Height, work);
+        if (!SetWindowPos(handle, IntPtr.Zero, position.X, position.Y, 0, 0, 0x0001 | 0x0004 | 0x0010))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    /// <summary>Seconds since the last keyboard or mouse input in this session (0 if unknown).</summary>
+    public static double InputIdleSeconds()
+    {
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref info)) return 0;
+        return unchecked((uint)Environment.TickCount - info.Time) / 1000.0; // both wrap at 49.7 days
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo { public uint Size; public uint Time; }
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
 
     public static System.Drawing.Rectangle Bounds(IntPtr handle)
     {
@@ -82,4 +127,7 @@ internal static class NativeWindow
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr handle, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr handle);
 }

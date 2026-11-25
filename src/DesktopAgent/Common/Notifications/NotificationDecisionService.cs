@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using DesktopAgent.Common.Events;
 
 namespace DesktopAgent.Common.Notifications;
@@ -12,10 +15,25 @@ namespace DesktopAgent.Common.Notifications;
 public sealed class NotificationDecisionService
 {
     private static readonly Guid DailyBriefingItemId = Guid.Empty;
-    private readonly TimeZoneInfo timeZone;
+    private readonly TimeZoneInfo? configuredTimeZone;
+    private TimeZoneInfo timeZone => configuredTimeZone ?? TimeZoneInfo.Local;
 
     public NotificationDecisionService(TimeZoneInfo? timeZone = null) =>
-        this.timeZone = timeZone ?? TimeZoneInfo.Local;
+        configuredTimeZone = timeZone;
+
+    public static string SourceVersion(WorkItem item) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        JsonSerializer.Serialize(new { item.Type, StartAt = item.StartAt?.ToUniversalTime(), EndAt = item.EndAt?.ToUniversalTime(),
+            DueAt = item.DueAt?.ToUniversalTime(), item.DueDate, RemindAt = item.RemindAt?.ToUniversalTime(),
+            item.TimeZoneId, item.RecurrenceRule, item.AllDay, item.StartDate, item.EndDateExclusive }))));
+
+    public bool IsCurrent(NotificationCandidate candidate, IReadOnlyList<WorkItem> items, DateTimeOffset now)
+    {
+        if (candidate.Key.Kind == NotificationKind.MorningBriefing)
+            return candidate.Key.Normalize() == CreateMorningBriefing(items, now.ToUniversalTime())?.Key.Normalize();
+        WorkItem? item = items.FirstOrDefault(x => x.Id == candidate.Key.ItemId);
+        return item is { Status: WorkItemStatus.Confirmed } && SourceVersion(item) == candidate.SourceVersion &&
+            (candidate.ExpiresAtUtc is null || now < candidate.ExpiresAtUtc);
+    }
 
     public IReadOnlyList<NotificationCandidate> Evaluate(
         IReadOnlyList<WorkItem> items,
@@ -26,35 +44,47 @@ public sealed class NotificationDecisionService
         DateTimeOffset nowUtc = now.ToUniversalTime();
         var candidates = new List<NotificationCandidate>();
 
-        foreach (WorkItem item in items)
+        foreach (WorkItem source in items)
         {
-            if (item.Status != WorkItemStatus.Confirmed)
+            if (source.Status != WorkItemStatus.Confirmed)
                 continue;
 
-            if (item.Type == WorkItemType.Event && item.StartAt is DateTimeOffset startAt)
+            TimeSpan duration = (source.EndAt ?? source.StartAt ?? nowUtc) - (source.StartAt ?? nowUtc);
+            TimeSpan lead = source.StartAt is DateTimeOffset initial ? initial - (source.RemindAt ?? initial.AddMinutes(-10)) : TimeSpan.Zero;
+            if (!NotificationRecurrence.TryExpand(source, AddClamped(nowUtc, -duration), AddClamped(nowUtc, lead > TimeSpan.Zero ? lead : TimeSpan.Zero),
+                out var occurrences, out _)) continue;
+            foreach (WorkItem item in occurrences)
             {
-                DateTimeOffset reminderAt = item.RemindAt ?? startAt.AddMinutes(-10);
-                DateTimeOffset endAt = item.EndAt ?? startAt;
-                if (reminderAt <= nowUtc && nowUtc < endAt)
+
+                if (item.Type == WorkItemType.Event && item.StartAt is DateTimeOffset startAt)
                 {
-                    DateTimeOffset localStart = TimeZoneInfo.ConvertTime(startAt, timeZone);
-                    string progress = nowUtc < startAt ? "시작 예정" : "진행 중";
-                    candidates.Add(new NotificationCandidate(
-                        new NotificationKey(item.Id, NotificationKind.StartReminder, reminderAt),
-                        item.Title,
-                        $"{localStart.ToString("M월 d일 HH:mm", CultureInfo.GetCultureInfo("ko-KR"))} · {progress}"));
+                    DateTimeOffset reminderAt = item.RemindAt ?? startAt.AddMinutes(-10);
+                    DateTimeOffset endAt = item.EndAt ?? startAt;
+                    if (reminderAt <= nowUtc && nowUtc < endAt)
+                    {
+                        DateTimeOffset localStart = TimeZoneInfo.ConvertTime(startAt, timeZone);
+                        string progress = nowUtc < startAt ? "시작 예정" : "진행 중";
+                        candidates.Add(new NotificationCandidate(
+                            new NotificationKey(item.Id, NotificationKind.StartReminder, reminderAt),
+                            item.Title,
+                            $"{localStart.ToString("M월 d일 HH:mm", CultureInfo.GetCultureInfo("ko-KR"))} · {progress}",
+                            SourceVersion: SourceVersion(source), ExpiresAtUtc: endAt, OriginalScheduledForUtc: reminderAt,
+                            AtUtc: startAt, Location: item.Location));
+                    }
                 }
-            }
-            else if (item.Type == WorkItemType.Todo && item.DueAt is DateTimeOffset dueAt)
-            {
-                DateTimeOffset reminderAt = item.RemindAt ?? dueAt.AddMinutes(-10);
-                if (reminderAt <= nowUtc)
+                else if (item.Type == WorkItemType.Todo && item.DueAt is DateTimeOffset dueAt)
                 {
-                    DateTimeOffset localDue = TimeZoneInfo.ConvertTime(dueAt, timeZone);
-                    candidates.Add(new NotificationCandidate(
-                        new NotificationKey(item.Id, NotificationKind.StartReminder, reminderAt),
-                        item.Title,
-                        $"기한 {localDue.ToString("M월 d일 HH:mm", CultureInfo.GetCultureInfo("ko-KR"))}"));
+                    DateTimeOffset reminderAt = item.RemindAt ?? dueAt.AddMinutes(-10);
+                    if (reminderAt <= nowUtc)
+                    {
+                        DateTimeOffset localDue = TimeZoneInfo.ConvertTime(dueAt, timeZone);
+                        candidates.Add(new NotificationCandidate(
+                            new NotificationKey(item.Id, NotificationKind.StartReminder, reminderAt),
+                            item.Title,
+                            $"기한 {localDue.ToString("M월 d일 HH:mm", CultureInfo.GetCultureInfo("ko-KR"))}",
+                            SourceVersion: SourceVersion(source), OriginalScheduledForUtc: reminderAt,
+                            AtUtc: dueAt, Location: item.Location, IsDue: true));
+                    }
                 }
             }
         }
@@ -81,7 +111,14 @@ public sealed class NotificationDecisionService
         DateOnly tomorrow = today.AddDays(1);
         DateTimeOffset dayStartUtc = LocalMidnightUtc(today);
         DateTimeOffset nextDayStartUtc = LocalMidnightUtc(tomorrow);
-        var lines = items
+        var todayItems = new List<WorkItem>();
+        foreach (WorkItem item in items)
+        {
+            TimeSpan duration = (item.EndAt ?? item.StartAt ?? nowUtc) - (item.StartAt ?? nowUtc);
+            if (NotificationRecurrence.TryExpand(item, AddClamped(dayStartUtc, -duration), nextDayStartUtc,
+                out var occurrences, out _)) todayItems.AddRange(occurrences);
+        }
+        var lines = todayItems
             .Where(item => item.Status == WorkItemStatus.Confirmed && IsIncludedInBriefing(item, today, dayStartUtc, nextDayStartUtc))
             .OrderBy(GetBriefingOrder)
             .ThenBy(item => item.Title, StringComparer.CurrentCulture)
@@ -178,5 +215,11 @@ public sealed class NotificationDecisionService
             ? timeZone.GetAmbiguousTimeOffsets(local).Max()
             : timeZone.GetUtcOffset(local);
         return new DateTimeOffset(local, offset).ToUniversalTime();
+    }
+
+    private static DateTimeOffset AddClamped(DateTimeOffset time, TimeSpan span)
+    {
+        try { return time.Add(span); }
+        catch (ArgumentOutOfRangeException) { return span < TimeSpan.Zero ? DateTimeOffset.MinValue : DateTimeOffset.MaxValue; }
     }
 }

@@ -16,6 +16,7 @@ internal interface ISpeechSession : IDisposable
     Task RunAsync(string path, string targetLanguage, Action listening, Action<string, string> text, CancellationToken stop);
 }
 
+// One worker owns the capture and engine. Cancellation never disposes a running engine.
 public sealed class SpeechService : IAsyncDisposable
 {
     public static string DefaultModelPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopAgent", "Models", "ggml-base.bin");
@@ -41,7 +42,9 @@ public sealed class SpeechService : IAsyncDisposable
         get { lock (gate) return modelPath; }
         set { lock (gate) { if (running || disposed) throw new InvalidOperationException("중지한 뒤 모델 파일을 선택해 주세요."); modelPath = Path.GetFullPath(value); } }
     }
-    public SpeechService() : this(ModelReady, () => new WhisperSpeechSession(), DefaultModelPath) { }
+    /// <summary>The model file chosen in this run (설정 › 음성 자막 or the subtitle window); not saved, as before.</summary>
+    internal static string? PreferredModelPath { get; set; }
+    public SpeechService() : this(ModelReady, () => new WhisperSpeechSession(), PreferredModelPath ?? DefaultModelPath) { }
     internal SpeechService(Func<string, bool> ready, Func<ISpeechSession> create, string? path = null)
     { this.ready = ready; this.create = create; modelPath = path ?? DefaultModelPath; }
     private static bool ModelReady(string path)

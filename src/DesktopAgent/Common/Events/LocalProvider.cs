@@ -14,9 +14,9 @@ namespace DesktopAgent.Common.Events;
 /// SQLite-backed provider for shared event, todo, and memo records.
 /// Synchronous SQLite work is moved to the thread pool so callers can await it from WPF.
 /// </summary>
-public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
+public sealed partial class LocalProvider : IWorkItemProvider, INotificationDeliveryStore
 {
-    private const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
     private readonly string connectionString;
     private readonly SemaphoreSlim initializationGate = new(1, 1);
     private volatile bool initialized;
@@ -35,8 +35,8 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
         connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared
+            // WAL provides concurrent readers; shared-cache table locks conflict with it.
+            Mode = SqliteOpenMode.ReadWriteCreate
         }.ToString();
     }
 
@@ -67,7 +67,13 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
         CancellationToken cancellationToken = default)
     {
         await InitializeAsync(cancellationToken).ConfigureAwait(false);
-        return await Task.Run(() => ListCore(query, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return (await Task.Run(() => ListCore(query, cancellationToken), cancellationToken).ConfigureAwait(false)).Items;
+    }
+
+    internal async Task<(IReadOnlyList<WorkItem> Items, int RowsRead)> MeasureListAsync(WorkItemQuery query)
+    {
+        await InitializeAsync().ConfigureAwait(false);
+        return await Task.Run(() => ListCore(query, CancellationToken.None)).ConfigureAwait(false);
     }
 
     public async Task<WorkItem?> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -127,53 +133,69 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
 
         Directory.CreateDirectory(directory);
         using SqliteConnection connection = OpenConnection();
+        // Reject future/invalid versions before changing persistent journal settings.
+        EnsureSupportedSchema(ReadSchemaVersion(connection));
         using (SqliteCommand journal = connection.CreateCommand())
         {
             journal.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;";
             journal.ExecuteNonQuery();
         }
 
-        int version;
-        using (SqliteCommand versionCommand = connection.CreateCommand())
-        {
-            versionCommand.CommandText = "PRAGMA user_version;";
-            version = Convert.ToInt32(versionCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
-        }
-
-        if (version > CurrentSchemaVersion)
-            throw new InvalidOperationException($"Database schema version {version} is newer than supported version {CurrentSchemaVersion}.");
+        // Serialize across provider instances/processes, then re-read the version under the lock.
+        // A concurrent initializer may have finished since the read above.
+        using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
+        int version = ReadSchemaVersion(connection, transaction);
+        EnsureSupportedSchema(version);
 
         if (version == 0)
         {
-            using SqliteTransaction transaction = connection.BeginTransaction();
             using SqliteCommand create = connection.CreateCommand();
             create.Transaction = transaction;
             create.CommandText = SchemaV1;
             create.ExecuteNonQuery();
-            using SqliteCommand setVersion = connection.CreateCommand();
-            setVersion.Transaction = transaction;
-            setVersion.CommandText = "PRAGMA user_version = 1;";
-            setVersion.ExecuteNonQuery();
-            transaction.Commit();
             version = 1;
         }
 
         if (version == 1)
         {
-            using SqliteTransaction transaction = connection.BeginTransaction();
             using SqliteCommand create = connection.CreateCommand();
             create.Transaction = transaction;
             create.CommandText = SchemaV2;
             create.ExecuteNonQuery();
+            version = 2;
+        }
+        if (version == 2)
+        {
+            using SqliteCommand create = connection.CreateCommand();
+            create.Transaction = transaction;
+            create.CommandText = SchemaV3;
+            create.ExecuteNonQuery();
+        }
+        if (version < CurrentSchemaVersion)
+        {
             using SqliteCommand setVersion = connection.CreateCommand();
             setVersion.Transaction = transaction;
-            setVersion.CommandText = "PRAGMA user_version = 2;";
+            setVersion.CommandText = $"PRAGMA user_version = {CurrentSchemaVersion};";
             setVersion.ExecuteNonQuery();
-            transaction.Commit();
         }
+        transaction.Commit();
     }
 
-    private IReadOnlyList<WorkItem> ListCore(WorkItemQuery? query, CancellationToken cancellationToken)
+    private static int ReadSchemaVersion(SqliteConnection connection, SqliteTransaction? transaction = null)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA user_version;";
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    private static void EnsureSupportedSchema(int version)
+    {
+        if (version < 0 || version > CurrentSchemaVersion)
+            throw new InvalidOperationException($"Database schema version {version} is not supported (maximum {CurrentSchemaVersion}).");
+    }
+
+    private (IReadOnlyList<WorkItem> Items, int RowsRead) ListCore(WorkItemQuery? query, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         (DateTimeOffset startUtc, DateTimeOffset endUtc) = query?.GetUtcRange()
@@ -186,11 +208,29 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
         if (query?.Type is not null)
             command.Parameters.AddWithValue("$type", ToStorage(query.Type.Value));
 
+        // Only bounded Event queries: keep all other query and recurrence semantics unchanged.
+        // Stored timestamps are normalized UTC round-trip strings; dates are ISO dates.
+        if (query is { Type: WorkItemType.Event, StartDate: not null, EndDateExclusive: not null })
+        {
+            command.CommandText += """
+
+                AND ((all_day = 1 AND start_date < $end_date AND end_date_exclusive > $start_date)
+                    OR (all_day = 0 AND start_at_utc < $end_utc
+                        AND ((end_at_utc IS NULL AND start_at_utc >= $start_utc) OR end_at_utc > $start_utc)))
+                """;
+            command.Parameters.AddWithValue("$start_date", FormatDate(query.StartDate)!);
+            command.Parameters.AddWithValue("$end_date", FormatDate(query.EndDateExclusive)!);
+            command.Parameters.AddWithValue("$start_utc", FormatUtc(startUtc)!);
+            command.Parameters.AddWithValue("$end_utc", FormatUtc(endUtc)!);
+        }
+
         var items = new List<WorkItem>();
+        int rowsRead = 0;
         using SqliteDataReader reader = command.ExecuteReader();
         while (reader.Read())
         {
             cancellationToken.ThrowIfCancellationRequested();
+            rowsRead++;
             WorkItem item = ReadWorkItem(reader);
             if (query is null)
             {
@@ -202,7 +242,7 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
                 items.Add(item);
         }
 
-        return items.OrderBy(GetSortValue).ThenBy(item => item.Title, StringComparer.CurrentCulture).ToArray();
+        return (items.OrderBy(GetSortValue).ThenBy(item => item.Title, StringComparer.CurrentCulture).ToArray(), rowsRead);
     }
 
     private WorkItem? GetCore(Guid id, CancellationToken cancellationToken)
@@ -298,11 +338,19 @@ public sealed class LocalProvider : IWorkItemProvider, INotificationLogStore
     private SqliteConnection OpenConnection()
     {
         var connection = new SqliteConnection(connectionString);
-        connection.Open();
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
-        command.ExecuteNonQuery();
-        return connection;
+        try
+        {
+            connection.Open();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;";
+            command.ExecuteNonQuery();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     private static void AddItemParameters(SqliteCommand command, WorkItem item)

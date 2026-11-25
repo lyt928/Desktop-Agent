@@ -16,7 +16,7 @@ public sealed class LocalNotificationService : IAsyncDisposable
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(30);
     private readonly IWorkItemProvider workItems;
-    private readonly INotificationLogStore notificationLog;
+    private readonly INotificationDeliveryStore notificationLog;
     private readonly NotificationDecisionService decisionService;
     private readonly INotificationPresenter presenter;
     private readonly Func<bool> notificationsSuppressed;
@@ -25,20 +25,22 @@ public sealed class LocalNotificationService : IAsyncDisposable
     private readonly object lifecycleLock = new();
     private CancellationTokenSource? lifetime;
     private Task? runTask;
-    private bool morningBriefingPending = true;
+    private readonly Func<DateTimeOffset> utcNow;
 
     public LocalNotificationService(
         IWorkItemProvider workItems,
-        INotificationLogStore notificationLog,
+        INotificationDeliveryStore notificationLog,
         INotificationPresenter presenter,
         Func<bool> notificationsSuppressed,
-        TimeZoneInfo? timeZone = null)
+        TimeZoneInfo? timeZone = null,
+        Func<DateTimeOffset>? utcNow = null)
     {
         this.workItems = workItems ?? throw new ArgumentNullException(nameof(workItems));
         this.notificationLog = notificationLog ?? throw new ArgumentNullException(nameof(notificationLog));
         this.presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         this.notificationsSuppressed = notificationsSuppressed ?? throw new ArgumentNullException(nameof(notificationsSuppressed));
         decisionService = new NotificationDecisionService(timeZone);
+        this.utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
     public void Start()
@@ -131,7 +133,7 @@ public sealed class LocalNotificationService : IAsyncDisposable
     {
         try
         {
-            await CheckAsync(cancellationToken).ConfigureAwait(false);
+            await CheckNowAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -142,7 +144,7 @@ public sealed class LocalNotificationService : IAsyncDisposable
         }
     }
 
-    private async Task CheckAsync(CancellationToken cancellationToken)
+    public async Task CheckNowAsync(CancellationToken cancellationToken = default)
     {
         await checkGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -150,37 +152,70 @@ public sealed class LocalNotificationService : IAsyncDisposable
             if (notificationsSuppressed())
                 return;
 
-            DateTimeOffset now = DateTimeOffset.UtcNow;
+            DateTimeOffset now = utcNow().ToUniversalTime();
             IReadOnlyList<WorkItem> items = await workItems.ListAsync(null, cancellationToken).ConfigureAwait(false);
             IReadOnlyList<NotificationCandidate> candidates = decisionService.Evaluate(
                 items,
                 now,
-                includeMorningBriefing: morningBriefingPending);
-            morningBriefingPending = false;
+                includeMorningBriefing: true);
 
-            if (candidates.Count == 0 || notificationsSuppressed())
+            if (notificationsSuppressed())
                 return;
-
-            IReadOnlyList<NotificationKey> recorded = await notificationLog.RecordNotificationsAsync(
-                candidates.Select(candidate => candidate.Key),
-                cancellationToken).ConfigureAwait(false);
-            if (recorded.Count == 0)
-                return;
-
-            var newlyRecorded = new HashSet<NotificationKey>(recorded);
-            NotificationCandidate[] itemsToPresent = candidates
-                .Where(candidate => candidate.ShouldDisplay && newlyRecorded.Contains(candidate.Key.Normalize()))
-                .ToArray();
-            if (itemsToPresent.Length == 0)
-                return;
-
-            await presenter.PresentAsync(
-                new NotificationBatch(now, itemsToPresent),
-                cancellationToken).ConfigureAwait(false);
+            await notificationLog.EnqueueAsync(candidates, cancellationToken).ConfigureAwait(false);
+            NotificationClaim claim = await notificationLog.ClaimAsync(now, cancellationToken).ConfigureAwait(false);
+            if (claim.Items.Count == 0) return;
+            try
+            {
+                // Re-read after durable claiming: an edit/completion may have raced the initial scan.
+                items = await workItems.ListAsync(null, cancellationToken).ConfigureAwait(false);
+                now = utcNow().ToUniversalTime();
+                var current = claim.Items.Where(x => decisionService.IsCurrent(x, items, now)).ToArray();
+                await notificationLog.FinishAsync(claim, claim.Items.Except(current).Select(x => x.Key), false, cancellationToken).ConfigureAwait(false);
+                current = current.Select(x => x.Key.Kind == NotificationKind.MorningBriefing
+                    ? decisionService.Evaluate(items, now, true).Single(y => y.Key.Kind == NotificationKind.MorningBriefing)
+                    : x with { Title = items.Single(y => y.Id == x.Key.ItemId).Title }).ToArray();
+                var silent = current.Where(x => !x.ShouldDisplay).ToArray();
+                await notificationLog.FinishAsync(claim, silent.Select(x => x.Key), true, cancellationToken).ConfigureAwait(false);
+                var visible = current.Where(x => x.ShouldDisplay).ToArray();
+                if (visible.Length == 0 || notificationsSuppressed()) return;
+                if (await presenter.PresentAsync(new NotificationBatch(now, visible), cancellationToken).ConfigureAwait(false))
+                    await notificationLog.FinishAsync(claim, visible.Select(x => x.Key), true, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                // A failed/suppressed presenter must not consume the receipt, even during orderly shutdown.
+                await notificationLog.ReleaseAsync(claim, CancellationToken.None).ConfigureAwait(false);
+            }
         }
         finally
         {
             checkGate.Release();
         }
+    }
+
+    /// <returns>Null on durable success, otherwise a user-facing reason; the original row remains visible.</returns>
+    public async Task<string?> SnoozeAsync(NotificationCandidate candidate)
+    {
+        await checkGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            DateTimeOffset now = utcNow().ToUniversalTime();
+            var items = await workItems.ListAsync().ConfigureAwait(false);
+            if (candidate.Key.Kind != NotificationKind.StartReminder || !decisionService.IsCurrent(candidate, items, now))
+                return "일정 바뀜 · 알림 대상 아님";
+            DateTimeOffset nextAt = now.AddMinutes(10);
+            if (candidate.ExpiresAtUtc is DateTimeOffset end && nextAt >= end)
+                return "10분 뒤엔 일정 끝남";
+            var next = candidate with { Key = candidate.Key with { ScheduledForUtc = nextAt },
+                OriginalScheduledForUtc = candidate.OriginalScheduledForUtc ?? candidate.Key.ScheduledForUtc };
+            bool saved = await notificationLog.SnoozeAsync(candidate, next).ConfigureAwait(false);
+            return saved ? null : "이미 다시 알림 예약됨 · 잠시 후 확인";
+        }
+        catch (Exception error)
+        {
+            Trace.TraceError("Could not save local snooze: {0}", error.GetType().Name);
+            return "다시 알림 저장 실패";
+        }
+        finally { checkGate.Release(); }
     }
 }
