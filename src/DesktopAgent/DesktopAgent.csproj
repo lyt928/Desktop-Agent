@@ -7,6 +7,8 @@
     <Nullable>enable</Nullable>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- duck-motion.md 13장: exe · taskbar · Alt+Tab. WPF windows without their own Icon take this one from the exe. -->
+    <ApplicationIcon>..\..\art\icon\duck.ico</ApplicationIcon>
     <!-- WPF owns startup and DPI awareness via manifest; WinForms is tray-only. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
@@ -29,6 +31,8 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\Fonts\*.ttf" />
+    <!-- Same file for the tray icon (TrayController reads the size that fits the display scale). -->
+    <Resource Include="..\..\art\icon\duck.ico" Link="Assets\Icons\duck.ico" />
     <Content Include="Assets\Fonts\LICENSE-Pretendard.txt;Assets\Fonts\LICENSE-HadaSans.txt;Assets\Fonts\LICENSE-Galmuri.txt;Assets\Icons\LICENSE-Lucide.txt;Assets\Themes.json;WebUI\*.woff2" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\weather-api.local.json" Link="weather-api.local.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Condition="Exists('..\..\weather-api.local.json')" />
     <Content Include="Assets\Character\duck.json;Assets\Character\duck.png;Assets\Sounds\*.wav" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

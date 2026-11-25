@@ -103,7 +103,7 @@ internal sealed class TrayController : IDisposable
         menu.Items.Add("앱 종료(&X)", null, (_, _) => exit());
         icon = new NotifyIcon
         {
-            Icon = CreateDuckIcon(),
+            Icon = LoadDuckIcon(),
             Text = "Desktop Agent",
 
             Visible = true
@@ -128,33 +128,25 @@ internal sealed class TrayController : IDisposable
         }
     }
 
-    private static Icon CreateDuckIcon()
+    /// <summary>
+    /// duck-motion.md 13장: the app icon file (art/icon/duck.ico, embedded as Assets/Icons/duck.ico) at the tray size
+    /// for the display scale — 16 at 100%, 20 at 125%, 24 at 150%, 32 at 200% — each drawn for that size.
+    /// The tray follows the system scale, which stays fixed for the app's lifetime.
+    /// </summary>
+    private static Icon LoadDuckIcon()
     {
-        using var bitmap = new Bitmap(32, 32);
-        using (var graphics = Graphics.FromImage(bitmap))
-        {
-            graphics.Clear(Color.Transparent);
-            using var outline = new SolidBrush(Color.FromArgb(52, 61, 70));
-            using var feather = new SolidBrush(Color.FromArgb(248, 247, 242));
-            using var beak = new SolidBrush(Color.FromArgb(240, 163, 78));
-            using var foot = new SolidBrush(Color.FromArgb(219, 121, 49));
-            graphics.FillRectangle(outline, 10, 20, 20, 9);
-            graphics.FillRectangle(feather, 11, 20, 18, 8);
-            graphics.FillRectangle(outline, 12, 5, 14, 20);
-            graphics.FillRectangle(feather, 13, 6, 12, 18);
-            graphics.FillRectangle(outline, 3, 14, 11, 7);
-            graphics.FillRectangle(beak, 4, 15, 10, 5);
-            graphics.FillRectangle(outline, 21, 12, 2, 2);
-            graphics.FillRectangle(foot, 16, 28, 4, 3);
-            graphics.FillRectangle(foot, 24, 28, 4, 3);
-        }
-        var handle = bitmap.GetHicon();
+        int size = SystemInformation.SmallIconSize.Width;
         try
         {
-            using var borrowed = Icon.FromHandle(handle);
-            return (Icon)borrowed.Clone();
+            var resource = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Icons/duck.ico"));
+            if (resource is null) return (Icon)SystemIcons.Application.Clone();
+            using var stream = resource.Stream;
+            return new Icon(stream, size, size); // picks the entry that matches the size
         }
-        finally { DestroyIcon(handle); }
+        catch (Exception e) when (e is System.IO.IOException or ArgumentException or System.ComponentModel.Win32Exception)
+        {
+            return (Icon)SystemIcons.Application.Clone();
+        }
     }
 
     private bool suspended;
@@ -209,10 +201,6 @@ internal sealed class TrayController : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr handle);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DestroyIcon(IntPtr handle);
 
     private void OnCharacterPointerDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
