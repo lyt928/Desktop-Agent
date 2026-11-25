@@ -249,6 +249,13 @@ internal sealed partial class ChatWindow : DesktopAgent.Appearance.ProductWindow
         Update(false);
         try
         {
+            if (DiagnosticChatRequest.Parse(input) is { } diagnosticFilter)
+            {
+                await ShowDiagnosticsAsync(diagnosticFilter);
+                if (!closed && !await session.SaveLocalExchangeAsync(input, "PC 주요 오류 기록을 조회했습니다. 상세 내용은 저장하지 않습니다."))
+                    status.Text = "오류 기록은 확인했지만 대화 기록을 저장하지 못했어요.";
+                return;
+            }
             var local = LocalTaskExtractor.Parse(input, taskTools?.Storage.Categories ?? Array.Empty<DesktopAgent.Features.FileOrganization.StorageCategory>());
             if (local.Handled)
             {

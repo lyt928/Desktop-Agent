@@ -10,6 +10,7 @@ public static class Program
         try
         {
             if (args.Length == 1 && args[0] == "configure-key") return KeySetup.Run();
+            if (args.Length == 1 && args[0] == "diagnose-pc-event") return await PcDiagnosticAiRelay.RunAsync();
             if (args.Length == 1 && args[0] == "inspect-approved-trial")
             {
                 Console.WriteLine(JsonSerializer.Serialize(InspectUsage(RelaySecrets.DefaultDirectory)));

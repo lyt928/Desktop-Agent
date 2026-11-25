@@ -41,6 +41,7 @@ public partial class App : Application
     private LocalProvider? workItems;
     private CharacterWindow? character;
     private LocalNotificationService? notifications;
+    private Features.PcDiagnostics.PcDiagnostics? pcDiagnostics;
     private Features.Timer.PomodoroSession? timerSession;
     private bool characterHidden = true;
     private System.Action? updateTimerBadge;
@@ -121,6 +122,7 @@ public partial class App : Application
                 case Common.Notifications.DuckNoticeTarget.Timer: timerSession?.ShowWindow(); break;
                 case Common.Notifications.DuckNoticeTarget.News: OpenNews(); break;
                 case Common.Notifications.DuckNoticeTarget.Weather: OpenWeather(); break;
+                case Common.Notifications.DuckNoticeTarget.PcDiagnostics: pcDiagnostics?.Open(); break;
             }
         };
         mainCharacter.MouseRightButtonUp += (_, args) =>
@@ -129,6 +131,9 @@ public partial class App : Application
             args.Handled = true;
         };
         mainCharacter.Show();
+        pcDiagnostics = new Features.PcDiagnostics.PcDiagnostics(Dispatcher, text => !mainCharacter.IsNotificationVisible && mainCharacter.ShowNotification(new Common.Notifications.DuckNotice("pc-diagnostics", "triangle-exclamation-point", "warning", new[] { new Common.Notifications.DuckNoticeValue("PC 문제") }, text, Common.Notifications.DuckNoticeTarget.PcDiagnostics)));
+        FeatureCatalog.OpenPcDiagnostics = () => pcDiagnostics?.Open();
+        pcDiagnostics.Start();
         _=tray.PrepareMenuAsync();
         localNotifications.Start();
         newsTimer.Tick += async (_, _) => { if (news is not null) await news.TickAsync(); };
@@ -212,6 +217,8 @@ public partial class App : Application
                 ()=>Features.Chat.ChatSession.CreateAsync(ChatRoot),
                 new Features.ScheduleAutomation.LocalRuleExtractor(), WorkItems, chatTools);
             chat.AiSend = (request, stop) => (chatAi ??= new Features.Chat.ChatAiConnection()).SendAsync(request, stop);
+            chat.ReadDiagnostics = () => pcDiagnostics?.Recent() ?? System.Threading.Tasks.Task.FromException<System.Collections.Generic.List<Features.PcDiagnostics.Incident>>(new InvalidOperationException("PC 진단이 준비되지 않았습니다."));
+            chat.OpenDiagnostics = () => pcDiagnostics?.Open();
             chat.CanForgetDrafts=()=>scheduleRegistration?.Busy!=true;
             chat.ForgetDrafts=()=> { scheduleReview?.Close(); scheduleRegistration=null; };
             chat.ManualCalendarRequested=OpenCalendar;

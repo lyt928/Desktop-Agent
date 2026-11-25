@@ -39,6 +39,7 @@ public sealed record FeatureGroup(string Id, string Label, IReadOnlyList<Feature
 
 public static class FeatureCatalog
 {
+    public static Action? OpenPcDiagnostics { get; set; }
     public static Action? OpenTimer { private get; set; }
     private static Action? calendarOpen;
     private static Action? recordingOpen;
@@ -91,7 +92,8 @@ public static class FeatureCatalog
             new FeatureEntry("StickyNotes", "스티커 메모", FeatureAvailability.Available, StickyNoteWindow.OpenNew) })),
 
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
-            new FeatureEntry("Timer", "포모도로·타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()) }))
+            new FeatureEntry("Timer", "포모도로·타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
+            new FeatureEntry("PcDiagnostics", "PC 문제 진단", FeatureAvailability.Available, () => OpenPcDiagnostics?.Invoke()) }))
             // Removed entries: '통합 검색' (7-4c) and '클립보드 서랍' (7-8; the 글 tab opens only inside 펫 창고).
             // Stored hidden ids 'UnifiedSearch' / 'ClipboardShelf' are skipped on load by MenuVisibility (unknown ids
             // are ignored and dropped at the next save), so old settings still load.
