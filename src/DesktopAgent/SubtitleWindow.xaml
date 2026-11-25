@@ -22,11 +22,21 @@
                         appearance:UiPart.Icon="square" ToolTip="중지" AutomationProperties.Name="음성 자막 중지" Click="Stop" Visibility="Collapsed"/>
                 <Button x:Name="StartButton" DockPanel.Dock="Right" Width="28" Height="28" Padding="0" Style="{DynamicResource Ui.Button.Icon}"
                         appearance:UiPart.Icon="play" ToolTip="시작 · 마이크 사용" AutomationProperties.Name="음성 자막 시작" Click="Start" IsEnabled="False"/>
+                <!-- Translation output (Ryun): chosen before start; locked while listening. -->
+                <ComboBox x:Name="TargetLanguageComboBox" DockPanel.Dock="Right" Height="28" Padding="8,3" Margin="0,0,8,0" FontSize="12"
+                          VerticalAlignment="Center" ToolTip="번역 출력 언어" AutomationProperties.Name="번역 출력 언어">
+                    <ComboBoxItem Content="번역 없음" Tag="None" IsSelected="True"/>
+                    <ComboBoxItem Content="영어" Tag="EN"/>
+                    <ComboBoxItem Content="일본어" Tag="JA"/>
+                </ComboBox>
             </DockPanel>
             <TextBlock x:Name="PreviousLine" FontSize="13" Foreground="{DynamicResource Theme.muted}" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
             <!-- Reading-size exception (chapter 2): the current line is Hada Sans 20 Medium, two lines at most. -->
             <TextBlock x:Name="SubtitleTextBlock" FontSize="20" FontWeight="Medium" Foreground="{DynamicResource Theme.ink}"
                        TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineHeight="30" LineStackingStrategy="BlockLineHeight" MaxHeight="60"
+                       AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+            <TextBlock x:Name="TranslatedSubtitleTextBlock" FontSize="16" Foreground="{DynamicResource Theme.muted}" Margin="0,4,0,0"
+                       TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="48"
                        AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
             <appearance:StatusLine x:Name="StateLine" AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>

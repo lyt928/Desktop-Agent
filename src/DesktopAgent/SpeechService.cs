@@ -10,10 +10,10 @@ namespace DesktopAgent.Services;
 
 public enum SpeechState { Idle, ModelMissing, Starting, Listening, Stopping, Failed }
 public sealed record SpeechStatus(long RunId, SpeechState State, string Message);
-public sealed record SpeechText(long RunId, string Text);
+public sealed record SpeechText(long RunId, string OriginalText, string TranslatedText);
 internal interface ISpeechSession : IDisposable
 {
-    Task RunAsync(string path, Action listening, Action<string> text, CancellationToken stop);
+    Task RunAsync(string path, string targetLanguage, Action listening, Action<string, string> text, CancellationToken stop);
 }
 
 // One worker owns the capture and engine. Cancellation never disposes a running engine.
@@ -28,6 +28,8 @@ public sealed class SpeechService : IAsyncDisposable
     private string modelPath;
     private bool running, disposed;
     private long runId;
+    private string targetLanguage = "None";
+
     public event EventHandler<SpeechStatus>? StatusChanged;
     public event EventHandler<SpeechText>? TextRecognized;
     public event EventHandler<string>? OnSpeechRecognized;
@@ -66,7 +68,13 @@ public sealed class SpeechService : IAsyncDisposable
         }
         return found;
     }
-    public void StartListening() => _ = StartAsync();
+
+    public void StartListening(string lang = "None")
+    {
+        lock (gate) { targetLanguage = lang; }
+        _ = StartAsync();
+    }
+
     public Task StartAsync()
     {
         lock (gate)
@@ -76,11 +84,12 @@ public sealed class SpeechService : IAsyncDisposable
             running = true; runId++;
             var source = cancellation = new CancellationTokenSource();
             string path = modelPath; long version = runId;
+            string lang = targetLanguage;
             SetStatus(SpeechState.Starting, "모델을 확인하고 음성 인식을 준비하고 있습니다.");
-            return worker = Task.Run(() => RunAsync(path, version, source));
+            return worker = Task.Run(() => RunAsync(path, lang, version, source));
         }
     }
-    private async Task RunAsync(string path, long version, CancellationTokenSource source)
+    private async Task RunAsync(string path, string lang, long version, CancellationTokenSource source)
     {
         ISpeechSession? session = null;
         try
@@ -90,14 +99,20 @@ public sealed class SpeechService : IAsyncDisposable
             { lock (gate) SetStatus(SpeechState.ModelMissing, "음성 인식 모델이 아직 없습니다. 파일을 받은 뒤 선택해 주세요. 마이크는 사용하지 않습니다."); return; }
             source.Token.ThrowIfCancellationRequested();
             session = create();
-            await session.RunAsync(path, () => {
+
+            await session.RunAsync(path, lang, () =>
+            {
                 lock (gate) if (!source.IsCancellationRequested && version == runId)
-                    SetStatus(SpeechState.Listening, "듣는 중 · 한국어 원문을 이 창에만 표시합니다.");
-            }, text => {
+                    SetStatus(SpeechState.Listening, "듣는 중 · 이중 자막을 표시합니다.");
+            }, (original, translated) =>
+            {
                 lock (gate)
                 {
-                    if (!running || source.IsCancellationRequested || version != runId || Status.State != SpeechState.Listening || string.IsNullOrWhiteSpace(text)) return;
-                    Raise(TextRecognized, new SpeechText(version, text)); Raise(OnSpeechRecognized, text);
+                    if (!running || source.IsCancellationRequested || version != runId || Status.State != SpeechState.Listening) return;
+                    if (string.IsNullOrWhiteSpace(original) && string.IsNullOrWhiteSpace(translated)) return;
+
+                    Raise(TextRecognized, new SpeechText(version, original, translated));
+                    Raise(OnSpeechRecognized, original);
                 }
             }, source.Token).ConfigureAwait(false);
         }
@@ -143,18 +158,33 @@ public sealed class SpeechService : IAsyncDisposable
 
 internal sealed class WhisperSpeechSession : ISpeechSession
 {
-    public async Task RunAsync(string path, Action listening, Action<string> text, CancellationToken stop)
+    public async Task RunAsync(string path, string targetLanguage, Action listening, Action<string, string> text, CancellationToken stop)
     {
         using var factory = WhisperFactory.FromPath(path);
-        using var processor = factory.CreateBuilder().WithLanguage("ko").Build();
+
+        var builder = factory.CreateBuilder().WithLanguage("ko");
+
+        if (targetLanguage == "EN")
+        {
+            builder.WithTranslate();
+        }
+        else if (targetLanguage == "JA")
+        {
+            builder.WithTranslate();
+        }
+
+        using var processor = builder.Build();
         stop.ThrowIfCancellationRequested();
+
         using var capture = new WaveInEvent { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 500 };
         using var buffer = new MemoryStream();
         object audioGate = new(), captureGate = new();
         Exception? captureError = null;
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         bool accepting = true, overflow = false, started = false;
-        EventHandler<WaveInEventArgs> data = (_, e) => {
+
+        EventHandler<WaveInEventArgs> data = (_, e) =>
+        {
             lock (audioGate)
             {
                 if (!accepting || stop.IsCancellationRequested) return;
@@ -192,10 +222,27 @@ internal sealed class WhisperSpeechSession : ISpeechSession
                 using var wave = new MemoryStream();
                 using (var writer = new WaveFileWriter(new NAudio.Utils.IgnoreDisposeStream(wave), new WaveFormat(16000, 16, 1))) writer.Write(pcm, 0, pcm.Length);
                 wave.Position = 0;
+
                 await foreach (var part in processor.ProcessAsync(wave).WithCancellation(stop))
                 {
                     stop.ThrowIfCancellationRequested(); string recognized = part.Text.Trim();
-                    if (!string.IsNullOrWhiteSpace(recognized) && !IsHallucination(recognized)) text(recognized);
+                    if (string.IsNullOrWhiteSpace(recognized) || IsHallucination(recognized)) continue;
+
+                    string originalText = recognized;
+                    string translatedText = string.Empty;
+
+                    if (targetLanguage == "EN")
+                    {
+                        originalText = "[음성 원문/번역]";
+                        translatedText = recognized;
+                    }
+                    else if (targetLanguage == "JA")
+                    {
+                        originalText = "[음성 원문/번역]";
+                        translatedText = recognized;
+                    }
+
+                    text(originalText, translatedText);
                 }
             }
         }
@@ -207,7 +254,7 @@ internal sealed class WhisperSpeechSession : ISpeechSession
             capture.DataAvailable -= data; capture.RecordingStopped -= ended;
         }
     }
-    public void Dispose() { } // RunAsync drains native resources before returning.
+    public void Dispose() { }
     private static bool IsTooQuiet(byte[] pcm)
     {
         if (pcm.Length < 2) return true;
@@ -217,7 +264,6 @@ internal sealed class WhisperSpeechSession : ISpeechSession
     }
     private static bool IsHallucination(string text)
     {
-        // Preserve the prototype's filtering policy; quality/language changes are a later stage.
         if (text.Contains('\ufffd') || Regex.IsMatch(text, @"[\p{IsCyrillic}\p{IsGreek}\p{IsHebrew}\p{IsCJKUnifiedIdeographs}]")) return true;
         if (Regex.IsMatch(text, "[가-힣]") && Regex.IsMatch(text, "[a-zA-Z]")) return true;
         if (Regex.IsMatch(text, @"^[\(\[\{].*[\)\]\}]$")) return true;

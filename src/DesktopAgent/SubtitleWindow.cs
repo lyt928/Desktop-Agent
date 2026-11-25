@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
 using DesktopAgent.Appearance;
@@ -83,14 +84,16 @@ namespace DesktopAgent.Views
             if (text.RunId != service.RunId || service.Status.State != SpeechState.Listening || !service.IsBusy) return;
             // The line before stays above in small muted text; the new one is the large line.
             if (SubtitleTextBlock.Text.Length > 0) { PreviousLine.Text = SubtitleTextBlock.Text; PreviousLine.Visibility = Visibility.Visible; }
-            SubtitleTextBlock.Text = text.Text; SubtitleTextBlock.Visibility = Visibility.Visible;
+            SubtitleTextBlock.Text = text.OriginalText; SubtitleTextBlock.Visibility = Visibility.Visible;
+            TranslatedSubtitleTextBlock.Text = text.TranslatedText;
+            TranslatedSubtitleTextBlock.Visibility = string.IsNullOrEmpty(text.TranslatedText) ? Visibility.Collapsed : Visibility.Visible;
             Update();
             if (!IsMouseOver) ShowControls(false);
         });
         private void ClearLines()
         {
-            PreviousLine.Text = SubtitleTextBlock.Text = "";
-            PreviousLine.Visibility = SubtitleTextBlock.Visibility = Visibility.Collapsed;
+            PreviousLine.Text = SubtitleTextBlock.Text = TranslatedSubtitleTextBlock.Text = "";
+            PreviousLine.Visibility = SubtitleTextBlock.Visibility = TranslatedSubtitleTextBlock.Visibility = Visibility.Collapsed;
         }
         private void Dispatch(Action action)
         {
@@ -117,7 +120,8 @@ namespace DesktopAgent.Views
         {
             if (closing || !ready || service.IsBusy) return;
             stopped = false;
-            _ = service.StartAsync(); Update();
+            string lang = TargetLanguageComboBox.SelectedItem is ComboBoxItem { Tag: string tag } ? tag : "None";
+            service.StartListening(lang); Update();
         }
         private async void Stop(object sender, RoutedEventArgs e)
         { await service.StopAsync(); if (!closed && !closing) { stopped = true; ClearLines(); Update(); } }
@@ -132,6 +136,7 @@ namespace DesktopAgent.Views
             StartButton.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
             StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             StopButton.IsEnabled = busy && state != SpeechState.Stopping && !closing;
+            TargetLanguageComboBox.IsEnabled = !busy && !closing;
             LiveDot.Visibility = state == SpeechState.Listening ? Visibility.Visible : Visibility.Collapsed;
             bool showing = SubtitleTextBlock.Visibility == Visibility.Visible;
             (StatusKind kind, string text, string? action) = state switch
