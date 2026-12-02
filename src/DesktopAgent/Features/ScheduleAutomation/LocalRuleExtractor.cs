@@ -91,7 +91,7 @@ internal sealed class LocalRuleExtractor : IEventExtractor
         {
             uncertain.Add(EventDraftField.Meridiem);
             guidance.Add(time.NextDay
-                ? "‘밤 12시’를 다음 날 0시로 잡았어요. 날짜와 시각을 확인해 주세요."
+                ? "‘밤 12시’·‘24시’를 다음 날 0시로 잡았어요. 날짜와 시각을 확인해 주세요."
                 : "오전/오후를 말하지 않아 일반적인 시간대로 추정했어요. 시각을 확인해 주세요.");
         }
         if (time.UncertainEnd)

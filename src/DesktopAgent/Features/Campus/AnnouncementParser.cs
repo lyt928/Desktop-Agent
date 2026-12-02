@@ -33,9 +33,9 @@ internal static class AnnouncementParser
 
     private static readonly Regex Deadline = new(@"까지|마감|기한|이내|내에|전에|제출일|\bdue\b", RegexOptions.IgnoreCase | Options);
     private static readonly Regex Action = new(
-        @"제출|내\s*주|내세요|준비|신청|확인해|회신|지참|반납|구매|구입|사\s*와|사\s*오|수정|업데이트|채워|채우|처리|참여|응답|작성|보내|챙기|챙겨|정해|정하|발급|주문|납부|가져오|가져와|검토|연락|전달|정리해|접수|등록하|등록해|예약하|읽어|풀어|외우|복습|예습|공유|입금|송금|결제|이수|올려|올리|반영|금식|출력|인쇄|예매|알려|답장|가입|받으|받아|사\s*놓|하기(?=[\s,.]|$)", Options);
+        @"제출|내\s*주|내세요|준비|신청|확인해|회신|지참|반납|구매|구입|사\s*와|사\s*오|수정|업데이트|채워|채우|처리|참여|응답|작성|보내|챙기|챙겨|정해|정하|발급|주문|납부|가져오|가져와|검토|연락|전달|정리해|접수|등록하|등록해|예약하|읽어|풀어|외우|복습|예습|공유|입금|송금|결제|이수|올려|올리|반영|금식|출력|인쇄|예매|알려|답장|가입|받으|받아|(?:을|를)\s+(?:\S+\s+)?받(?:습니다|겠습니다)|사\s*놓|하기(?=[\s,.]|$)", Options);
     private static readonly Regex Event = new(
-        @"회의(?!실)|미팅|시험|고사|수업|강의(?!실)|설명회|발표회|행사|환영회|송년회|신년회|회식|입학식|졸업식|개강식|종강|면접|진료|상담|세미나|특강|모임|약속|스터디|콘서트|공연|본선|예선|대회|리뷰|만남|축제|등산|파티|워크숍|오리엔테이션|\bOT\b|예배|경기|견학|교육|훈련|여행|캠프|결혼식|돌잔치|생일|식사|저녁\s*약속|발표(?!\s*자료)|예약(?!은|을|도|해|하)|재진|클래스|웨비나|헌혈|데모|생신|풋살|실습|동창회|이사(?!회|장|님)|검진|봉사|나눔|개강|보자|만나", Options);
+        @"회의(?!실)|미팅|시험|고사|수업|강의(?!실)|설명회|발표회|행사|환영회|송년회|신년회|회식|입학식|졸업식|개강식|종강|면접|진료|상담|세미나|특강|모임|약속|스터디|콘서트|공연|본선|예선|대회|리뷰|만남|축제|등산|파티|워크숍|오리엔테이션|\bOT\b|예배|경기|견학|교육|훈련|여행|캠프|결혼식|돌잔치|생일|식사|저녁\s*약속|발표(?!자|\s*(?:자료|PPT|ppt|파일|슬라이드))|예약(?!은|을|도|해|하)|재진|클래스|웨비나|헌혈|데모|생신|풋살|실습|동창회|이사(?!회|장|님)|검진|봉사|나눔|개강|보자|만나|머무|머물|체류|출장|휴가|귀국|출국", Options);
     private static readonly Regex PlaceWord = new(@"강당|회의실|센터|도서관|학생회관|강의실|체육관|호실|카페|식당|호프|본관|별관|캠퍼스|운동장|광장|홀\b|\d+\s*층|\d+\s*호(?!\S*선)", Options);
     private static readonly Regex Ended = new(@"완료했|완료되었|마쳤|끝냈|끝났|보냈고|보냈습니다|제출했|취소해\s*두|반납했", Options);
     // "아직 응답하지 않으셨습니다" restates a reminder; the request follows in its own sentence.
@@ -46,14 +46,20 @@ internal static class AnnouncementParser
     private static readonly Regex Sentence = new(@"(?:예요|이에요|입니다|해요|습니다|어요|아요|그대로)[.!]?$", Options);
     private static readonly Regex Cancelled = new(@"취소|연기|철회", Options);
     private static readonly Regex Changed = new(@"변경|옮깁|옮겨|로\s*바뀝|다시\s*열", Options);
+    // "궁금한 사항이 있으면 연락바랍니다", "원하시면 ~하세요": optional guidance, not a todo (labeling guide).
+    private static readonly Regex Optional = new(@"있으면|있으시면|있을\s*경우|원하시면|원하면|궁금한|궁금하신", Options);
+    // A request ending: with a date and a deadline word the line asks for something even when OCR garbled the verb.
+    private static readonly Regex Request = new(@"(?:바랍니다|주세요|주십시오|부탁드립니다|부탁해요)[.!)]*$", Options);
     private static readonly Regex Example = new(@"예시|예제|예\s*[:：)]|예를\s*들어|연습\s*문제", Options);
     private static readonly Regex BeforeEvent = new(@"(?<day>전날|당일)|그\s*전(?:까지|에)|미리|(?:회의|미팅|발표|시험|수업|행사|데모|면접)\s*(?:시작\s*)?전(?:까지|에)", Options);
     private static readonly Regex Greeting = new(@"^(?:안녕하세요|안녕하십니까)[^,.!]*[,.!]\s*", Options);
+    // A call at the start of a casual note ("어이, ...", "여러분 ...") is not part of the title.
+    private static readonly Regex Interjection = new(@"^(?:어이|저기요|저기|여러분|얘들아|야)\s*[,!~]*\s+", Options);
     private static readonly Regex PlaceLabel = new(@"^\s*(?:장소|위치|집결지)\s*(?:[:：]|은|는)\s*", Options);
     private static readonly Regex Bullet = new(@"^[\s▤▣■□▪▫▶►▷◆◇○●◎◦•·ㆍ※★☆\-–—*>]+|^\(?\d{1,2}[.)]\s+", Options);
     private static readonly Regex Noise = new(@"\(\s*[월화수목금토일]\s*\)|\((?:예정|잠정|변경\s*가능|가)\)|\(\s*\)", Options);
     private static readonly Regex Ending = new(
-        @"(?:해\s*)?(?:주세요|드려요|이?\s*확정되었습니다|이?\s*확인되었습니다|이?\s*완료되었습니다|되었습니다|되었어요|주시기\s*바랍니다|주십시오|주시고|바랍니다|부탁드립니다|부탁해요|부탁해|하세요|하십시오|합니다|입니다|있습니다|있어요|됩니다|예정입니다|열립니다|진행합니다|진행됩니다|잡혔습니다|해요|하자|가자|해줘|하기로\s*했습니다)[.!]*$", Options);
+        @"(?:해\s*)?(?:주세요|드려요|이?\s*확정되었습니다|이?\s*확인되었습니다|이?\s*완료되었습니다|되었습니다|되었어요|주시기\s*바랍니다|주십시오|주시고|바랍니다|부탁드립니다|부탁해요|부탁해|하세요|하십시오|합니다|입니다|있습니다|있어요|됩니다|예정입니다|열립니다|진행합니다|진행됩니다|잡혔습니다|해요|하자|가자|해줘|하기로\s*했습니다|해야\s*한다|해야\s*해|한다|된다|있다)[.!]*$", Options);
     private static readonly Regex TrailingLabel = new(@"(?:\s*(?:마감|기한|까지|전까지|이내|제출일|일시|일정|날짜|기간|시간|예정|안내)\s*[:：]?)+$", Options);
     private static readonly Regex TrailingParticle = new(@"(?<=\S)(?:은|는|이|가|을|를|에서|에|으로|로)$", Options);
 
@@ -138,6 +144,8 @@ internal static class AnnouncementParser
                     Changed = Changed.IsMatch(text), Example = Example.IsMatch(text)
                 };
                 clause.Deadline = HasDeadline(text, start, clause.Times);
+                // "12월 2일 24시까지 ... 제출바랍니다": a dated deadline asked for is a todo.
+                if (!clause.Action && clause.Deadline && clause.Dates.Count > 0 && Request.IsMatch(text.TrimEnd())) clause.Action = true;
                 if (clause.Changed && clause.Dates.Count > 1)
                 {
                     // "7일 행사는 취소하고 9일 오후 2시로 변경" keeps only the new date and time.
@@ -161,6 +169,7 @@ internal static class AnnouncementParser
         {
             bool dated = clause.Dates.Count > 0 || clause.Times.Count > 0;
             if (clause.Example || clause.Ended || (clause.Cancelled && !clause.Changed)) { pending = null; continue; }
+            if (!dated && Optional.IsMatch(clause.Text)) continue;
             if (clause.NoAction) clause.Action = false;
             if (clause.Dates.Count == 0 && clause.Times.Count == 0 && HeadingLine.IsMatch(clause.Text))
             {
@@ -213,6 +222,15 @@ internal static class AnnouncementParser
                     // "장소: 주민센터 3층", "학생회관 앞" under an event.
                     lastEvent.Location = CleanPlace(clause.Text[(placeOnly.Success ? placeOnly.Length : 0)..]);
                     lastEvent.Clauses.Add(clause);
+                }
+                else if (clause.Dates.Count == 0 && clause.Times.Count > 0 && clause.Deadline &&
+                    items.LastOrDefault() is { Kind: AnnouncementKind.DeadlineTodo, End: not null, EndTime: null } due &&
+                    ReferenceEquals(due.Clauses[^1], previousClause))
+                {
+                    // "(12/2(수). 24시까지)": the clock after the dated sentence is that deadline's time.
+                    due.Clauses.Add(clause);
+                    Fill(due, clause, doc);
+                    previousClause = clause;
                 }
                 else if (dated && pending is { HasDate: false })
                 {
@@ -301,7 +319,7 @@ internal static class AnnouncementParser
             if (dates.Count > 0) item.Start ??= dates[0].Date;
             var (start, end, endIndex) = TimeRange(doc.Text, clause.Times);
             if (item.StartTime is null && start is not null) item.StartNextDay = TimeText.MeansNextDay(clause.Times[0]);
-            if (item.EndTime is null && end is not null) item.EndNextDay = clause.Times.First(t => t.Index == endIndex).Period == "밤" && end == TimeOnly.MinValue;
+            if (item.EndTime is null && end is not null) item.EndNextDay = TimeText.MeansNextDay(clause.Times.First(t => t.Index == endIndex));
             item.StartTime ??= start;
             item.EndTime ??= end;
             // "11월 28일 오전 9시 ~ 29일 오후 6시": the date between the two times is the end date.
@@ -411,7 +429,7 @@ internal static class AnnouncementParser
 
     private static string CleanTitle(string text)
     {
-        string title = Bullet.Replace(Greeting.Replace(Noise.Replace(text, " "), ""), "");
+        string title = Bullet.Replace(Interjection.Replace(Greeting.Replace(Noise.Replace(text, " "), ""), ""), "");
         // "전날까지", "그 전까지" became the due date; they are not part of the name.
         title = Regex.Replace(title, @"(?:그\s*)?전날\s*(?:까지|에)?|그\s*전(?:까지|에)|당일(?:까지|에)?", " ");
         title = Regex.Replace(title, @"[\s,，;；~～–—]+", " ").Trim(' ', ':', '：', '-', '·', '.', '/');

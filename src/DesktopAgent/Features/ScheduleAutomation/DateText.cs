@@ -323,8 +323,9 @@ internal static class TimeText
         }
     }
 
-    // "밤 12시" resolves to 00:00 and belongs to the day after the stated date. It stays flagged as uncertain.
-    internal static bool MeansNextDay(TimeToken token) => token.Hour == 12 && token.Period == "밤";
+    // "밤 12시" and "24시" resolve to 00:00 and belong to the day after the stated date. They stay flagged as uncertain.
+    internal static bool MeansNextDay(TimeToken token) =>
+        (token.Hour == 12 && token.Period == "밤") || (token.Hour == 24 && token.Minute == 0 && token.Period is null);
 
     internal static bool TryResolve(TimeToken token, Meridiem? inherited, out TimeOnly time,
         out Meridiem? meridiem, out bool uncertain, out bool invalid)
@@ -333,6 +334,14 @@ internal static class TimeText
         meridiem = null;
         uncertain = false;
         invalid = false;
+        // "24시까지" (midnight): 00:00 like "밤 12시"; callers move the date to the next day (MeansNextDay).
+        if (token.Hour == 24 && token.Minute == 0 && token.Period is null)
+        {
+            time = TimeOnly.MinValue;
+            meridiem = Meridiem.Am;
+            uncertain = true;
+            return true;
+        }
         if (token.Minute is < 0 or > 59 || token.Hour is < 0 or > 23)
         {
             invalid = true;
