@@ -6,6 +6,9 @@
 
 첫 사이클의 문서·기획·작업 카드·디자인 자료는 로컬 `archive/cycle-01-2026-10-27/`에 있습니다. `archive/` 전체는 Git에서 제외하므로 다른 체크아웃에는 없을 수 있습니다. 아카이브의 작업 상태와 지침은 역사적 기록입니다.
 
+
+파일 형식 변환: **도구 → 문서 변환기**에서 PDF → DOCX/HWP, DOCX ↔ HWP를 지원합니다. 설치 조건과 제한은 [문서 변환기](docs/features/document-conversion.md)를 참고하세요.
+
 ## 현재 실행 기반
 
 - Windows / .NET SDK 10.0.401 (`global.json`), WebView2 Runtime

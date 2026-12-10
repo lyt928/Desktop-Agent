@@ -95,6 +95,8 @@ public static class FeatureCatalog
         new FeatureGroup("Tools", "도구", Array.AsReadOnly(new[] {
             new FeatureEntry("Timer", "포모도로·타이머", FeatureAvailability.Available, () => OpenTimer?.Invoke()),
             new FeatureEntry("PcDiagnostics", "PC 문제 진단", FeatureAvailability.Available, () => OpenPcDiagnostics?.Invoke()),
+            new FeatureEntry("PdfToWord", "문서 변환기", FeatureAvailability.Available,
+                DesktopAgent.Features.DocumentConversion.DocumentConversionWindow.Open),
             new FeatureEntry("AiDocumentManagement", "AI 문서 관리", FeatureAvailability.Available, AiDocumentWindow.Open) }))
             // Removed entries: '통합 검색' (7-4c) and '클립보드 서랍' (7-8; the 글 tab opens only inside 펫 창고).
             // Stored hidden ids 'UnifiedSearch' / 'ClipboardShelf' are skipped on load by MenuVisibility (unknown ids
